@@ -3,6 +3,7 @@ import {
   HttpException,
   HttpStatus,
   UnauthorizedException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { UsersService } from '../../users/users.service';
 import { JwtService } from '@nestjs/jwt';
@@ -28,6 +29,12 @@ export class AuthLoginService {
         },
         HttpStatus.NOT_FOUND,
       );
+    }
+
+    // Admin-blocked accounts must never obtain a new session.
+    // Check before password validation to avoid disclosing credential validity.
+    if (user.status === 'admin_blocked') {
+      throw new ForbiddenException('حساب شما مسدود شده است');
     }
 
     if (!user.password) {
