@@ -197,8 +197,8 @@ export class AuthRegistrationService {
       throw new UnauthorizedException('کاربر در مرحله ۱ ثبت نشده است');
     }
 
-    await this.userPhonesService.markAsVerified(user.id, phone);
-
+    // Validate the device before changing the phone verification state.
+    // A failed device check must not leave the phone marked as verified.
     const device = await this.userDeviceService.findByClientDeviceId(
       user.id,
       clientDeviceId,
@@ -208,6 +208,8 @@ export class AuthRegistrationService {
         `دستگاه با شناسه ${clientDeviceId} یافت نشد. آیا step1 با همین X-Device-Id انجام شد؟`,
       );
     }
+
+    await this.userPhonesService.markAsVerified(user.id, phone);
 
     await Promise.all([
       this.devicePhoneService.logEvent({
