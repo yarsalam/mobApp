@@ -1,0 +1,28 @@
+FAIL src/users/dto/profile-contract-001.acceptance.spec.ts
+  PROFILE-CONTRACT-001: CreateUserDto validation
+    ✕ accepts a valid create-user payload (6 ms)
+    ✓ rejects an unknown property (1 ms)
+
+  ● PROFILE-CONTRACT-001: CreateUserDto validation › accepts a valid create-user payload
+
+    expect(received).resolves.toMatchObject()
+
+    Received promise rejected instead of resolved
+    Rejected to value: [BadRequestException: Bad Request Exception]
+
+      23 |     };
+      24 |
+    > 25 |     await expect(
+         |                 ^
+      26 |       pipe.transform(payload, metadata),
+      27 |     ).resolves.toMatchObject(payload);
+      28 |   });
+
+      at expect (../node_modules/expect/build/index.js:113:15)
+      at Object.<anonymous> (users/dto/profile-contract-001.acceptance.spec.ts:25:17)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 passed, 2 total
+Snapshots:   0 total
+Time:        3.921 s
+Ran all test suites within paths "/home/nima/projects/yarsalam-project/backend/src/users/dto/profile-contract-001.acceptance.spec.ts".

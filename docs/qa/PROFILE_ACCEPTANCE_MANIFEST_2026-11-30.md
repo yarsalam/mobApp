@@ -15,7 +15,7 @@ Source inspection is not runtime evidence. No Profile test is marked PASS until 
 
 | Package | Description | Current result | Acceptance scope |
 |---|---|---|---|
-| PROFILE-CONTRACT | DTOs, validation, input/output contracts | NOT RUN | DTO + HTTP validation |
+| PROFILE-CONTRACT | DTOs, validation, input/output contracts | FAIL | DTO + HTTP validation |
 | PROFILE-CRUD | Profile create, read, update | NOT RUN | Service + HTTP + DB |
 | PROFILE-PRIVACY | Sensitive field exposure | OPEN — source findings | HTTP response inspection |
 | PROFILE-AUTHZ | JWT, ownership, cross-user access | NOT RUN | HTTP authorization |
@@ -439,8 +439,27 @@ No Profile runtime acceptance test has been executed. Do not start state-changin
 
 ## 8. Chronological execution evidence
 
-No Profile runtime acceptance tests have been executed at the time this manifest was created.
+Profile runtime acceptance execution has started. See chronological evidence below.
 
 Append new evidence below. Do not replace or delete earlier evidence.
 
 ---
+
+
+### PROFILE-CONTRACT-001 — FAIL
+
+- Timestamp: 2026-12-01T05:38:42+03:30
+- Environment: local laptop; Jest; Node test environment
+- Layer: DTO / NestJS ValidationPipe unit-level acceptance
+- Database/Redis: NOT USED
+- Command: `npx jest --runInBand --runTestsByPath src/users/dto/profile-contract-001.acceptance.spec.ts`
+- Assertions:
+  - Valid CreateUserDto payload accepted: FAIL — BadRequestException
+  - Unknown property rejected: PASS — BadRequestException
+- Result: **FAIL**
+- Evidence: `docs/qa/evidence/profile/PROFILE-CONTRACT-001_14050910T053837+0330.log`
+- Test source: `src/users/dto/profile-contract-001.acceptance.spec.ts`
+- Next pending test: inspect this result; do not repeat this test without relevant changes.
+
+Checklist: [ ] `PROFILE-CONTRACT-001` — **FAIL**
+
