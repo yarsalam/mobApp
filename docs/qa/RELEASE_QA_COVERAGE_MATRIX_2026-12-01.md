@@ -110,8 +110,8 @@
 | AI-024 | Other Profile Understanding | شناخت مجاز دیگران | OPEN | P1 | خلاصه فقط از فیلدهای عمومی/قابل نمایش؛ منبع گزاره؛ بدون پیام خصوصی یا استنباط حساس |
 | AI-025 | Conversation Copilot پیشرفته | ادامه هدفمند گفتگو | PARTIAL | P1 | Icebreaker/Suggest Reply موجود؛ summary، open question و next topic کامل نیست؛ ارسال خودکار ممنوع |
 
-**تعداد AI-001..021:** 2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN.  
-**با معیارهای جدید AI-022..025:** 2 PASS، 12 PARTIAL، 4 SOURCE GAP، 7 OPEN.  
+**تعداد AI-001..021:** 2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN.
+**با معیارهای جدید AI-022..025:** 2 PASS، 12 PARTIAL، 4 SOURCE GAP، 7 OPEN.
 AI-020 و AI-021 دوباره اجرا نمی‌شوند مگر تغییر مرتبط رخ دهد.
 
 ### 5.2 ارزیابی هدف ۱۷ جزء/میکروسرویس
