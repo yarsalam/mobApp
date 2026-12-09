@@ -104,6 +104,19 @@
 
 هر جزء باید در Coverage Matrix دارای هدف، مصرف‌کننده، وضعیت اتصال، شکاف، اولویت و معیار پایان باشد. سرویس داخلی بدون مصرف‌کننده واقعی می‌تواند برای نسخه اول P2 و خارج از UI/ادعای بازاریابی بماند.
 
+
+## 3.1 مرجع موجودی محصولی AI و قواعد نگاشت شناسه‌ها
+
+فهرست کامل قابلیت‌ها، مصرف‌کنندگان، وضعیت مشاهده‌شده پیاده‌سازی و شکاف‌های محصولی در سند `AI_INVENTORY_MATRIX.md` نگهداری می‌شود. این Inventory مکمل سه سند QA است و جایگزین Coverage Matrix یا Evidence Ledger نیست.
+
+- AI-022 فقط **Why Recommended** است: پاسخ به «چرا این پیشنهاد مشخص نمایش داده شد؟»؛ **Compatibility Explainer** یک خروجی مستقل برای مقایسه شباهت‌ها/تفاوت‌هاست و شناسه AI-026 دارد.
+- AI-023 شامل تحلیل خوداظهاری و زیرقابلیت اختیاری Profile Rewriter است؛ Profile Completeness جریان مستقل AI-027 است.
+- AI-028 یک قابلیت Message Rewrite با دو محل مصرف (نگارش عادی و اصلاح محترمانه در Moderation) است؛ دو مسیر مصرف تست مستقل دارند، نه دو سرویس موازی.
+- Training Pipeline زیرقابلیت AI-007 است و دوباره‌شماری نمی‌شود.
+- AI-029، AI-030 و AI-031 به‌ترتیب Ticket Reply، Confidence/Provenance و Ticket Analytics هستند.
+- Audience Intelligence با شناسه‌های AUD-001..AUD-005 ثبت می‌شود؛ همه خروجی‌ها باید تجمیعی/ناشناس، دارای حداقل اندازه گروه و فاقد تحلیل پنهانی محتوای پیام خصوصی باشند.
+- شناسه‌های جدید AI-026..AI-036 و AUD-001..AUD-005 در زمان ثبت OPEN هستند، مگر موردی که شواهد محدود موجود در Coverage Matrix صریحاً PARTIAL را توجیه کند. ثبت Inventory به‌تنهایی تست یا PASS جدید ایجاد نمی‌کند.
+
 ## 4. اولویت اجرایی؛ حداقل مسیر انتشار
 
 ### P0 — مانع انتشار
@@ -157,6 +170,11 @@
 ### P1 — پس از تثبیت مسیرهای اصلی یا با Feature Flag
 
 - AI-024: خلاصه مجاز و مستند پروفایل دیگران؛
+- AI-026: Compatibility Explainer مستقل از Why Recommended؛
+- AI-027: Profile Completeness Intelligence؛
+- AI-028: Message Rewrite با مسیرهای مصرف جدا برای composer و اصلاح محترمانه Moderation؛
+- AI-029..031: Ticket Reply با تأیید انسانی، confidence/provenance و Ticket Analytics؛
+- AUD-001..005: Audience Intelligence تجمیعی و ناشناس؛
 - Conversation Copilot پیشرفته: خلاصه، موضوع بعدی، پرسش باز و تشخیص سکون؛
 - AI Support end-to-end و Ticket Analytics؛
 - Audience Intelligence تجمیعی و ناشناس؛
@@ -169,9 +187,13 @@
 
 - Campaign Uplift علّی با طراحی آزمایش و حجم نمونه کافی؛
 - Backlink Intelligence پیشرفته؛
-- Model Registry، training/deploy/rollback و Drift کامل؛
+- AI-032: Model Registry، training/deploy/rollback و Drift کامل؛
+- AI-034: آزمایش‌های Pricing/Conversion؛
+- AI-007: تکمیل Training Pipeline با consent و provenance؛
 - کالیبراسیون علمی OCEAN و benchmark مستقل فارسی؛
-- بهینه‌سازی پیشرفته SEO و attribution.
+- بهینه‌سازی پیشرفته SEO و attribution؛
+- AI-035: Recommendation Diversity پیشرفته؛
+- AI-036: تکمیل پیکربندی امن و audit سرویس‌های AI.
 
 ## 5. پنج بسته QA و معیارهای پذیرش
 
@@ -185,7 +207,7 @@
 Payment، Wallet، Credit، Boost، Product، Promotion، Audit و Revenue. فقط داده synthetic و محیط مالی تست؛ هیچ پرداخت یا تغییر مالی روی داده واقعی مجاز نیست.
 
 ### QA-04 — AI & Intelligent Services
-تمام قابلیت‌های AI در Backend، Python، Mobile و Admin؛ از جمله AI-001..AI-025. برای هر قابلیت، هدف محصول، مصرف‌کننده، قرارداد، امنیت، کیفیت داده، رفتار خطا و حداقل تست مستقل ثبت شود. PASS تاریخی AI-020 و AI-021 حفظ شود.
+تمام قابلیت‌های AI در Backend، Python، Mobile و Admin؛ AI-001..AI-036 و Audience Intelligence با شناسه‌های AUD-001..AUD-005. جزئیات موجودی و نگاشت consumer در AI_INVENTORY_MATRIX.md است. برای هر قابلیت، هدف محصول، مصرف‌کننده، قرارداد، امنیت، کیفیت داده، رفتار خطا و حداقل تست مستقل ثبت شود. PASS تاریخی AI-020 و AI-021 حفظ شود.
 
 ### QA-05 — Admin & Release
 مجوزهای Admin، Revenue، Safety، SEO، AI Ops، Backend connectivity، MySQL/Redis/Qdrant، APK provenance/signature/install/launch، اتصال گوشی و rollback. Health موفق به‌تنهایی PASS محصولی نیست.
