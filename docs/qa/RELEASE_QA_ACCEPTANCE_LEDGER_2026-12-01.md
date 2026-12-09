@@ -1,8 +1,8 @@
 # دفتر شواهد و پذیرش QA انتشار یارسلام
 
-نسخه: 2026-12-09  
-نوع سند: append-only evidence ledger  
-مخزن مستندات: yarsalam/mobApp / docs/qa  
+نسخه: 2026-12-09
+نوع سند: append-only evidence ledger
+مخزن مستندات: yarsalam/mobApp / docs/qa
 شاخه مستندات: docs/release-qa-execution-2026-12-09
 
 ## 1. وضعیت نهایی در زمان تهیه این نسخه
