@@ -10,9 +10,9 @@
 <badge>NO RELEASE APPROVAL</badge>
 
 - QA-01: بسته محدود ارزیابی شده؛ تعدادی PASS و PARTIAL باقی است.
-- QA-02: BLOCKED؛ remediation Guard انجام شده، اما اثبات HTTP/DB و actor identity کامل نیست.
+- QA-02: CLOSED WITH ACCEPTED DEFERMENTS؛ COM-016 همچنان PARTIAL برای مرزهای DB/Redis واقعی و Admin-to-Backend deployed.
 - QA-03: BLOCKED؛ PAY-015 FAIL و PAY-019/020 BLOCKED.
-- QA-04: ارزیابی محدود AI-001..AI-021 بسته شده، اما 11 PARTIAL، 4 SOURCE GAP و 4 OPEN باقی است؛ اهداف AI-022..AI-024 نیز OPEN هستند.
+- QA-04: ارزیابی محدود AI-001..AI-021 بسته شده (2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN)؛ AI-022..024 OPEN و AI-025 PARTIAL است.
 - QA-05: عمدتاً PARTIAL؛ شواهد APK/Signature/Install/Launch به‌تنهایی Release Approval نیست.
 - هیچ production deployment، restart، customer-data export یا گزارش مالی production در این ارزیابی انجام نشده است.
 
