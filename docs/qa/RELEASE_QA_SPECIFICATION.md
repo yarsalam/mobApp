@@ -1,6 +1,6 @@
 # مشخصات اجرایی QA انتشار یارسلام
 
-نسخه: 2026-12-09
+نسخه: 2026-12-09 — بازنگری هدف‌محور 1.1
 وضعیت: مبنای اجرایی محدود و هدف‌محور برای انتشار اول
 مخزن مرجع کد: yarsalam/mobApp، yarsalam/mobile، yarsalam/admin-panel
 دامنه انتشار اول: اپ موبایل + Backend + پنل خصوصی Admin؛ وب‌سایت عمومی در این مرحله وابستگی انتشار نیست.
@@ -159,3 +159,136 @@ QA فقط بررسی وجود کلاس، endpoint یا سبزشدن تست نی�
 - Backend PR #21، PR #6، PR #7، PR #11 و PR #12 در بازبینی به‌صورت Draft/Open مشاهده شدند؛ نتایج staging/synthetic آن‌ها به‌عنوان وضعیت main یا production محسوب نمی‌شود.
 - سه سند QA با نام‌های رسمی در main و شاخه fix/auth-device-verification-order-20261130 پیدا نشدند. این نسخه بر اساس شواهد ثبت‌شده قبلی و بازبینی GitHub بازسازی شده است؛ تغییرات محلیِ commit‌نشده در دسترس GitHub نیستند و باید با worktree محلی تطبیق داده شوند.
 - در این نوبت هیچ تستی اجرا، هیچ سرویس production راه‌اندازی، هیچ داده مشتری/مالی production خوانده و هیچ کدی تغییر داده نشد؛ فقط شاخه مستندات ساخته شده است.
+
+
+## 10. گیت هدف محصول — قبل از بررسی فنی هر قابلیت
+
+هیچ قابلیت AI صرفاً به‌دلیل وجود کلاس، مدل، endpoint، queue، صفحه یا تست Unit پذیرفته نمی‌شود. ابتدا باید خروجی قابل مشاهده و مسئله‌ای که حل می‌کند تعریف شود. در انتشار اول سه هدف زیر جزء هسته محصول‌اند:
+
+| هدف کاربر | شناسه‌ها | حداقل خروجی قابل لمس | اگر محقق نشود |
+|---|---|---|---|
+| شناخت بهتر خود | AI-004, AI-006, AI-023, AI-027 | تحلیل کوتاه متن خوداظهاری با شواهد، نقاط ابهام/کمبود و پیشنهاد اصلاح اختیاری | قابلیت تحلیل پروفایل نباید آماده معرفی اعلام شود |
+| شناخت بهتر دیگران | AI-024 | خلاصه محدود و مستند از اطلاعات عمومی و مجاز پروفایل طرف مقابل | ادعای «شناخت شخصیت دیگران» ممنوع؛ فقط نمایش فیلدهای خام مجاز |
+| فهمیدن دلیل پیشنهاد | AI-001, AI-002, AI-003, AI-020, AI-022 | حداکثر سه دلیل قابل فهم و مبتنی بر داده مجاز برای هر پیشنهاد | پیشنهاد بدون دلیل قابل فهم، هدف Matching را برآورده نکرده است |
+
+اهداف مکمل:
+- ارتباط بهتر و امن‌تر: AI-006, AI-010, AI-025, AI-028؛ پیشنهاد پاسخ/Icebreaker فقط پیش‌نویس است و ارسال خودکار ممنوع.
+- شناخت جامعه و رشد: AI-016, AI-018, AI-026؛ فقط داده تجمیعی، ناشناس و با حداقل اندازه گروه.
+- درآمد و عملیات: AI-017..AI-021 و QA-03/QA-05؛ پیش‌بینی مدل هرگز جایگزین رکورد واقعی خرید نیست.
+
+### 10.1 AI-023 — شناخت خود / Profile Analyzer — P0
+
+**وضعیت فعلی:** زیرساخت Assistant/ProblemDetector/Advice و OCEAN متنی وجود دارد؛ یک مسیر یکپارچهٔ کاربرمحور که متن معرفی را با شواهد و پیشنهاد اصلاح تحلیل کند هنوز کامل اثبات نشده است.
+
+**کار لازم**
+1. ورودی فقط متن معرفی و فیلدهایی باشد که خود کاربر برای تحلیل انتخاب کرده است.
+2. خروجی ساختاریافته شامل 2 تا 3 مشاهده، نقل‌قول کوتاه از متن مبنا، نوع مشاهده (ابهام/کمبود/تکرار/تناقض قابل مشاهده)، و یک پیشنهاد اختیاری باشد.
+3. پیشنهاد بازنویسی باید معنا و سبک کاربر را حفظ کند؛ مدل حق ساختن شغل، درآمد، ویژگی شخصیتی، تجربه یا واقعیت جدید ندارد.
+4. برای متن کوتاه/خالی، خروجی «اطلاعات کافی نیست» بدهد، نه نتیجه قطعی.
+5. منبع هر گزاره مشخص باشد: خوداظهاری، مشاهده متنی یا پیشنهاد AI.
+6. رضایت، لغو رضایت، حذف نتیجه و عدم ارسال متن بدون رضایت رعایت شود.
+7. OCEAN متنی غیرکالیبره بماند، تست روان‌شناختی معرفی نشود و وارد Matching نشود.
+
+**حداقل تست و PASS**
+- تست موفق با متن فارسی مصنوعی؛ هر مشاهده باید به بخش واقعی متن ارجاع دهد.
+- تست متن ناکافی/نامعتبر؛ نتیجه باید insufficient-data باشد.
+- تست عدم رضایت و revoke؛ هیچ متن به provider ارسال نشود و داده ذخیره‌شده طبق سیاست حذف شود.
+- تست ضدجعل: اطلاعاتی که در ورودی نیست در بازنویسی ظاهر نشود.
+- تست Mobile: نتیجه، شواهد و محدودیت به زبان قابل فهم نمایش داده شود.
+- **PASS:** کاربر 2–3 نکته مستند و قابل اقدام می‌بیند، بازنویسی اختیاری است، رضایت/حذف کار می‌کند و هیچ ادعای روان‌شناختی یا واقعیت ساختگی تولید نمی‌شود.
+
+### 10.2 AI-024 — شناخت دیگران / Public Profile Understanding — P0 (حداقل محدود)
+
+**وضعیت فعلی:** تحلیل ساختاریافتهٔ قابل نمایش برای پروفایل دیگران در مسیر محصول اثبات نشده است؛ این قابلیت را نباید از تحلیل OCEAN یا داده‌های خصوصی استنتاج کرد.
+
+**کار لازم**
+1. فقط فیلدهای عمومی/قابل نمایش و خوداظهاری پروفایل وارد مدل شوند.
+2. برای هر خلاصه، منبع فیلد یا عبارت پروفایل قابل ردیابی باشد.
+3. هیچ پیام خصوصی، سابقه مکالمه، سیگنال درآمدی، داده پنهان، ویژگی حساس یا نتیجه بیومتریک وارد نشود.
+4. در صورت داده ناکافی، خلاصه محدود یا عدم ارائه نتیجه برگردد.
+5. دسترسی با سیاست visibility و viewer identity یکسان باشد؛ AI نباید راه دور زدن حریم خصوصی شود.
+
+**حداقل تست و PASS**
+- کاربر A فقط خلاصه مجاز پروفایل B را ببیند؛ فیلد خصوصی B و داده پیام‌ها در ورودی/خروجی نباشد.
+- یک پروفایل با داده کم باید insufficient-data بدهد.
+- خروجی هر گزاره به فیلد مجاز قابل ردیابی باشد.
+- **PASS:** خلاصه کوتاه و غیرقطعی فقط از داده عمومی/مجاز ساخته شود و آزمون عدم نشت اطلاعات خصوصی موفق باشد.
+
+### 10.3 AI-022 — Explainable Matching — P0
+
+**وضعیت فعلی:** Recommendation/Scoring در Backend وجود دارد؛ scoreComponents و confidence در برخی مسیرها تولید می‌شوند، اما توضیح انسانی و قابل استناد در تجربه Mobile کامل نیست.
+
+**کار لازم**
+1. قرارداد خروجی پیشنهاد، فهرست محدود reason codes، source field و توضیح کوتاه را اضافه/تکمیل کند.
+2. دلیل‌ها فقط از علایق/ارزش‌های خوداظهاری مجاز، ترجیحات دوطرفه و فیلدهای عمومی استفاده کنند.
+3. امتیاز خام، confidence یا عبارت کلی «سازگاری بالا» به‌تنهایی دلیل محسوب نشود.
+4. Revenue، LTV، احتمال خرید، تبلیغ، ویژگی حساس و پیام خصوصی در رتبه‌بندی یا دلیل نمایش داده نشوند.
+5. دلیل‌ها در کارت پیشنهاد Mobile دیده شوند و در حالت داده ناکافی، نبود دلیل صریح باشد.
+
+**حداقل تست و PASS**
+- قرارداد Nest/Python با ورودی/خروجی واقعی و تست ابعاد embedding (384 طبق مدل فعلی)؛
+- تست ترتیب: تغییر LTV/purchaseProbability نباید رتبه سازگاری را تغییر دهد؛
+- تست reason source: هر دلیل به فیلد مجاز قابل ردیابی باشد؛
+- تست Mobile: کارت پیشنهاد حداکثر سه دلیل را نشان دهد؛
+- **PASS:** پیشنهاد واقعی، قابل توضیح و بدون سیگنال تجاری/حساس ارائه شود؛ در خطای dependency پاسخ ساختگی یا fallback پنهان نباشد.
+
+## 11. بسته‌های اجرایی P0 — ترتیب، کار، تست و نقطه عبور
+
+هر بسته فقط پس از PASS بسته قبلی وارد مرحله بعد می‌شود؛ اگر نقصی در چند بسته مشترک باشد، اصلاح مشترک یک بار انجام و شواهد در همه شناسه‌های مرتبط ارجاع داده می‌شود.
+
+| مرحله | وضعیت/شکاف فعلی | کار توسعه‌ای حداقلی | تست حداقلی | معیار PASS و عبور |
+|---|---|---|---|---|
+| P0-A امنیت AI API | Controller عمومی AI Guard محلی ندارد؛ Personality sentiment/emotion Guard ندارد؛ مالکیت AI image read کامل اثبات نشده؛ Python service auth نامشخص | JWT/role/DTO/rate limit؛ مالکیت از actor احرازشده؛ train فقط Admin عملیاتی؛ internal service authentication یا شبکه خصوصی اثبات‌شده | unauthenticated 401/403؛ user A→user B denied؛ DTO نامعتبر 400؛ train بدون role denied؛ یک contract test | تمام مسیرهای حساس فقط برای actor مجاز؛ هیچ route آموزشی عمومی؛ secrets در پاسخ/log نیست |
+| P0-B Matching/Embedding | Nest/Python prefix و payload mismatch؛ /compare و /similarity-by-id در router بررسی‌شده پیدا نشد؛ ابعاد/نسخه مدل باید ثابت شود | یک قرارداد canonical و adapter؛ حفظ endpointهای موجود؛ ثبت model/version/dimension؛ timeout و fallback صریح؛ Qdrant فقط retrieval | Nest↔Python contract؛ 384-dimension؛ valid/invalid input؛ provider unavailable؛ regression عدم اثر Revenue | پیشنهاد از مسیر واقعی تولید شود؛ ranking بر ترجیحات/قیود مجاز؛ retrieval و fallback قابل مشاهده؛ AI-020 PASS قبلی بدون تغییر تکرار نشود |
+| P0-C Explainable Matching | دلایل در Mobile قابل مشاهده نیست | reason DTO و حداکثر 3 دلیل با provenance؛ نمایش در کارت پیشنهاد | reason mapping + consumer test + LTV isolation | کاربر می‌فهمد چرا پیشنهاد شده؛ دلیل‌ها قابل ردیابی و بدون سیگنال تجاری/حساس |
+| P0-D شناخت خود و دیگران | OCEAN متنی محدود و غیرکالیبره است؛ Profile Analyzer یکپارچه و Profile Understanding هنوز محصول کامل نیست | AI-023 و حداقل AI-024؛ رضایت، evidence، insufficient-data، عدم جعل | consent/revoke/delete؛ متن فارسی مصنوعی؛ owner/visibility; evidence source; anti-fabrication; Mobile consumer | هر سه هدف کاربر (خود/دیگران/دلیل پیشنهاد) حداقل خروجی قابل لمس و امن دارند؛ وگرنه feature در UI/marketing غیرفعال بماند |
+| P0-E Moderation/Chat | قرارداد severity/reason Nest/Python و مسیر واقعی پیام نیازمند اثبات؛ false-positive تجربه کاربر را مختل می‌کند | canonical mapping Allow/Review/Block؛ severity/reason یکسان؛ operationId؛ medium acknowledgement؛ fail-closed؛ ابزار بازنویسی فقط به‌صورت draft و با تأیید | allowed/medium/high/critical/unavailable؛ cancel/confirm؛ send/edit؛ false-positive fixtures فارسی | pending/unavailable ارسال نشود؛ medium فقط با تأیید آگاهانه؛ high/critical bypass ندارد؛ پیام مجاز نمونه کنترل‌شده بی‌دلیل مسدود نشود |
+| P0-F Image AI | upload→worker→Python و persistence نتیجه/NSFW کامل اثبات نشده | ذخیره پایدار status/quality/NSFW؛ file path/storage معتبر؛ file type/size/pixel limits؛ Python internal auth؛ owner check؛ EXIF cleanup در صورت مسیر واقعی | safe/NSFW/invalid/oversize؛ worker failure/retry؛ owner A/B؛ نتیجه پس از reload؛ visibility | نتیجه قابل بازیابی؛ تصویر فقط با approved=true و moderationStatus=approved و visibility مجاز نمایش داده شود؛ هیچ bypass فایل استاتیک |
+| P0-G Revenue integrity | endpointها و داشبورد موجود؛ تطبیق DB و semantics همه شاخص‌ها هنوز کامل نیست | همه endpointها حفظ؛ تفکیک paid purchase، wallet deposit و debit؛ currency/unit؛ gender female/male/unknown؛ refund/chargeback و missingness؛ فقط read-only برای QA | synthetic fixtures و endpoint inventory diff؛ ارزهای IRT/USDT/BTC/USD جدا؛ missing≠0؛ by-gender/by-product | گزارش با payment source، دوره، currency، تعداد/مبلغ و unknown صریح؛ هیچ عدد پیش‌بینی به‌عنوان فروش واقعی |
+| P0-H Admin AI Ops | Control Center و health وجود؛ model quality/drift/LLM cost کامل نیست | در v1 فقط auth/role، وضعیت واقعی، data unavailable و خطای provider شفاف؛ lifecycle پیشرفته به P2 | role/no-role؛ unavailable vs healthy؛ no secrets; one Admin consumer smoke | پنل خصوصی؛ هیچ health مصنوعی یا llmCost ساختگی؛ قابلیت lifecycle ناقص به‌عنوان آماده معرفی نشود |
+| P0-I انتشار/QA | QA-03 هنوز PAY-015 FAIL و PAY-019/020 BLOCKED؛ QA-05 runtime/deploy mapping ناقص | PAY-015 remediation؛ DB مستقل synthetic برای PAY-019/020؛ APK/backend/admin exact mapping؛ backup/restore/rollback؛ readiness | فقط تست‌های مرتبط؛ MySQL صرفاً DB مستقل تأییدشده؛ physical phone connectivity و messaging smoke | QA-03 از BLOCKED خارج شود؛ تمام P0ها PASS؛ QA-05 artifact و runtime همان commit را نشان دهد؛ rollback اثبات شود |
+
+### 11.1 سیاست داده و گزارش درآمد
+
+- Endpointهای موجود Revenue حذف یا بی‌اثر نشوند: monthly, historical, forecast, anomalies, strategic-decisions, ltv-by-source, mrr, by-product, by-gender, arppu, cohort, funnel, churn, concentration, forecast-accuracy.
+- گزارش خرید واقعی از payment records با status موفق/paid یا وضعیت نهایی معتبر محاسبه شود؛ wallet deposit، wallet debit، grant و خرید محصول مفاهیم جدا هستند.
+- IRT، USDT، BTC و USD هرگز با هم جمع یا رتبه‌بندی نشوند؛ واحد پایه و scale در خروجی ثبت شود.
+- by-gender باید female/male/unknown یا دسته‌های واقعی سیستم را با شمارش کاربران یکتا، تعداد خرید و مبلغ نشان دهد؛ اگر داده تاریخی snapshot نشده، محدودیت تغییر جنسیت فعلی پروفایل صریح ثبت شود.
+- MRR/ARR فقط وقتی نمایش داده شود که قرارداد اشتراک، دوره تمدید و ارتباط پرداخت معتبر است؛ در غیر این صورت null/unavailable، نه صفر ساختگی.
+- forecast/ML/uplift در بخش جدا با برچسب پیش‌بینی نمایش داده شود؛ جایگزین تراکنش واقعی نیست.
+
+## 12. قابلیت‌های قابل تعویق — فقط با خاموش بودن ادعای محصولی
+
+**P1**
+- AI-005 Assistant Analysis Python path تا زمانی که callsite/registration و ownership روشن شود؛
+- AI-007 feedback training تا رفع payload mismatch و consent/provenance؛
+- AI-009 Face Verification تا consent و Python boundary؛
+- AI-016 پشتیبانی تیکت انتها‌به‌انتها و ticket analytics؛
+- AI-017 monetization ML quality؛
+- AI-024 توسعه پیشرفته پروفایل دیگران پس از حداقل خلاصه مجاز؛
+- AI-025 Conversation Copilot کامل؛
+- AI-026 Audience Intelligence؛
+- AI-027 Profile Rewriter چندسبکی؛
+- AI-028 Icebreaker/Suggest Reply polish.
+  
+**P2**
+- SEO Forecast/Recommendation/AEO/Campaign Uplift/Backlink Quality در حد پیشرفته؛
+- model lifecycle کامل، drift و benchmark علمی؛
+- OCEAN calibration و benchmark فارسی؛
+- LLM cost optimization و load/performance tuning.
+
+هر قابلیت P1/P2 که در v1 ارائه یا تبلیغ نمی‌شود می‌تواند بعد از انتشار بماند؛ اما اگر در مسیر اصلی اپ فعال باشد، حداقل امنیت/قرارداد/خطای امن آن به P0 ارتقا پیدا می‌کند.
+
+## 13. مراحل اجرایی و توقف
+
+1. **Stage 0 — Baseline:** ثبت SHA هر سه مخزن، branch، dirty worktree و backup اسناد؛ اختلاف local/GitHub قبل از هر merge مشخص شود.
+2. **Stage 1 — P0-A امنیت:** فقط امنیت endpointهای در معرض کاربر/Admin و قرارداد auth.
+3. **Stage 2 — P0-B/C Matching:** اول تولید پیشنهاد معتبر، بعد دلیل قابل فهم در Mobile.
+4. **Stage 3 — P0-D Self/Other understanding:** قابلیت‌های خودشناسی و خلاصه مجاز پروفایل دیگران.
+5. **Stage 4 — P0-E/F Safety/Image:** پیام و تصویر.
+6. **Stage 5 — P0-G/H Revenue/Admin:** گزارش واقعی درآمد و عملیات Admin.
+7. **Stage 6 — Release gate:** QA-01..05 reconciliation، PAY-015، runtime، APK provenance، backup/restore/rollback.
+
+**قانون عبور:** هر Stage وقتی PASS است که معیارهای همان ردیف، تست حداقلی، evidence ref و commit SHA ثبت شده باشد. PASS واحد/Mock به‌تنهایی برای consumer/runtime PASS کافی نیست. Stage بعدی شروع می‌شود؛ نقص غیرمرتبط یا P1/P2 دامنه را گسترش نمی‌دهد.
+
+**قانون توقف:** اگر یک P0 امنیتی/مالی FAIL یا BLOCKED باشد، انتشار متوقف می‌ماند. اگر سرویس یا زیرساخت لازم در دسترس نیست، BLOCKED ثبت و همان batch متوقف می‌شود؛ تست تکراری یا تغییر محیط بدون مجوز انجام نمی‌شود.
