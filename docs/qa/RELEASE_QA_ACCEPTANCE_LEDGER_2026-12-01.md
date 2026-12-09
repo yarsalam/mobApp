@@ -290,8 +290,8 @@
 ### وضعیت پس از reconciliation
 
 - AI-001..AI-025 بدون تغییر در شواهد تاریخی: 2 PASS، 12 PARTIAL، 4 SOURCE GAP و 7 OPEN.
-- AI-026..AI-036: 9 OPEN و 2 PARTIAL (AI-035 فقط به اتکای شواهد محدود MMR در ID-019؛ AI-036 فقط به اتکای وجود AI Pack Control Center؛ هیچ‌کدام Release PASS نیستند).
-- مجموع AI-001..AI-036: 2 PASS، 14 PARTIAL، 4 SOURCE GAP و 16 OPEN.
+- AI-026..AI-036: 10 OPEN و 1 PARTIAL (AI-035 فقط به اتکای شواهد محدود MMR در ID-019؛ AI-036 با وجود AI Pack Control Center در سورس، به‌دلیل نبود تست پذیرش مستقل OPEN است).
+- مجموع AI-001..AI-036: 2 PASS، 13 PARTIAL، 4 SOURCE GAP و 17 OPEN.
 - AUD-001..AUD-005: همگی OPEN؛ هیچ تست/مصرف‌کننده end-to-end جدید اثبات نشده است.
 - PASSهای تاریخی AI-020/021، FAIL تاریخی PAY-015 و BLOCKEDهای PAY-019/020 بدون تغییر باقی می‌مانند.
 
