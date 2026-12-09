@@ -18,7 +18,7 @@
 | QA-01 | Identity & Interaction — ID-001..021 | بسته محدود ارزیابی شده؛ تعدادی PASS و PARTIAL | بسته ارزیابی‌شده؛ نه Release Approval |
 | QA-02 | Communications & Safety — COM-001..020 | CLOSED WITH ACCEPTED DEFERMENTS؛ COM-016 پس از remediation هنوز PARTIAL | محدودیت‌های HTTP/DB/actor در ledger حفظ شوند |
 | QA-03 | Payments & Product — PAY-001..020 | BLOCKED؛ PAY-015 FAIL و PAY-019/020 BLOCKED | مانع انتشار قابلیت مالی تا رفع و تعیین تکلیف |
-| QA-04 | AI — AI-001..025 | AI-001..021: 2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN؛ AI-022..024 OPEN؛ AI-025 PARTIAL | ارزیابی محدود تاریخی بسته؛ AI Release PASS نیست |
+| QA-04 | AI — AI-001..036 + AUD-001..005 | AI-001..025: 2 PASS، 12 PARTIAL، 4 SOURCE GAP، 7 OPEN؛ AI-026..036: 9 OPEN و 2 PARTIAL؛ AUD-001..005: همگی OPEN | ارزیابی محدود تاریخی بسته؛ AI Release PASS نیست |
 | QA-05 | Admin & Release — ADM-001..017 | ADM-001..010 عمدتاً PARTIAL؛ ADM-011..014 PASS؛ ADM-015..017 PARTIAL | Release Approval صادر نشده |
 
 ## 2. QA-01 — Identity & Interaction
@@ -109,10 +109,25 @@
 | AI-023 | Self Profile Analyzer | شناخت خود و بهبود معرفی | OPEN | P0 | تحلیل متن فارسی، ۲–۳ نکته با شاهد، rewrite اختیاری بدون جعل، consent و insufficient-data |
 | AI-024 | Other Profile Understanding | شناخت مجاز دیگران | OPEN | P1 | خلاصه فقط از فیلدهای عمومی/قابل نمایش؛ منبع گزاره؛ بدون پیام خصوصی یا استنباط حساس |
 | AI-025 | Conversation Copilot پیشرفته | ادامه هدفمند گفتگو | PARTIAL | P1 | Icebreaker/Suggest Reply موجود؛ summary، open question و next topic کامل نیست؛ ارسال خودکار ممنوع |
+| AI-026 | Compatibility Explainer | مقایسه شباهت‌ها/تفاوت‌ها و موضوعات قابل گفتگو میان دو پروفایل | OPEN | P1 | مستقل از AI-022؛ فقط داده مجاز/قابل نمایش، شواهد هر گزاره و عدم استنباط حساس |
+| AI-027 | Profile Completeness Intelligence | تشخیص بخش‌های ناقص پروفایل و پیشنهاد تکمیل اختیاری | OPEN | P1 | مصرف‌کننده Mobile، معیار completeness، عدم فشار به افشای داده حساس و حالت داده ناکافی |
+| AI-028 | Message Rewrite / Polite Rewrite | بازنویسی اختیاری پیام با حفظ معنا؛ composer و moderation correction | OPEN | P1 | دو consumer test مستقل؛ عدم ساخت واقعیت؛ بازنویسی راه دور زدن high/critical نیست |
+| AI-029 | AI Ticket Reply | پیش‌نویس پاسخ برای اپراتور پشتیبانی | OPEN | P1 | تأیید انسانی، audit، عدم ارسال خودکار و رفتار خطا |
+| AI-030 | Ticket Confidence & Provenance | confidence قابل تفسیر و منشأ تحلیل تیکت | OPEN | P1 | calibration/provenance/version/insufficient data؛ confidence کاذب نمایش داده نشود |
+| AI-031 | Ticket Analytics | تحلیل تجمیعی تیکت برای Admin | OPEN | P1 | تعریف شاخص، بازه زمانی، تطبیق با Ticket records و حداقل‌سازی داده شخصی |
+| AI-032 | Model Lifecycle / Drift / Rollback | مدیریت نسخه، پایش drift و بازگشت مدل | OPEN | P2 | registry، ارزیابی قبل انتشار، rollout، drift alert و rollback ممیزی‌پذیر |
+| AI-033 | Mobile Feedback Widget | ثبت بازخورد کاربر نسبت به خروجی AI | OPEN | P1 | consent، ارتباط feedback با model/output version و جلوگیری از جمع‌آوری داده غیرضروری |
+| AI-034 | Pricing / Conversion Experiments | آزمایش کنترل‌شده قیمت/تبدیل | OPEN | P2 | control/treatment، واحد پول، actual conversion و عدم mutation مالی واقعی |
+| AI-035 | Recommendation Diversity | کاهش تکرار و افزایش تنوع پیشنهاد بدون افت قیود سخت | PARTIAL | P1 | MMR ordering در ID-019 شاهد محدود دارد؛ معیار تنوع، تکرار و consumer acceptance مستقل لازم است |
+| AI-036 | Secure AI Service Configuration | پیکربندی امن و قابل ممیزی سرویس‌های AI در Admin | PARTIAL | P1 | AI Pack Control Center موجود؛ نقش/مجوز، secret isolation، validation، audit و rollback همه سرویس‌ها اثبات شود |
 
 **تعداد AI-001..021:** 2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN.
-**با معیارهای جدید AI-022..025:** 2 PASS، 12 PARTIAL، 4 SOURCE GAP، 7 OPEN.
+**وضعیت AI-001..025:** 2 PASS، 12 PARTIAL، 4 SOURCE GAP، 7 OPEN.
+**وضعیت افزوده AI-026..036:** 0 PASS جدید؛ 9 OPEN و 2 PARTIAL (AI-035/036 بر پایه شواهد محدود MMR و AI Pack Control Center؛ بدون تست جدید).
+**Audience Intelligence:** AUD-001..005 همگی OPEN؛ این شناسه‌ها در شمارش AI-001..036 وارد نمی‌شوند.
 AI-020 و AI-021 دوباره اجرا نمی‌شوند مگر تغییر مرتبط رخ دهد.
+AI-022 (Why Recommended) با AI-026 (Compatibility Explainer) یکی نیست. Profile Rewriter زیرقابلیت AI-023، Training Pipeline زیرقابلیت AI-007 و Message Rewrite با دو consumer test زیر AI-028 ثبت شده‌اند.
+برای تعریف کامل 36 قابلیت AI و پنج جریان Audience Intelligence به AI_INVENTORY_MATRIX.md رجوع شود؛ Inventory هیچ شواهد PASS جدیدی ایجاد نمی‌کند.
 
 ### 5.2 ارزیابی هدف ۱۷ جزء/میکروسرویس
 
@@ -167,6 +182,18 @@ monthly، historical، forecast، anomalies، strategic-decisions، ltv-by-sourc
 - refund/chargeback در net revenue لحاظ شود یا صریحاً خارج از گزارش اعلام شود؛
 - MRR/ARR بدون subscription record معتبر null/unavailable؛
 - پیش‌بینی ML هرگز جایگزین actual revenue نشود.
+
+### 5.5 Audience Intelligence — AUD-001..AUD-005
+
+| ID | جریان | وضعیت | مصرف‌کننده/شکاف و حداقل معیار |
+|---|---|---|---|
+| AUD-001 | Profile Completion Intelligence | OPEN | Admin؛ نرخ تکمیل مرحله‌ای با denominator روشن و بدون نمایش فردی |
+| AUD-002 | Funnel & Drop-off Intelligence | OPEN | Admin؛ قیف رفتاری جدا از Revenue funnel، cohort حداقلی و بازه زمانی |
+| AUD-003 | Interaction Outcome Intelligence | OPEN | Admin؛ فقط metadata/رویداد مجاز، بدون تحلیل پنهانی محتوای پیام خصوصی |
+| AUD-004 | Feature Adoption & Engagement | OPEN | Admin؛ event definition، deduplication و retention قابل بازتولید |
+| AUD-005 | Purchase Audience Intelligence | OPEN | Admin؛ خرید موفق واقعی، جنسیت unknown در نبود داده معتبر، ارز جدا و prediction مستقل |
+
+**قانون مشترک AUD:** داده تجمیعی/ناشناس، حداقل اندازه گروه، جلوگیری از بازشناسایی و عدم تحلیل پنهانی پیام خصوصی الزامی است. جزئیات Inventory در AI_INVENTORY_MATRIX.md ثبت شده است.
 
 ## 6. QA-05 — Admin & Release
 
