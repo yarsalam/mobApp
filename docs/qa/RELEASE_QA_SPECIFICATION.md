@@ -174,10 +174,11 @@
 - AI-027: Profile Completeness Intelligence؛
 - AI-028: Message Rewrite با مسیرهای مصرف جدا برای composer و اصلاح محترمانه Moderation؛
 - AI-029..031: Ticket Reply با تأیید انسانی، confidence/provenance و Ticket Analytics؛
+- AI-033: Mobile Feedback Widget با رضایت و اتصال به نسخه خروجی مدل؛
+- AI-035: Recommendation Diversity با حفظ relevance و قیود سخت؛
+- AI-036: Secure AI Service Configuration با role، audit و secret isolation؛
 - AUD-001..005: Audience Intelligence تجمیعی و ناشناس؛
 - Conversation Copilot پیشرفته: خلاصه، موضوع بعدی، پرسش باز و تشخیص سکون؛
-- AI Support end-to-end و Ticket Analytics؛
-- Audience Intelligence تجمیعی و ناشناس؛
 - Face Verification با رضایت و محدودیت‌های روشن؛
 - تکمیل SEO/AEO و مدل‌های Monetization فقط در مسیرهایی که واقعاً مصرف می‌شوند.
 
@@ -192,8 +193,7 @@
 - AI-007: تکمیل Training Pipeline با consent و provenance؛
 - کالیبراسیون علمی OCEAN و benchmark مستقل فارسی؛
 - بهینه‌سازی پیشرفته SEO و attribution؛
-- AI-035: Recommendation Diversity پیشرفته؛
-- AI-036: تکمیل پیکربندی امن و audit سرویس‌های AI.
+
 
 ## 5. پنج بسته QA و معیارهای پذیرش
 
