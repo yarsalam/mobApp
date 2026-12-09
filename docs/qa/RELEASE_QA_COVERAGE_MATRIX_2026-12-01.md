@@ -80,7 +80,7 @@
 
 ## 5. QA-04 — AI Platform
 
-### 5.1 ماتریس AI-001..AI-025
+### 5.1 ماتریس AI-001..AI-036
 
 | ID | قابلیت | هدف محصولی/مصرف‌کننده | وضعیت آخرین QA | اولویت | شکاف و حداقل معیار PASS |
 |---|---|---|---|---|---|
@@ -119,7 +119,7 @@
 | AI-033 | Mobile Feedback Widget | ثبت بازخورد کاربر نسبت به خروجی AI | OPEN | P1 | consent، ارتباط feedback با model/output version و جلوگیری از جمع‌آوری داده غیرضروری |
 | AI-034 | Pricing / Conversion Experiments | آزمایش کنترل‌شده قیمت/تبدیل | OPEN | P2 | control/treatment، واحد پول، actual conversion و عدم mutation مالی واقعی |
 | AI-035 | Recommendation Diversity | کاهش تکرار و افزایش تنوع پیشنهاد بدون افت قیود سخت | PARTIAL | P1 | MMR ordering در ID-019 شاهد محدود دارد؛ معیار تنوع، تکرار و consumer acceptance مستقل لازم است |
-| AI-036 | Secure AI Service Configuration | پیکربندی امن و قابل ممیزی سرویس‌های AI در Admin | PARTIAL | P1 | AI Pack Control Center موجود؛ نقش/مجوز، secret isolation، validation، audit و rollback همه سرویس‌ها اثبات شود |
+| AI-036 | Secure AI Service Configuration | پیکربندی امن و قابل ممیزی سرویس‌های AI در Admin | OPEN | P1 | AI Pack Control Center در سورس وجود دارد، اما تست پذیرش مستقل برای role/permission، secret isolation، validation، audit و rollback ثبت نشده |
 
 **تعداد AI-001..021:** 2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN.
 **وضعیت AI-001..025:** 2 PASS، 12 PARTIAL، 4 SOURCE GAP، 7 OPEN.
