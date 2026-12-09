@@ -1,178 +1,213 @@
 # ماتریس پوشش و وضعیت QA انتشار یارسلام
 
 نسخه بازبینی: 2026-12-09
-مبنای کد: شاخه main سه مخزن؛ جزئیات تست‌های QA قبلی از سوابق ثبت‌شده تا 2026-12-08 حفظ شده‌اند.
-این سند جایگزین حدس زدن وضعیت‌ها نیست؛ هرجا ریزنتیجه در سوابق موجود نبوده، صریحاً «ثبت نشده» نوشته شده است.
+مرجع شواهد تست: ASNAD(2).txt و RELEASE_QA_ACCEPTANCE_LEDGER_2026-12-01.md
+مبنای کد بررسی‌شده در GitHub:
+- Backend yarsalam/mobApp — main: 578c06bef0f6956f390b9238419958d1dc723562
+- Mobile yarsalam/mobile — main: 2574034d3f9d1af65609f962db4afc64a9c01507
+- Admin yarsalam/admin-panel — main: 58910452bcbf618eb4da60454672e285f348d5b8
 
-## 1. وضعیت کلی بسته‌ها
+توجه: این ماتریس وضعیت ثبت‌شده را نشان می‌دهد، نه اجرای تست جدید در تاریخ بازبینی. کد main با شواهد QA محلی تا 2026-12-08 یکی فرض نشده است.
 
-| بسته | دامنه | وضعیت آخرین ثبت‌شده | تصمیم |
+---
+
+## 1. وضعیت نهایی بسته‌ها
+
+| بسته | دامنه | آخرین وضعیت مستند | تصمیم |
 |---|---|---|---|
-| QA-01 | Identity & Interaction — ID-001..021 | بسته محدودشده؛ PASS و PARTIAL باقی است | بسته ارزیابی‌شده، نه همه قابلیت‌ها Release PASS |
-| QA-02 | Communications & Safety — COM-001..020 | BLOCKED؛ COM-016 از FAIL تاریخی به PARTIAL پس از اصلاح Guard رسیده | HTTP/DB و هویت Admin هنوز باید اثبات شوند |
-| QA-03 | Payments & Product — PAY-001..020 | BLOCKED؛ PAY-015 FAIL و PAY-019/020 BLOCKED | مانع انتشار مالی تا رفع PAY-015 و تعیین تکلیف DB |
-| QA-04 | AI — AI-001..025 | ارزیابی محدود AI-001..021: 2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN؛ 4 هدف محصولی جدید OPEN | ارزیابی محدود بسته شده، اما AI Release PASS نیست |
-| QA-05 | Admin & Release — ADM-001..017 | عمدتاً PARTIAL؛ ADM-011..014 PASS | Release Approval صادر نشده است |
+| QA-01 | Identity & Interaction — ID-001..021 | بسته محدود ارزیابی شده؛ تعدادی PASS و PARTIAL | بسته ارزیابی‌شده؛ نه Release Approval |
+| QA-02 | Communications & Safety — COM-001..020 | CLOSED WITH ACCEPTED DEFERMENTS؛ COM-016 پس از remediation هنوز PARTIAL | محدودیت‌های HTTP/DB/actor در ledger حفظ شوند |
+| QA-03 | Payments & Product — PAY-001..020 | BLOCKED؛ PAY-015 FAIL و PAY-019/020 BLOCKED | مانع انتشار قابلیت مالی تا رفع و تعیین تکلیف |
+| QA-04 | AI — AI-001..025 | AI-001..021: 2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN؛ AI-022..024 OPEN؛ AI-025 PARTIAL | ارزیابی محدود تاریخی بسته؛ AI Release PASS نیست |
+| QA-05 | Admin & Release — ADM-001..017 | ADM-001..010 عمدتاً PARTIAL؛ ADM-011..014 PASS؛ ADM-015..017 PARTIAL | Release Approval صادر نشده |
 
 ## 2. QA-01 — Identity & Interaction
 
-| ID | قابلیت | آخرین وضعیت | شواهد ثبت‌شده | مانده تا PASS |
+| ID | قابلیت | آخرین وضعیت | شواهد ثبت‌شده | مانده تا PASS/مرز |
 |---|---|---|---|---|
-| ID-001 | Registration | PARTIAL | شواهد قبلی ثبت شده | مسیر HTTP/DB و race ثبت‌نام هنوز کامل نیست |
-| ID-002 | Login | PARTIAL | شواهد قبلی ثبت شده | رفتار واقعی session/device و مرزهای auth |
-| ID-003 | Logout | PASS | شواهد قبلی PASS | فقط در صورت تغییر کد/قرارداد تکرار شود |
-| ID-004 | Device | PASS | شواهد قبلی PASS | فقط در صورت تغییر کد/قرارداد تکرار شود |
-| ID-005 | OTP | PASS | شواهد قبلی PASS | فقط در صورت تغییر کد/قرارداد تکرار شود |
-| ID-006 | WhatsApp OTP | PARTIAL | شواهد قبلی ثبت شده | provider واقعی و مسیر انتها‌به‌انتها |
-| ID-007 | Telegram | PASS | شواهد قبلی PASS | فقط در صورت تغییر کد/قرارداد تکرار شود |
-| ID-008 | Profile completion | PASS | شواهد قبلی PASS | فقط در صورت تغییر کد/قرارداد تکرار شود |
-| ID-009 | DTO | PASS | شواهد قبلی PASS | فقط در صورت تغییر قرارداد تکرار شود |
-| ID-010 | HTTP validation | PASS | شواهد قبلی PASS | فقط در صورت تغییر قرارداد تکرار شود |
-| ID-011 | Profile field boundaries | PARTIAL | PROFILE-F-027: 30/30 DTO PASS؛ HTTP acceptance: 14/14 PASS | اعتبار واقعی تاریخ تقویمی هنوز اثبات نشده |
-| ID-012 | Profile CRUD | PARTIAL | user-crud.qa-01.acceptance.spec.ts: 5/5 Unit/Mock؛ تست MySQL محدود: 1/1 PASS | EntitySchema محدود بوده؛ Entity/relations/migrations کامل production بررسی نشده |
-| ID-013 | Similarity/image privacy | PARTIAL | user-similarity.image-privacy.qa-01.spec.ts: 4/4 Unit/Mock | مسیر HTTP و تمام مصرف‌کننده‌های runtime تکمیل نشده |
-| ID-014 | Auth | PARTIAL | شواهد قبلی ثبت شده | race/log privacy و مرز HTTP/DB باقی است |
-| ID-015 | Images | PARTIAL | PROFILE-PRIVACY-013..023: 23/23 Unit/Mock | HTTP/static/runtime و یکپارچگی کامل مسیر فایل باقی است |
-| ID-016 | Relation status | PASS | تست مشترک QA-02: 8/8 Unit/Mock | این شواهد فقط Unit/Mock است؛ DB/Redis/HTTP محسوب نمی‌شود |
-| ID-017 | Profile Visitors | PASS | 5/5 پس از اصلاح fail-closed relation lookup | در صورت عدم تغییر کد تکرار نشود |
-| ID-018 | Feed | PARTIAL | Feed assembler focused: 5/5؛ smoke دستی Feed Slider روی runtime PASS | قرارداد HTTP و رفتار همه حالت‌های خطا/داده ناقص |
-| ID-019 | Suggestions | PARTIAL | شواهد قبلی service/contract ثبت شده | limit نامعتبر NaN و رفتار HTTP/مصرف‌کننده باید تعیین تکلیف شود |
-| ID-020 | Interactions | PASS | 9/9 Unit/Mock؛ self-interaction rejection و cache invalidation | در صورت عدم تغییر کد تکرار نشود |
-| ID-021 | Message entry | PARTIAL | MessageItem: 5/5؛ MessageList/UserProfileMobile/ChatScreen فقط source review | جریان واقعی Mobile → Backend → DB و moderation |
-
-**مرز مهم:** PASSهای فوق نباید به‌عنوان اثبات HTTP/DB/runtime تعمیم داده شوند. برای ID-012 تست MySQL روی EntitySchema محدود بوده و محیط production یا دیتابیس mobile-test استفاده نشده است. شواهد تصویری نیز باید با سیاست مستقل visibility و moderation سنجیده شوند.
+| ID-001 | Registration | PARTIAL | regression service 5/5؛ run ثبت‌نام/تکمیل پروفایل 3 suite، 27/27 | HTTP/DB concurrency و provider واقعی WhatsApp |
+| ID-002 | Login | PARTIAL | HTTP evidence تاریخی: صحیح 201، رمز غلط 401، کاربر ناشناخته 404، کاربر مسدود 403 | session/device و پوشش کامل runtime |
+| ID-003 | Logout | PASS | AUTH-023 HTTP E2E ثبت‌شده | بدون تغییر مرتبط تکرار نشود |
+| ID-004 | Device verification | PASS | AUTH-011-A/B | بدون تغییر مرتبط تکرار نشود |
+| ID-005 | OTP | PASS | AUTH-007/008 | بدون تغییر مرتبط تکرار نشود |
+| ID-006 | WhatsApp OTP | PARTIAL | انتخاب کانال و قرارداد در regression 27/27 | تحویل واقعی provider و E2E |
+| ID-007 | Telegram | PASS | AUTH-009 | بدون تغییر مرتبط تکرار نشود |
+| ID-008 | Profile completion | PASS | AUTH-012 و HTTP acceptance 14/14 | فقط در صورت تغییر مرتبط |
+| ID-009 | Profile DTO | PASS | PROFILE-CONTRACT-002 | فقط در صورت تغییر قرارداد |
+| ID-010 | HTTP validation | PASS | PROFILE-CONTRACT-003 | فقط در صورت تغییر قرارداد |
+| ID-011 | Profile field/date boundaries | PARTIAL | PROFILE-F-027: 30/30؛ HTTP: 14/14؛ Jalali validation: 3 suite، 57/57 و TS PASS | تقویم در DTO/HTTP پوشش دارد؛ Mobile/runtime و داده واقعی باقی است |
+| ID-012 | Profile CRUD | PARTIAL | Unit/Mock: 5/5؛ MySQL محدود: 1/1 با EntitySchema مستقل | User Entity کامل، relations، migrations و DB هدف اثبات نشده |
+| ID-013 | Profile/image privacy | PARTIAL | recent-similar privacy: 4/4 Unit/Mock؛ شواهد تاریخی D2 و image access | همه مسیرهای HTTP، static bypass، cache/revocation و runtime |
+| ID-014 | Profile authorization | PASS محدود | Controller Unit/Mock و source evidence؛ مالکیت update و self-suspend/resign؛ viewer ID و block filtering | PASS فقط برای همان scope؛ JWT واقعی/DB/deployed authorization اثبات نشده |
+| ID-015 | Images | PARTIAL | PROFILE-PRIVACY-013..023: 23/23؛ D2 boundary: 22/22؛ protected image HTTP: 6/6؛ manual visibility runtime | DB-backed authorization، cache bypass/revoke و کل flow در deploy |
+| ID-016 | Relation status | PASS محدود | تست مشترک QA-02: 8/8 Unit/Mock | Redis/DB/HTTP واقعی اثبات نشده؛ بدون تغییر تکرار نشود |
+| ID-017 | Profile Visitors | PASS محدود | 5/5 Unit/Mock پس از fail-closed relation lookup | DB و HTTP/JWT واقعی اثبات نشده |
+| ID-018 | Feed | PASS در scope ثبت‌شده | HTTP controller: 8/8 مشترک Feed/Suggestions؛ service orchestration: 3/3؛ runtime smoke تصویر Feed | PASS برای orchestration/controller و مشاهده همان runtime؛ DB/Redis/Qdrant/deployed کامل ادعا نشود |
+| ID-019 | Suggestions | PASS در scope ثبت‌شده | همان HTTP controller: 8/8 و service orchestration: 3/3؛ ترتیب MMR و فیلترها | سرویس‌های خارجی و runtime کامل اثبات نشده؛ دلیل قابل فهم پیشنهاد در AI-022 جداگانه OPEN است |
+| ID-020 | Interactions | PASS محدود | 9/9 Unit/Mock؛ self-interaction rejection و cache invalidation | DB/Redis/HTTP واقعی اثبات نشده |
+| ID-021 | Message entry | PASS محدود | MessageItem: 5/5؛ source review؛ Android Emulator Chat entry/render smoke | ارسال/دریافت پیام جدید، Socket، Backend و DB خارج از scope این PASS است |
 
 ## 3. QA-02 — Communications & Safety
 
-| شناسه‌ها | آخرین وضعیت ثبت‌شده | توضیح |
+| شناسه | وضعیت نهایی | شواهد/محدودیت |
 |---|---|---|
-| COM-001..008 | PARTIAL | تست‌های محدود قبلی وجود دارند؛ پذیرش انتها‌به‌انتها کامل نیست |
-| COM-009..012 | PARTIAL | تست‌های محدود قبلی وجود دارند؛ مرزهای HTTP/DB/runtime کامل نیست |
-| COM-013..014 | PARTIAL | مسیر HTTP/alternate path و مالکیت/رفتار واقعی هنوز کامل اثبات نشده |
-| COM-015 | PARTIAL | شواهد قبلی ثبت شده؛ PASS نهایی ثبت نشده |
-| COM-016 | PARTIAL | در ارزیابی 2026-12-02، 4/5 PASS و 1 FAIL بود: نبود INTERNAL_API_KEY با HTTP 200 پذیرفته می‌شد و adminId از body قابل اعتماد فرض شده بود. اصلاح Guard بعدی با تست‌های fail-closed و Admin API در مجموع 9/9 PASS شد؛ اما هویت actor و HTTP/DB/deployed authorization هنوز کامل اثبات نشده است. |
-| COM-017..019 | PARTIAL | شواهد محدود ثبت شده؛ مرزهای واقعی باقی است |
-| COM-020 | PARTIAL | Admin-to-Backend واقعی و داده/مجوزهای محیط deploy اثبات نشده |
+| COM-001..008 | PARTIAL | Unit evidence و برخی قراردادها موجود؛ HTTP/DB/socket کامل نیست |
+| COM-009..012 | PARTIAL | Notification/socket evidence محدود؛ deployed recipient isolation و persistence کامل نیست |
+| COM-013..014 | PARTIAL | Block و alternate path/ownership در همه مسیرها به‌طور کامل DB/HTTP اثبات نشده |
+| COM-015 | PARTIAL | Report unit evidence موجود؛ persistence/runtime کامل نیست |
+| COM-016 | PARTIAL | remediation ثبت‌شده: Backend HTTP 6/6، Admin service 4/4 و Guard regression 9/9؛ actor identity با signed actor بررسی شده؛ DB، Redis واقعی و Admin→Backend deployed باقی است |
+| COM-017..019 | PARTIAL | شواهد محدود؛ runtime کامل نیست |
+| COM-020 | PARTIAL | Admin-to-Backend و DB واقعی اثبات نشده |
 
-- بسته QA-02 همچنان **BLOCKED** است؛ 9/9 تست Guard جدید، تمام COM-001..020 را PASS نمی‌کند.
-- تست مشترک Relation Status با QA-01 ID-016 برابر 8/8 Unit/Mock است و نباید بی‌دلیل تکرار شود.
-- نتیجه قبلی 4 PASS/1 FAIL در COM-016 باید در Ledger به‌عنوان تاریخچه نگه داشته شود؛ نتیجه جدید 9/9 باید به‌عنوان remediation جدا ثبت شود.
-- برای PASS نهایی COM-016: نبود/خالی بودن کلید باید fail-closed باشد، مقایسه constant-time حفظ شود، actor از هویت احرازشده بیاید نه body، و تست HTTP با کلید معتبر/نامعتبر و بدون کلید انجام شود.
+**وضعیت بسته:** CLOSED WITH ACCEPTED DEFERMENTS طبق reconciliation مورخ 2026-12-08. این وضعیت به معنی PASS همه COMها یا Release Approval نیست. شواهد مشترک Relation Status با QA-01 ID-016 برابر 8/8 Unit/Mock است و بدون تغییر مرتبط تکرار نشود.
 
 ## 4. QA-03 — Payments & Product
 
-| ID | قابلیت | آخرین وضعیت | شواهد ثبت‌شده | مرز/مانده |
+| ID | قابلیت | وضعیت | شواهد | مانده |
 |---|---|---|---|---|
-| PAY-001..010 | پایه پرداخت | PASS تاریخی | PASS قبلی؛ طبق قاعده بدون تغییر کد تکرار نشود | PASS تاریخی به معنی تأیید تمام سناریوهای جدید نیست |
-| PAY-011 | Manual promotion quote | PARTIAL | manual-promotion-quote.qa-03.integration.spec.ts: 3/3 PASS | DB/settlement و مسیر کامل provider اثبات نشده |
-| PAY-012 | Payment initiation | PARTIAL | payment-initiation.qa-03.spec.ts: 6/6 PASS | provider mock؛ DB/HTTP واقعی اثبات نشده |
-| PAY-013 | Crypto watcher | PARTIAL | 5/5 تست synthetic processor PASS | callback امضاشده، TronGrid واقعی، finality و replay durable اثبات نشده |
-| PAY-014 | ManualVerifierService | PARTIAL | 4/4 Unit PASS | repository و wallet mock شده‌اند |
-| PAY-015 | CreditsService | FAIL | 9 تست: 3 PASS / 6 FAIL؛ مقدار صفر/منفی/اعشاری/NaN پذیرفته شده؛ debit همزمان موجودی را به -4 رسانده؛ failure ثبت event موجودی 20 را به 15 تغییر داده | اصلاح validation، atomicity، concurrency و event transaction؛ سپس تست مستقل DB |
-| PAY-016 | Boost/VIP | PASS | boost-vip.qa-03.spec.ts: 19/19 PASS | این PASS در سطح service/mock است؛ فقط با تغییر کد تکرار شود |
-| PAY-017 | Revenue analytics | PARTIAL | revenue.qa-03.integration.spec.ts: 6/6 PASS؛ HTTP/controller با service mock | DB، identity، data lineage و reconciliation واقعی کامل نیست |
-| PAY-018 | Payment audit/identity | PARTIAL | 13/13 mocked HTTP؛ شواهد Guard 9/9 و COM-016 نیز ثبت شده | actor identity، audit واقعی و DB/deployed path کامل نیست |
-| PAY-019..020 | Isolated DB reconciliation | BLOCKED | دیتابیس synthetic مستقل برای اثبات کامل در زمان ارزیابی در دسترس نبود | اجرای محدود و مستقل MySQL integration؛ نه دیتابیس واقعی مشتری |
+| PAY-001..010 | پایه پرداخت | PASS تاریخی | PASSهای ثبت‌شده | فقط در صورت تغییر مرتبط |
+| PAY-011 | Manual promotion quote | PARTIAL | 3/3 | DB/settlement واقعی |
+| PAY-012 | Payment initiation | PARTIAL | 6/6؛ provider mock | provider/DB/HTTP واقعی |
+| PAY-013 | Crypto watcher | PARTIAL | 5/5 synthetic processor | signed callback، finality، replay durable و provider واقعی |
+| PAY-014 | ManualVerifierService | PARTIAL | 4/4 Unit | repository/wallet mock |
+| PAY-015 | CreditsService | FAIL | 9 تست: 3 PASS / 6 FAIL؛ پذیرش صفر/منفی/اعشاری/NaN، race موجودی منفی و عدم atomicity event | validation، atomic debit، transaction event و MySQL concurrency |
+| PAY-016 | Boost/VIP | PASS محدود | 19/19 service/mock | فقط همان scope؛ تغییر مرتبط نیازمند regression |
+| PAY-017 | Revenue analytics | PARTIAL | HTTP/controller 6/6 با service mock | DB، identity، data lineage و reconciliation |
+| PAY-018 | Payment audit/identity | PARTIAL | 13/13 mocked HTTP و شواهد guard | actor identity، audit durable و DB/deployed |
+| PAY-019..020 | Isolated DB reconciliation | BLOCKED | isolated synthetic MySQL proof در زمان ثبت موجود نبود | فقط DB مستقل synthetic؛ بدون دسترسی به DB امن، BLOCKED بماند |
 
-**وضعیت بسته QA-03: BLOCKED.** PAY-015 مانع واقعی است؛ PASSهای mock آن را خنثی نمی‌کنند. PAY-019/020 فقط با تست MySQL مستقل و synthetic قابل adjudication هستند. هیچ پرداخت واقعی یا داده مالی مشتری در QA استفاده نمی‌شود.
+**قانون:** هیچ پرداخت واقعی، داده مالی مشتری یا mutation روی Production مجاز نیست. PAY-015 مانع فعال‌سازی مسیر Credits است؛ PASSهای mock آن را خنثی نمی‌کنند.
 
 ## 5. QA-04 — AI Platform
 
-### 5.1 ماتریس تاریخی AI-001..AI-021
+### 5.1 ماتریس AI-001..AI-025
 
-این وضعیت‌ها آخرین adjudication ثبت‌شده QA-04 هستند. کد main در 2026-12-09 بازبینی شده، اما تست جدیدی در این بازبینی اجرا نشده؛ بنابراین وضعیت‌ها بدون شواهد تازه به PASS ارتقا نمی‌یابند.
+| ID | قابلیت | هدف محصولی/مصرف‌کننده | وضعیت آخرین QA | اولویت | شکاف و حداقل معیار PASS |
+|---|---|---|---|---|---|
+| AI-001 | Recommendation | پیشنهاد افراد مرتبط در Mobile | OPEN | P0 | Nest/Python contract، Guard/DTO، ترجیحات دوطرفه، خطای provider و consumer test؛ پیشنهاد واقعی نه fallback ثابت |
+| AI-002 | Embedding | بردار قابل استفاده برای Matching/Search | OPEN | P0 | /embed در برابر /api/embed، ابعاد 384، نسخه مدل، timeout و قرارداد Nest→Python |
+| AI-003 | Similarity | مقایسه دو پروفایل/متن | SOURCE GAP | P1 | مسیر similarity-by-id در Python بررسی‌شده پیدا نشد؛ predict user_a/user_b می‌خواهد ولی Nest camelCase می‌فرستد؛ مسیر واقعی و مالکیت لازم |
+| AI-004 | Personality/OCEAN | شناخت محدود خود بر پایه متن خوداظهاری | OPEN | P0 | sentiment/emotion بدون Guard؛ consent/revoke/delete، PII، evidence و عدم استفاده OCEAN متنی در Matching |
+| AI-005 | Assistant Analysis | تحلیل یکپارچه وضعیت کاربر | SOURCE GAP | P1 | AssistantClientService در module ثبت/مصرف واقعی اثبات نشده؛ Python endpoint به‌تنهایی محصول نیست |
+| AI-006 | Assistant Advice/Chat | راهنمایی و گفتگوی مستقل | PARTIAL | P0 | مسیر JWT Advice وجود دارد؛ خروجی و منبع داده/کیفیت/تاریخچه و runtime مصرف‌کننده باید تأیید شود |
+| AI-007 | Feedback/Learning | بازخورد برای بهبود مدل | PARTIAL | P1 | payload صف Nest با Python contract و train_conversion ناسازگار؛ consent/provenance/outcome لازم |
+| AI-008 | Image Analysis | تحلیل ایمنی/کیفیت تصویر کاربر | OPEN | P0 | Worker به /image/analyze می‌رود؛ نتیجه persistence اثبات نشده؛ NSFW/EXIF در /image/upload است؛ ownership و durable failure state لازم |
+| AI-009 | Face Verification | مقایسه محدود تصویر چهره در مسیر Admin | PARTIAL | P1 | consent، upload limits در interceptor، Python auth و runtime؛ چهره‌سنجی به‌تنهایی liveness/identity proof نیست |
+| AI-010 | Moderation | ایمنی پیام قبل از ارسال | PARTIAL | P0 | contract severity/action، sender/receiver mapping، medium acknowledgement، high/critical و fail-closed در consumer path |
+| AI-011 | SEO Forecast | پیش‌بینی ترافیک برای Admin | PARTIAL | P2 | Nest GET /api/forecast با Python POST /predict/traffic mismatch؛ fallback ثابت 10٪ ممنوع |
+| AI-012 | SEO Recommender | پیشنهاد محتوا برای Admin | PARTIAL | P2 | callsite آموزش، provenance، مدل آموزش‌ندیده، null/failure و persistence |
+| AI-013 | AEO Tracker | بررسی حضور برند در پاسخ AI | PARTIAL | P2 | URL/env، DTO/limits، history و provider provenance |
+| AI-014 | Campaign Uplift | برآورد اثر کمپین | SOURCE GAP | P2 | سرویس موجود ولی callsite محصول و آزمایش control/treatment معتبر اثبات نشده |
+| AI-015 | Backlink Quality | کیفیت دامنه‌های ارجاع‌دهنده | SOURCE GAP | P2 | توابع محاسبه وجود دارند؛ Admin مسیر محاسبه واقعی/داده معتبر ندارد |
+| AI-016 | Support Sentiment | طبقه‌بندی/اولویت/احساس تیکت | PARTIAL | P1 | TicketController و processor به /api/analyze وصل‌اند؛ خطاها، auto-response و Admin review/audit کامل نیست |
+| AI-017 | Monetization | پیشنهاد تجاری محدود و قابل کنترل | PARTIAL | P1 | Feed PromotionEngine واقعی؛ مدل آموزش‌ندیده/heuristic و empty features باید صریح و محدود باشند |
+| AI-018 | Revenue Attribution/LTV | گزارش و تحلیل درآمد کسب‌وکار | PARTIAL | P0 | paid payment و currency separation موجود؛ refund/chargeback، training، missing features و snapshot جنسیت/منبع ناقص |
+| AI-019 | AI Ops | پایش سرویس‌های AI در Admin | PARTIAL | P0 | overview موجود؛ Python endpoint auth، Admin error/null behavior، model quality/drift/LLM cost و lifecycle ناقص |
+| AI-020 | Qdrant Retrieval | بازیابی برداری در Matching | PASS محدود | P0 | شواهد قبلی حفظ؛ بدون تغییر مرتبط تکرار نشود |
+| AI-021 | Revenue Feature Provenance | منشأ/وضعیت ویژگی‌های مدل درآمد | PASS محدود | P0 | شواهد قبلی حفظ؛ missing باید missing بماند، نه صفر ساختگی |
+| AI-022 | Explainable Matching | فهمیدن دلیل پیشنهاد توسط کاربر | OPEN | P0 | SuggestionsList فعلی دلیل را نشان نمی‌دهد؛ API و UI حداکثر ۳ دلیل مستند به داده مجاز؛ بدون سیگنال تجاری/حساس |
+| AI-023 | Self Profile Analyzer | شناخت خود و بهبود معرفی | OPEN | P0 | تحلیل متن فارسی، ۲–۳ نکته با شاهد، rewrite اختیاری بدون جعل، consent و insufficient-data |
+| AI-024 | Other Profile Understanding | شناخت مجاز دیگران | OPEN | P1 | خلاصه فقط از فیلدهای عمومی/قابل نمایش؛ منبع گزاره؛ بدون پیام خصوصی یا استنباط حساس |
+| AI-025 | Conversation Copilot پیشرفته | ادامه هدفمند گفتگو | PARTIAL | P1 | Icebreaker/Suggest Reply موجود؛ summary، open question و next topic کامل نیست؛ ارسال خودکار ممنوع |
 
-| ID | قابلیت/سرویس | وضعیت QA-04 | اولویت | نقص اصلی و معیار حداقلی PASS |
-|---|---|---|---|---|
-| AI-001 | Recommendation | OPEN | P0 | قرارداد Nest/Python و مسیر مصرف واقعی؛ رتبه‌بندی با ترجیحات دوطرفه؛ نمایش دلیل پیشنهاد در Mobile؛ تست fallback و عدم اثر Revenue |
-| AI-002 | Embedding | OPEN | P0 | مسیر /embed و /api/embed، ابعاد 384، نسخه مدل و timeout باید یک قرارداد شوند؛ تست Nest→Python |
-| AI-003 | Similarity | SOURCE GAP | P1 | مسیر similarity-by-id در Python مشاهده نشد؛ predict ورودی user_a/user_b می‌خواهد اما Nest camelCase می‌فرستد؛ مسیر واقعی یا حذف مجاز نیست، باید تکمیل شود |
-| AI-004 | Personality | OPEN | P0 | consent/revoke، امنیت sentiment/emotion، PII، کیفیت فارسی، evidence و عدم استفاده OCEAN متنی در Matching |
-| AI-005 | Assistant Analysis | SOURCE GAP | P1 | AssistantClientService در module ثبت/مصرف واقعی اثبات نشده؛ مسیر Python و مالکیت باید مشخص شود |
-| AI-006 | Assistant Advice | PARTIAL | P0 | endpoint احرازشده و Advice موجود است؛ خروجی باید مستند، کاربردی، غیرساختگی و در موبایل قابل فهم باشد |
-| AI-007 | Feedback | PARTIAL | P1 | payload صف Nest با مدل Python و train_conversion هم‌قرارداد نیست؛ consent/provenance و outcome واقعی لازم است |
-| AI-008 | Image Analysis | OPEN | P0 | مسیر upload/analyze، NSFW، persistence نتیجه، محدودیت فایل، مالکیت و visibility باید end-to-end کار کند |
-| AI-009 | Face Verification | PARTIAL | P1 | endpoint و admin reverify وجود دارد؛ consent، محدودیت upload، حفاظت Python و اعتبارسنجی زنده لازم است؛ ادعای liveness/هویت رسمی ممنوع |
-| AI-010 | Moderation | PARTIAL | P0 | قرارداد Nest/Python، severity/action، warning acknowledgement، fail-closed و retry باید در مسیر واقعی پیام PASS شود |
-| AI-011 | SEO Forecast | PARTIAL | P2 | Nest /api/forecast با Python POST /predict/traffic هم‌قرارداد نیست؛ fallback 10٪ ساختگی ممنوع |
-| AI-012 | SEO Recommender | PARTIAL | P2 | /recommend و /train وجود دارد؛ callsite آموزش، مدل آموزش‌ندیده، provenance و persistence باید روشن باشد |
-| AI-013 | AEO Tracker | PARTIAL | P2 | مسیر check-mentions/history وجود دارد؛ history باید engine/model-scoped و provider provenance داشته باشد |
-| AI-014 | Campaign Uplift | SOURCE GAP | P2 | سرویس Python train/predict-uplift دارد؛ داده آزمایش معتبر، callsite و کنترل/درمان واقعی اثبات نشده |
-| AI-015 | Backlink Quality | SOURCE GAP | P2 | endpointهای trust-flow/topic-similarity وجود دارند؛ اتصال به محصول/داشبورد و منبع داده معتبر کامل نیست |
-| AI-016 | Support Sentiment | PARTIAL | P1 | TicketController و processor به /api/analyze وصل‌اند؛ خطاها نباید به موفقیت خاموش تبدیل شوند؛ auto-response و feedback باید audit شوند |
-| AI-017 | Monetization | PARTIAL | P1 | PromotionEngine و Admin routes موجودند؛ مدل آموزش‌ندیده/heuristic، empty features و fallback باید صریح باشند |
-| AI-018 | Revenue Attribution | PARTIAL | P0 | LTV از provenance ورودی استفاده می‌کند؛ پرداخت واقعی، ارز، refund/chargeback، gender snapshot و nullهای معتبر لازم‌اند |
-| AI-019 | AI Ops | PARTIAL | P0 | overview و monitor موجود است؛ مدل lifecycle، drift، accuracy و LLM cost فعلاً کامل نیست؛ llmCost unavailable باید صادقانه نمایش داده شود |
-| AI-020 | Qdrant Retrieval | PASS | P0 | PASS قبلی حفظ شود؛ تغییر Qdrant در PR #35 ادغام شده؛ بدون تغییر مرتبط تکرار نشود |
-| AI-021 | Revenue Feature Provenance | PASS | P0 | PASS قبلی حفظ شود؛ status observed/derived/missing و عدم جعل ورودی حفظ شود |
+**تعداد AI-001..021:** 2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN.  
+**با معیارهای جدید AI-022..025:** 2 PASS، 12 PARTIAL، 4 SOURCE GAP، 7 OPEN.  
+AI-020 و AI-021 دوباره اجرا نمی‌شوند مگر تغییر مرتبط رخ دهد.
 
-### 5.2 هدف‌های محصولی جدید که در ماتریس قدیمی شناسه مستقل نداشتند
+### 5.2 ارزیابی هدف ۱۷ جزء/میکروسرویس
 
-| ID | هدف | وضعیت | اولویت | معیار حداقلی PASS |
-|---|---|---|---|---|
-| AI-022 | دلیل قابل فهم هر پیشنهاد | OPEN | P0 | API و کارت Mobile حداکثر سه دلیل مستند به داده مجاز نشان دهند؛ درآمد/سیگنال تجاری/داده حساس دلیل تطبیق نباشد؛ missingness و confidence قابل فهم باشند |
-| AI-023 | تحلیل کاربردی معرفی خود | OPEN | P0 | متن خوداظهاری کاربر تحلیل شود؛ نکته‌ها evidence quote داشته باشند؛ بازنویسی اختیاری بدون جعل واقعیت؛ consent و حالت insufficient data |
-| AI-024 | خلاصه مجاز پروفایل دیگران | OPEN | P1 | فقط فیلدهای عمومی/قابل نمایش؛ بدون پیام خصوصی یا استنباط حساس؛ منبع هر گزاره مشخص باشد |
-| AI-025 | Copilot پیشرفته گفتگو | PARTIAL | P1 | Suggest Reply و Icebreaker موجودند؛ خلاصه، پرسش باز و موضوع بعدی هنوز معیار توسعه است؛ هیچ ارسال خودکار مجاز نیست |
+| Pack / جزء | هدف مورد انتظار | مصرف‌کننده/وضعیت | تصمیم انتشار اول |
+|---|---|---|---|
+| Matching — ml_service | ranking و candidate matching | Nest AI service؛ قرارداد mismatch دارد | P0 فقط مسیر فعال Recommendation |
+| Matching — Redis vector storage | cache/retrieval سریع | زیرساختی؛ باید با Qdrant تفکیک شود | P0 readiness اگر در مسیر فعال است |
+| Matching — embedded_ai | embedding و similarity متن | مسیر contract باید ثابت شود | P0 برای مسیر فعال embedding |
+| Matching — personality | شناخت محدود خود | OCEAN mobile با consent؛ sentiment/emotion endpoint gap | P0 برای امنیت و محدودیت OCEAN |
+| Matching — ai_assistant | advice/chat/icebreaker | Advice و chat متصل؛ Profile Analyzer یکپارچه نیست | Advice P0؛ قابلیت‌های جدید در AI-023/025 |
+| Safety — ai_moderation | تصمیم ایمنی متن | Message send/edit واقعی آن را مصرف می‌کند | P0 |
+| Safety — ai_image | NSFW/EXIF/quality/face | مسیر Worker و endpointها نیازمند یکپارچه‌سازی | P0 برای هر قابلیت تصویر فعال |
+| Safety — ai_verification | face comparison | مسیر admin reverify | P1؛ ادعای احراز هویت/زندگی نکن |
+| Safety — safety_embedded_ai | embedding برای moderation | وابسته به moderation | P0 فقط اگر در مسیر فعال moderation است |
+| Revenue — ai_monetization | promotion/offer score | Feed PromotionEngine واقعی؛ model readiness محدود | P1 با fallback شفاف |
+| Revenue — ai_revenue | LTV prediction | داده و training ناقص | گزارش واقعی درآمد مستقل از ML؛ prediction P1 |
+| Revenue — ai_uplift | campaign causal uplift | SOURCE GAP | P2 |
+| Revenue — ai_feedback | feedback/training | queue contract mismatch | P1؛ consent و provenance |
+| SEO — ai_seo | traffic forecast/audit | Nest/Python mismatch | P2 |
+| SEO — ai_seo_recommender | content recommendations | endpointها موجود؛ training callsite/provenance ناقص | P2 |
+| SEO — aeo_tracker | AI answer mentions | مسیر Admin ناقص از نظر runtime/history | P2 |
+| SEO — ai_backlink_quality | trust/topic score | product/admin callsite اثبات نشده | P2 |
 
-### 5.3 یافته‌های مهم کد در main
+### 5.3 یافته‌های سورس main که مستقیماً روی کار اثر می‌گذارند
 
-| محل | یافته | اقدام لازم |
+| مخزن/فایل | یافته مشاهده‌شده | کار لازم |
 |---|---|---|
-| Backend: src/ai/ai.controller.ts و src/ai/ai.service.ts | Controller Guard محلی ندارد؛ بعضی URLها با prefix /api در Python mismatch هستند؛ compare و similarity-by-id در router مشاهده نشد؛ predict camelCase می‌فرستد؛ train ورودی datasetPath می‌گیرد | قبل از مصرف عمومی، auth/role/DTO و قراردادها؛ محدودسازی train به Admin عملیاتی |
-| Backend: src/personality/personality.controller.ts | sentiment و emotion Guard ندارند؛ DTO سخت‌گیر در signature فعلی دیده نشد | JWT/rate limit/DTO و تست عدم دسترسی ناشناس |
-| Backend: src/ai-image/ai-image.controller.ts | GET user/:userId فقط JWT دارد؛ مالکیت userId صریحاً بررسی نشده | فقط صاحب تصویر یا نقش مجاز بتواند نتیجه را بخواند |
-| Backend: src/ai-image/ai-image.processor.ts | کیفیت/چهره log و return می‌شود؛ persistence نتیجه در processor مشاهده نشد؛ Worker به /image/analyze می‌رود | نتیجه در رکورد تصویر ذخیره و در API خوانده شود؛ مسیر NSFW واقعی Worker اثبات شود |
-| Backend: src/suggestion/suggestion.service.ts و Mobile: SuggestionsList.tsx | scoreComponents و confidence در Backend وجود دارند؛ UI دلیل پیشنهاد را نشان نمی‌دهد | AI-022 را به عنوان قابلیت P0 توسعه بده |
-| Backend: src/suggestion/scoring/revenue-scorer.service.ts | Revenue/LTV از decisionScore جداست | این invariant با regression test حفظ شود |
-| Mobile: TextPersonalityAnalysisCard.tsx | رضایت، لغو، disclosure، evidence و محدودیت OCEAN نمایش داده می‌شود | آزمون دقیق consent/revoke و عدم استفاده در Matching؛ ادعای علمی ممنوع |
-| Mobile: ChatScreen.tsx و useModeratedSend.ts | پیشنهاد پاسخ با رضایت بیرونی و پیش‌نویس؛ moderation fail-closed | تست consumer مسیر cancel/confirm، medium و outage |
-| Admin: ExecutiveModule و RevenueController | RevenueController ثبت شده و داشبورد Revenue موجود است | تطبیق همه endpointها و داده واقعی فقط با read-only مجاز |
-| Admin: system-health و AI Pack Control Center | کنترل چهار Pack و health/runtime وجود دارد | از این UI ادعای دقت مدل، drift یا هزینه LLM نکن؛ lifecycle جداگانه است |
+| Backend src/ai/ai.controller.ts | @Controller('ai') در فایل بررسی‌شده Guard محلی ندارد؛ recommend/embed/compare/predict/train فعال‌اند | JWT/role/DTO و ownership برای مسیرهای مصرف‌شده؛ train فقط Admin عملیاتی |
+| Backend src/ai/ai.service.ts | Nest به /recommend و /embed و /compare و /predict می‌رود؛ Python ml_service router زیر /api است؛ fallback recommendation امتیاز ثابت 0.5 می‌دهد | contract واقعی و خطای آشکار؛ fallback ثابت به‌عنوان ranking نمایش داده نشود |
+| Backend python-ai/services/ml_service/app.py | matching router با prefix /api ثبت شده؛ health جداست | مسیرهای فعال Nest با router واقعی تطبیق داده شوند |
+| Backend src/personality/personality.controller.ts | consent/OCEAN با JWT؛ sentiment/emotion بدون Guard در فایل بررسی‌شده | محافظت endpoint و DTO؛ تست عدم دسترسی ناشناس |
+| Mobile TextPersonalityAnalysisCard.tsx | disclosure، consent، revoke و محدودیت غیرکالیبره OCEAN نمایش داده می‌شود | حفظ متن disclosure؛ test revoke/delete و matching exclusion |
+| Backend src/ai-image/ai-image.processor.ts | Worker به /image/analyze می‌رود؛ quality_score log می‌شود؛ persistence نتیجه دیده نشد | ذخیره وضعیت/result و خطا؛ contract خروجی |
+| Python ai_image/app.py | NSFW/EXIF در /image/upload است؛ /image/analyze quality/faces می‌دهد؛ status endpoint stub است | مسیر Worker باید واقعاً از کنترل‌های لازم عبور کند |
+| Mobile src/components/user/SuggestionsList.tsx | کارت پیشنهاد دلیل سازگاری را نشان نمی‌دهد | AI-022 API/DTO/UI |
+| Mobile ChatScreen.tsx + consent helper | رضایت بیرونی برای پیشنهاد پاسخ؛ متن پیشنهادی draft-only | تست cancel/confirm و عدم ارسال خودکار |
+| Backend src/ai-support/processors/ai-support.processor.ts | /api/analyze را مصرف و نتیجه را در Ticket ذخیره می‌کند؛ خطا log می‌شود | durable failure state و مسیر Admin/انسان |
+| Admin apps/server/src/ai-ops/services/ai-ops.service.ts | خطای upstream به null تبدیل می‌شود | unknown/unavailable از healthy/empty جدا شود |
+| Backend src/admin-api/controllers/revenue/admin-api-revenue.controller.ts | Revenue API با AdminApiGuard؛ ارزهای IRT/USDT/BTC/USD و paid payment filters | حفظ endpointها؛ data reconciliation و currency/unit tests |
 
-### 5.4 PRهای AI باز در زمان بازبینی
+### 5.4 Revenue endpoint inventory — حذف ممنوع
 
-| PR | وضعیت در GitHub | کاربرد/مرز |
-|---|---|---|
-| Backend #21 | OPEN + DRAFT | AI Lab جدا و synthetic evaluation؛ نتایج 90 مورد binary و 100٪ فقط synthetic کنترل‌شده‌اند؛ 15 مورد review از معیار binary خارج شده‌اند؛ ground truth انسانی نیست و وارد main نشده |
-| Backend #6 | OPEN + DRAFT | سخت‌سازی مستقل 17 سرویس، image limits، EXIF/NSFW، health و مدل‌ها؛ تا ادغام و exact-head runtime تست نشود، main محسوب نیست |
-| Backend #7 | OPEN + DRAFT | SEO URL audit؛ SSRF/DNS rebinding نیازمند egress policy |
-| Backend #11 | OPEN + DRAFT | عدم ACK کردن matching event هنگام شکست Redis؛ stacked روی PR #6 |
-| Backend #12 | OPEN + DRAFT | AEO history engine-specific؛ stacked روی PR #6 |
-| Admin #42 | OPEN + DRAFT | Growth/CAC dashboard؛ هزینه دستی، gross revenue IRT-only و بدون اتصال Search Console/Ad spend |
-| Mobile #17 | OPEN + DRAFT | first/last-touch acquisition؛ برای Attribution مهم، اما ادغام/اعتبارسنجی نهایی نشده |
+Backend/Admin باید حداقل مسیرهای زیر را حفظ و قبل/بعد هر تغییر diff کند:
+
+monthly، historical، forecast، anomalies، strategic-decisions، ltv-by-source، mrr، by-product، by-gender، arppu، cohort، funnel، churn، concentration، forecast-accuracy و overview/backward compatibility.
+
+قواعد گزارش:
+- پرداخت موفق، خرید محصول تحویل‌شده، deposit و debit کیف پول جدا؛
+- ارزها و واحد پایه جدا؛
+- gender شامل female/male/unknown؛ تاریخچه جنسیت فقط با snapshot معتبر؛
+- تعداد خرید، مبلغ و پرداخت‌کننده یکتا از payment/order واقعی؛
+- refund/chargeback در net revenue لحاظ شود یا صریحاً خارج از گزارش اعلام شود؛
+- MRR/ARR بدون subscription record معتبر null/unavailable؛
+- پیش‌بینی ML هرگز جایگزین actual revenue نشود.
 
 ## 6. QA-05 — Admin & Release
 
-| ID | قابلیت | آخرین وضعیت | شواهد/مرز |
+| ID | دامنه | آخرین وضعیت | شواهد/مانده |
 |---|---|---|---|
-| ADM-001..010 | Admin auth، dashboard، safety، revenue و سایر پنل‌ها | PARTIAL | تست‌های محدود ثبت شده؛ ADM-001: admin-login.qa-05.spec.ts برابر 5/5 Unit PASS، اما پذیرش حساب غیرفعال یک یافته امنیتی بود؛ JWT expiry/session/revocation و protected-route runtime اثبات نشده |
-| ADM-011 | APK provenance | PASS | شواهد Workflow و source commit ثبت شده؛ فقط همان run/ref را مرجع بدان |
-| ADM-012 | Signature | PASS | signature evidence ثبت شده |
-| ADM-013 | Physical install | PASS | نصب فیزیکی ثبت شده |
-| ADM-014 | Launch | PASS | اجرای اولیه ثبت شده |
+| ADM-001 | Admin authentication | PARTIAL | 13/13 auth regression و 20/20 security/JWT suites؛ inactive-account و hardcoded secret remediation ثبت شده؛ HTTP/Passport/browser/session/revocation/deploy باقی |
+| ADM-002 | Roles/permissions | PARTIAL | Referrals mutation permission: 15/15؛ کل role/access matrix و HTTP runtime باقی |
+| ADM-003 | Admin users | PARTIAL | Service+Controller: 8/8؛ response allowlist؛ UI/search/HTTP باقی |
+| ADM-004 | Safety reports | PARTIAL | Panel 11/11؛ backend actor domain، unblock semantics، rejection audit و DB باقی |
+| ADM-005 | Risk dashboard | PARTIAL | collector 8/8؛ zero-default remediation؛ live DB/upstream/dashboard باقی |
+| ADM-006 | Revenue dashboard | PARTIAL | Revenue guard 10/10؛ real data/HTTP/DB/deployed باقی |
+| ADM-007 | SEO Studio | PARTIAL | guard/controller 20/20؛ provider/runtime/data provenance باقی |
+| ADM-008 | Debug/Health | PARTIAL | Admin 15/15 و Backend 5/5؛ typecheck؛ deployed config/runtime باقی |
+| ADM-009 | Backend connectivity | PARTIAL | config/client 5/5 و SEO summary/client 7/7؛ live network/DB/API key باقی |
+| ADM-010 | Redis/Qdrant connectivity | PARTIAL | 7/7 mocked؛ cleanup failure now down؛ live Redis/Qdrant باقی |
+| ADM-011 | APK provenance | PASS محدود | Workflow run 44708317969؛ source checkout و SOURCE_COMMIT برابر 06d96845ff993ae6f35a6d95adec12ff50550043؛ APK checksums ثبت‌شده |
+| ADM-012 | APK signature | PASS | apksigner/certificate evidence ثبت‌شده |
+| ADM-013 | Physical install | PASS | نصب فیزیکی ARM64 ثبت‌شده |
+| ADM-014 | Launch | PASS | اجرای اولیه ثبت‌شده؛ نسخه/رفتار کامل runtime جداست |
 | ADM-015 | Physical phone backend connectivity | PARTIAL | اتصال گوشی فیزیکی به Backend کامل اثبات نشده |
-| ADM-016 | Emulator flows | PARTIAL | بیشتر مسیرها کار می‌کنند؛ پیام‌رسانی به‌دلیل classification پیام به‌عنوان harmful مانع دارد |
-| ADM-017 | Worktree/release mapping | PARTIAL | تغییرات محلی commit‌نشده وجود داشته؛ SHA baseline به‌تنهایی mapping فایل‌های محلی به deploy را اثبات نمی‌کند |
+| ADM-016 | Emulator/core flows | PARTIAL | login/profile/images/interactions مشاهده شده؛ messaging false-positive moderation مانع بوده |
+| ADM-017 | Release traceability/worktrees | PARTIAL | worktreeهای محلی تغییرات commit‌نشده داشتند؛ mapping دقیق local source→artifact→deployment لازم |
 
-در GitHub، تست‌های جدید Admin مانند PR #46 و #47 در main ادغام شده‌اند و خطاهای ticket/User360 را شفاف‌تر می‌کنند؛ اما فایل‌های QA-05 محلیِ قبلی در main پیدا نشدند. آزمون‌های محلی و وضعیت GitHub باید از هم جدا بمانند.
+## 7. حداقل ترتیب اجرا و گیت هر مرحله
 
-## 7. ترتیب کار بعدی و گیت هر مرحله
-
-| ترتیب | کار | تست حداقلی | PASS وقتی |
+| ترتیب | اقدام | حداقل شواهد | PASS و عبور |
 |---|---|---|---|
-| 1 | امنیت مسیرهای عمومی AI | تست بدون JWT/role، DTO و مالکیت | مسیرهای /ai، sentiment/emotion و image read فقط به actor مجاز پاسخ دهند |
-| 2 | Matching contract + why | Nest↔Python contract، score invariant، یک consumer test | پیشنهاد واقعی و دلیل قابل فهم در Mobile؛ درآمد در ranking دخیل نیست |
-| 3 | Personality/self insight | consent/revoke، evidence، insufficient data، Persian fixtures | خروجی مستند و قابل فهم؛ OCEAN غیرکالیبره و خارج از Matching |
-| 4 | Moderation/chat | allowed/medium/high/unavailable + cancel/confirm + send | هیچ bypass و ارسال در وضعیت نامشخص وجود نداشته باشد |
-| 5 | AI Image | مالکیت، فایل نامعتبر، NSFW، persistence و visibility | تصویر نامجاز/در انتظار منتشر نشود؛ نتیجه تحلیل ذخیره شود |
-| 6 | Revenue/Admin AI Ops | endpoint inventory، synthetic currency fixtures، role guard | هیچ endpoint حذف نشود؛ مقادیر missing صفر نشوند؛ Admin خصوصی بماند |
-| 7 | Runtime release gate | readiness، APK signature/provenance، backup/restore/rollback | فقط پس از PASS تمام P0 و گیت‌های QA-03/05 |
+| 1 | امنیت AI APIs | unauthenticated/role/owner/DTO tests | مسیرهای فعال غیرمجاز 401/403؛ train محدود؛ owner از JWT |
+| 2 | Matching + explanation | Nest/Python contract، 384-dim، ranking invariant، Mobile consumer | پیشنهاد قابل فهم و حداکثر ۳ دلیل واقعی در کارت |
+| 3 | Self insight | consent/revoke، Persian fixture، evidence/rewrite، insufficient data | نتیجه مستند و بدون جعل؛ OCEAN خارج Matching |
+| 4 | Moderation + chat | low/medium/high/critical/unavailable و cancel/confirm/send | fail-closed، بدون bypass، draft-only |
+| 5 | Image | upload limits، NSFW/EXIF، ownership، worker result persistence، visibility | نتیجه قابل بازیابی؛ تصویر نامجاز/در انتظار منتشر نشود |
+| 6 | Revenue/Admin AI Ops | endpoint inventory diff، synthetic payments/currencies/gender، access/error | تمام endpointها حفظ؛ actual جدا از prediction؛ unavailable آشکار |
+| 7 | Release gate | PAY-015، PAY-019/020، APK SHA/signature، physical phone، rollback | همه P0 و گیت‌های مالی/انتشار PASS؛ P1/P2 غیرفعال/غیرتبلیغی |
 
-## 8. قواعد عدم تکرار و توقف
+## 8. قواعد توقف و عدم تکرار
 
-- PASSهای QA-01/02/03/04/05 فقط با تغییر مرتبط در code/env/contract دوباره اجرا شوند.
-- تست 8/8 Relation Status مشترک QA-01/02 دوباره اجرا نشود مگر تغییر وابستگی رخ دهد.
-- PASSهای mock را به HTTP/DB/runtime ارتقا نده.
-- QA-04 ارزیابی محدود آن بسته شده است؛ فقط شکاف‌های P0 بالا باز شوند، نه اینکه دامنه تست نامحدود شود.
-- انتشار وقتی مجاز است که P0 PASS باشد؛ قابلیت P1/P2 ناقص باید از ادعای محصولی و UI تبلیغاتی خارج بماند.
+- AI-020 و AI-021 PASS تاریخی‌اند؛ بدون تغییر مرتبط تکرار نشوند.
+- تست مشترک Relation Status (8/8) تکرار نشود مگر تغییر dependency.
+- PASSهای QA-01/02/03/05 فقط با تغییر مرتبط یا شواهد ناکافی تکرار شوند.
+- PASS Unit/Mock به HTTP/DB/Runtime ارتقا داده نشود.
+- QA-04 assessment تاریخی AI-001..021 بسته شده؛ فقط شکاف‌های P0 و هدف‌های جدید محصولی باز شوند.
+- قابلیت P1/P2 که آماده نیست در UI/تبلیغات فعال نباشد.
+- هدف انتشار سریع، بستن P0 و توقف است؛ نه تکمیل همه قابلیت‌های داخلی و نه پوشش ۱۰۰٪.
