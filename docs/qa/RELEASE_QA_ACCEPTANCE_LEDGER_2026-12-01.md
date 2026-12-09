@@ -188,3 +188,86 @@
 - عدم دسترسی به DB/Provider/Runtime باید BLOCKED بماند، نه PASS.
 - هیچ آمار تولیدی Revenue یا جنسیتی از داده واقعی ادعا نمی‌شود تا نتیجه مجاز read-only با دوره، واحد، منبع و پوشش ثبت شود.
 - هر تغییر production، deploy، restart یا دسترسی به داده مشتری نیازمند تأیید صریح جداگانه است.
+
+
+---
+
+## 2026-12-09 — Reconciliation from ASNAD(2) and GitHub main source review
+
+**Purpose:** This addendum reconciles the prior local QA evidence supplied as ASNAD(2).txt with the documentation branch and the GitHub main source review. It does not claim that tests were rerun on 2026-12-09.
+
+### Source and version boundary
+
+- Uploaded evidence source: ASNAD(2).txt (4,425 lines), containing the historical execution ledger, coverage matrix and QA specification.
+- Backend main reviewed: 578c06bef0f6956f390b9238419958d1dc723562.
+- Mobile main reviewed: 2574034d3f9d1af65609f962db4afc64a9c01507.
+- Admin main reviewed: 58910452bcbf618eb4da60454672e285f348d5b8.
+- Existing docs branch: docs/release-qa-execution-2026-12-09; PR #38 remains Draft and unmerged.
+- The laptop worktree and uncommitted local changes are not accessible through GitHub. No claim is made that GitHub main equals the laptop state.
+- No production code, schema, workflow, secret, database or deployment was changed in this documentation update. No test was executed in this source-review pass.
+
+### Status reconciliation — superseding interpretation, not deleting history
+
+1. **QA-01 Feed/Suggestions:** retain the historical controller HTTP boundary 8/8 and service orchestration 3/3. ID-018 and ID-019 are PASS only for the recorded application/service and controller scope. Live DB, Redis, Qdrant and full deployed runtime are not implied.
+2. **QA-01 Message entry:** ID-021 is PASS only for MessageItem 5/5, source review and Android Chat entry/render smoke. Sending a new message, Socket delivery, Backend persistence and real JWT are outside that PASS.
+3. **QA-01 Profile authorization:** ID-014 is PASS only for the controller Unit/Mock and source-evidence scope recorded 2026-12-08. It does not close image privacy or prove deployed authorization.
+4. **QA-01 date/profile:** ID-011 calendar validation has 57/57 DTO/HTTP tests and TypeScript PASS; ID-011 remains PARTIAL for mobile/runtime and real-data integration. ID-012 remains PARTIAL after 5/5 Unit/Mock plus 1/1 limited EntitySchema MySQL test.
+5. **QA-02:** latest disposition is CLOSED WITH ACCEPTED DEFERMENTS, not simply BLOCKED. COM-016 remains PARTIAL for real DB, deployed Redis and Admin-to-Backend integration. The 2026-12-02 fail-open/body-actor findings remain historical; the exact tested assertions were remediated by the 2026-12-08 6/6 HTTP and 9/9 guard evidence.
+6. **QA-03:** remains BLOCKED. PAY-015 remains FAIL; PAY-019/020 remain BLOCKED. Mock PASS evidence does not supersede these findings.
+7. **QA-04:** historical bounded AI-001..AI-021 disposition remains 2 PASS, 11 PARTIAL, 4 SOURCE GAP and 4 OPEN. AI-020 and AI-021 remain PASS and are not rerun without relevant change. AI-022, AI-023 and AI-024 are new OPEN product goals; AI-025 is PARTIAL.
+8. **QA-05:** ADM-001..010 remain PARTIAL despite targeted remediations and focused PASS suites; ADM-011..014 are PASS within their recorded artifact/signature/install/launch scope; ADM-015..017 remain PARTIAL.
+
+### GitHub source review findings — main branches
+
+**Matching**
+- Backend src/ai/ai.controller.ts exposes recommend/embed/compare/predict/train; the inspected controller has no local Guard.
+- Backend src/ai/ai.service.ts calls /recommend, /embed, /compare, /predict and /similarity-by-id. The Python ml_service app mounts its matching router under /api. The inspected predict request uses camelCase while the prior source audit found the Python model expects user_a/user_b. Recommendation failure returns a fixed 0.5 fallback.
+- Mobile src/components/user/SuggestionsList.tsx renders profile basics and actions but no matching explanation. AI-022 is therefore a real product/UI gap.
+- PASS gate: protect active endpoints; align only the real active contract; prove ranking and candidate constraints; add evidence-backed explanation to API and Mobile; assert revenue/LTV cannot change compatibility ordering.
+
+**Personality**
+- Backend src/personality/personality.controller.ts protects consent and OCEAN text-estimate routes with JWT; sentiment and emotion routes in the inspected source have no local Guard.
+- Mobile TextPersonalityAnalysisCard.tsx discloses external processing, asks separate consent, supports revoke, and describes the estimate as uncalibrated and not used for Matching.
+- PASS gate: protect sentiment/emotion; preserve consent/revoke/delete; verify no provider call without consent; keep text-derived OCEAN out of Matching.
+
+**Image AI**
+- Backend src/ai-image/ai-image.processor.ts calls Python /image/analyze, logs quality_score and returns data; durable persistence of the analysis result was not observed in the inspected processor.
+- Python ai_image app applies NSFW and EXIF cleaning in /image/upload, while /image/analyze performs enhancement, face analysis and quality scoring. The Worker calls /image/analyze, so the complete NSFW/EXIF path is not proven by that call.
+- PASS gate: unify the actual worker path with required safety controls; enforce owner and upload bounds; persist status/result/failure; test approved+moderation+visibility before display.
+
+**Moderation and Copilot**
+- Backend ModerationController protects message check with JWT and administrative routes with AdminApiGuard.
+- Mobile ChatScreen and requestReplySuggestionConsent disclose external AI processing; suggestion remains draft-only.
+- PASS gate: one contract test for low/medium/high/critical/unavailable and one consumer-path test for cancel/confirm/acknowledgement/fail-closed. Do not open the path on provider failure.
+
+**AI Support**
+- Backend TicketController is JWT-protected and derives owner identity from the authenticated request.
+- AiSupportProcessor posts to Python /api/analyze and persists category, priority, confidence and sentiment fields; processing errors are logged. Admin human review, durable failure state and full Admin-to-ticket flow remain to be verified.
+- AI Support is ticket intelligence, not user-to-user Conversation Copilot.
+
+**Admin AI Ops**
+- Admin AI Ops page and panel exist; the inspected Admin AiOpsService catches upstream failure and returns null. A null result must not be presented as confirmed healthy/empty.
+- Monitoring exists; full model lifecycle, drift, model accuracy and LLM cost are not proven complete.
+
+**Revenue**
+- Admin RevenueController exposes monthly, historical, forecast, anomalies, strategic-decisions, ltv-by-source, mrr, by-product, by-gender, arppu, cohort, funnel, churn, concentration and forecast-accuracy; overview is also retained for backward compatibility.
+- Backend AdminApiRevenueController uses AdminApiGuard and validates supported currencies IRT, USDT, BTC and USD.
+- No Revenue endpoint is to be deleted. Actual successful payments/purchases remain separate from deposits, debits and ML predictions.
+
+### Minimum next work
+
+1. P0 security/contract for active AI endpoints and ownership.
+2. P0 Matching + AI-022 explanation end-to-end; preserve the revenue/compatibility separation.
+3. P0 Personality consent/security and minimum AI-023 evidence-backed self-analysis.
+4. P0 moderation/chat fail-closed consumer path.
+5. P0 Image AI worker safety/result persistence for the image capability actually exposed.
+6. P0 Revenue endpoint preservation and real-data reconciliation; keep all currency/gender missingness explicit.
+7. P0 Admin AI Ops truthful availability and private access.
+8. Close PAY-015 and decide PAY-019/020 only in isolated synthetic DB; finish QA-05 artifact/device/backend gate.
+
+### Evidence integrity
+
+- Earlier FAIL/BLOCKED entries remain in the ledger as historical executions. A later successful remediation supersedes only the exact assertions it covers.
+- No new test PASS is created by this addendum.
+- No local uncommitted change is assumed to be present in GitHub.
+- Release Approval remains NOT GRANTED.
