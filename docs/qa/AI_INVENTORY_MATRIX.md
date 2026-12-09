@@ -58,7 +58,7 @@
 | AI-033 | Mobile Feedback Widget | Feedback/Learning | Mobile + Backend Feedback | AI-007 ingestion پایه دارد؛ widget و حلقه بازخورد در Mobile اثبات نشده | OPEN | P1 | رضایت، ثبت مفید/نامفید، علت اختیاری و اتصال قابل ردیابی به خروجی مدل |
 | AI-034 | Pricing / Conversion Experiments | Revenue | Admin Revenue/Executive + Backend | Revenue analytics موجود؛ آزمایش قیمت/تبدیل مستقل اثبات نشده | OPEN | P2 | گروه کنترل، قیمت/واحد شفاف، عدم دستکاری مالی واقعی و تحلیل conversion واقعی |
 | AI-035 | Recommendation Diversity | Matching | Backend ranking → Mobile Suggestions | MMR ordering در شواهد ID-019 وجود دارد؛ معیار diversity و guard against repetition مستقل نیست | PARTIAL | P1 | حفظ relevance و قیود سخت همراه با diversity؛ سنجه تکرار/تنوع و تست مصرف‌کننده |
-| AI-036 | Secure AI Service Configuration | AI Ops | Admin AI Pack Control Center + Backend | کنترل runtime/Pack مشاهده شده؛ پیکربندی امن و audit کامل همه سرویس‌ها اثبات نشده | PARTIAL | P1 | نقش/مجوز، allowlist، secret isolation، validation، audit و rollback تنظیمات |
+| AI-036 | Secure AI Service Configuration | AI Ops | Admin AI Pack Control Center + Backend | کنترل runtime/Pack در سورس مشاهده شده؛ تست پذیرش مستقل برای پیکربندی امن و audit ثبت نشده | OPEN | P1 | نقش/مجوز، allowlist، secret isolation، validation، audit و rollback تنظیمات |
 
 ## 3. Audience Intelligence — AUD-001..AUD-005
 
