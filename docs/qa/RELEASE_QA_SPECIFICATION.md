@@ -172,7 +172,6 @@
 - AI-024: خلاصه مجاز و مستند پروفایل دیگران؛
 - AI-026: Compatibility Explainer مستقل از Why Recommended؛
 - AI-027: Profile Completeness Intelligence؛
-- AI-028: Message Rewrite با مسیرهای مصرف جدا برای composer و اصلاح محترمانه Moderation؛
 - AI-029..031: Ticket Reply با تأیید انسانی، confidence/provenance و Ticket Analytics؛
 - AI-033: Mobile Feedback Widget با رضایت و اتصال به نسخه خروجی مدل؛
 - AI-035: Recommendation Diversity با حفظ relevance و قیود سخت؛
@@ -186,6 +185,7 @@
 
 ### P2 — بعد از انتشار
 
+- AI-028: Message Rewrite/Polite Rewrite با دو مسیر مصرف مستقل و بدون امکان دور زدن high/critical؛
 - Campaign Uplift علّی با طراحی آزمایش و حجم نمونه کافی؛
 - Backlink Intelligence پیشرفته؛
 - AI-032: Model Registry، training/deploy/rollback و Drift کامل؛
