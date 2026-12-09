@@ -1,0 +1,127 @@
+# ماتریس موجودی محصولی و شکاف‌های AI یارسلام
+
+نسخه: 2026-12-09
+وضعیت: Inventory اجرایی — Draft / بدون مجوز انتشار
+مخزن مرجع اسناد: yarsalam/mobApp — شاخه `docs/release-qa-execution-2026-12-09`
+مخازن محصول بررسی‌شده: yarsalam/mobApp، yarsalam/mobile، yarsalam/admin-panel
+مبنای سورس: Backend `578c06bef0f6956f390b9238419958d1dc723562`؛ Mobile `2574034d3f9d1af65609f962db4afc64a9c01507`؛ Admin `58910452bcbf618eb4da60454672e285f348d5b8`
+مرجع شواهد تست: ASNAD(2).txt و RELEASE_QA_ACCEPTANCE_LEDGER_2026-12-01.md تا 2026-12-08
+
+> این سند موجودی محصولی و نگاشت قابلیت‌هاست، نه گزارش تست جدید. «کد/مسیر مشاهده‌شده» به معنی تکمیل، صحت عملکرد یا آمادگی انتشار نیست. «مصرف‌کننده اثبات‌شده» فقط وقتی ثبت می‌شود که مسیر فراخوانی در سورس/شواهد موجود باشد. هیچ وضعیت QA صرفاً به‌دلیل درج در Inventory ارتقا نمی‌یابد.
+
+## 1. روش خواندن وضعیت‌ها
+
+| بُعد | معنی |
+|---|---|
+| پیاده‌سازی | کد یا مسیر جزئی مشاهده‌شده؛ کد پایه با هدف ناقص؛ یا قابلیت کامل در بررسی سورس اثبات نشده |
+| مصرف‌کننده | Backend، Mobile یا Admin که مسیر مصرف آن در سورس/شواهد دیده شده؛ «اثبات نشده» یعنی هنوز callsite و خروجی محصولی کامل نیست |
+| QA | وضعیت موجود در Coverage Matrix؛ برای شناسه‌های جدید OPEN تا اجرای تست پذیرش مستقل |
+| اولویت | P0 مانع انتشار؛ P1 قابلیت توسعه‌ای/Feature Flag؛ P2 پس از انتشار |
+| معیار تکمیل | خروجی قابل مشاهده + مصرف‌کننده + قرارداد + امنیت/رضایت + رفتار خطا + شواهد متناسب با ادعای PASS |
+
+## 2. موجودی قابلیت‌های AI-001..AI-036
+
+| شناسه | قابلیت/جریان | Pack | مصرف‌کننده محصولی | وضعیت پیاده‌سازی/اتصال مشاهده‌شده | QA | اولویت | شکاف اصلی / معیار پایان |
+|---|---|---|---|---|---|---|---|
+| AI-001 | Recommendation | Matching | Backend → Mobile Suggestions | کد و مسیر پایه موجود؛ قرارداد Nest/Python و fallback مشکل دارد | OPEN | P0 | Guard/DTO، قرارداد فعال، قیود Block/ترجیحات، رتبه‌بندی واقعی و تست مصرف‌کننده |
+| AI-002 | Embedding | Matching | Backend → Python / Matching | کد embedding موجود؛ prefix/ابعاد/نسخه مدل باید همسان شود | OPEN | P0 | قرارداد /embed، 384 dimensions، timeout، version و خطای آشکار |
+| AI-003 | Similarity | Matching | مصرف‌کننده نهایی اثبات نشده | مسیر/قرارداد کامل در source review اثبات نشده | SOURCE GAP | P1 | مسیر واقعی، مالکیت داده و خروجی قابل مصرف |
+| AI-004 | Personality/OCEAN | Matching | Backend + Mobile | consent/OCEAN مسیر دارد؛ sentiment/emotion Guard gap دارد | OPEN | P0 | حفاظت endpoint، consent/revoke/delete، evidence، عدم ورود OCEAN متنی به Matching |
+| AI-005 | Assistant Analysis | Matching | مصرف‌کننده یکپارچه اثبات نشده | کد/endpoint پایه؛ اتصال واقعی AssistantClientService اثبات نشده | SOURCE GAP | P1 | callsite، خروجی، provenance و مسیر بازگشت |
+| AI-006 | Assistant Advice/Chat | Matching | Backend + Mobile | مسیر Advice و chat مشاهده شده؛ کیفیت/تاریخچه/runtime محدود | PARTIAL | P0 | منبع داده، پاسخ قابل اعتماد، خطا و مسیر مصرف واقعی |
+| AI-007 | Feedback/Learning | Revenue / Learning | Backend queue/training | ingestion/queue پایه موجود؛ contract و provenance ناسازگار/ناقص | PARTIAL | P1 | consent، payload contract، نتیجه واقعی و pipeline قابل ردیابی |
+| AI-008 | Image Analysis | Safety | Backend Worker + Python | Worker به /image/analyze وصل است؛ NSFW/EXIF و persistence کامل اثبات نشده | OPEN | P0 | مسیر ایمنی یکپارچه، ownership، ذخیره نتیجه و failure state |
+| AI-009 | Face Verification | Safety | Admin reverify | مسیر مقایسه چهره مشاهده شده؛ رضایت، auth و محدودیت ادعا لازم | PARTIAL | P1 | consent، limits، auth، runtime؛ بدون ادعای liveness/identity قطعی |
+| AI-010 | Moderation | Safety | Backend message send + Mobile | مسیر moderation در send موجود؛ همه severity/consumer assertions کامل نیست | PARTIAL | P0 | low/medium/high/critical/unavailable، تأیید medium و fail-closed |
+| AI-011 | SEO Forecast | SEO | Admin + Backend/Python | مسیرهای Nest/Python ناسازگار گزارش شده | PARTIAL | P2 | قرارداد فعال، provenance، عدم fallback ساختگی |
+| AI-012 | SEO Recommender | SEO | Admin | endpoint/اجزای پایه موجود؛ training/callsite/persistence ناقص | PARTIAL | P2 | داده ورودی، مدل آموزش‌دیده، پیشنهاد قابل اقدام و خطای صادقانه |
+| AI-013 | AEO Tracker | SEO | Admin | اجزای پایه موجود؛ history/provider/runtime ناقص | PARTIAL | P2 | منبع، تاریخچه، provenance و نتیجه قابل مشاهده |
+| AI-014 | Campaign Uplift | Revenue / SEO | مصرف‌کننده محصولی اثبات نشده | سرویس پایه مشاهده شده؛ آزمایش معتبر و callsite اثبات نشده | SOURCE GAP | P2 | control/treatment، حجم نمونه، اثر علّی و مصرف‌کننده |
+| AI-015 | Backlink Quality | SEO | Admin callsite اثبات نشده | توابع پایه مشاهده شده؛ مسیر محصولی/داده معتبر اثبات نشده | SOURCE GAP | P2 | ورودی معتبر، provenance و نمایش نتیجه |
+| AI-016 | Support Sentiment | Support | Backend Ticket pipeline | TicketController/processor و ذخیره فیلدهای تحلیل مشاهده شده | PARTIAL | P1 | خطای پایدار، confidence provenance، human review و Admin flow |
+| AI-017 | Monetization | Revenue | Backend Feed PromotionEngine + Admin | PromotionEngine واقعی؛ مدل/ویژگی‌ها محدود یا heuristic | PARTIAL | P1 | تفکیک تصمیم تجاری از compatibility، داده واقعی و fallback شفاف |
+| AI-018 | Revenue Attribution/LTV | Revenue | Backend + Admin Revenue | endpointهای Revenue و فیلتر پرداخت واقعی مشاهده شده؛ برخی ابعاد ناقص | PARTIAL | P0 | خرید/پرداخت واقعی، refund، currency، gender snapshot و missingness |
+| AI-019 | AI Ops | Operations | Admin AI Ops | داشبورد و کنترل Packها موجود؛ null/error و کیفیت مدل ناقص | PARTIAL | P0 | unavailable از healthy جدا؛ دسترسی خصوصی و صحت وضعیت |
+| AI-020 | Qdrant Retrieval | Matching | Backend Matching | شواهد تاریخی PASS محدود | PASS محدود | P0 | همان دامنه PASS حفظ؛ بدون تغییر مرتبط تکرار نشود |
+| AI-021 | Revenue Feature Provenance | Revenue | Backend Revenue ML | شواهد تاریخی PASS محدود | PASS محدود | P0 | همان دامنه PASS حفظ؛ missing صفر فرض نشود |
+| AI-022 | Why Recommended / Explainable Recommendation | Matching | Backend API → Mobile Suggestions card | امتیازها/اجزای امتیاز در Backend؛ دلیل انسانی در کارت Mobile مشاهده نشده | OPEN | P0 | حداکثر ۳ دلیل مستند به داده مجاز برای «چرا این پیشنهاد؟»؛ بدون داده حساس/تجاری |
+| AI-023 | Self Profile Analyzer | Matching / Self-Presentation | Mobile + Backend AI Assistant | مسیرهای تحلیل/Advice موجود؛ Analyzer محصولی کامل اثبات نشده | OPEN | P0 | تحلیل فارسی با ۲–۳ شاهد، داده ناکافی، رضایت؛ Profile Rewriter زیرقابلیت همین ID است |
+| AI-024 | Other Profile Understanding | Matching / Profile | Mobile + Backend | فیلدهای عمومی پروفایل نمایش داده می‌شوند؛ خلاصه AI مستقل اثبات نشده | OPEN | P1 | فقط داده مجاز/نمایشی، منبع هر گزاره، بدون پیام خصوصی/استنباط حساس |
+| AI-025 | Conversation Copilot پیشرفته | Matching / Conversation | Mobile Chat + Backend Assistant | Icebreaker/Suggest Reply با رضایت و draft-only؛ summary/next topic کامل نیست | PARTIAL | P1 | summary، open question، next topic؛ عدم ارسال خودکار |
+| AI-026 | Compatibility Explainer | Matching | Mobile profile comparison / suggestion detail | قابلیت محصولی مستقل از Why Recommended در سورس/مصرف‌کننده اثبات نشده | OPEN | P1 | شباهت/تفاوت و موضوعات قابل گفتگو با شواهد؛ این شناسه جایگزین AI-022 نیست |
+| AI-027 | Profile Completeness Intelligence | Self-Presentation | Mobile profile + Backend | قابلیت مستقل و معیار تکمیل هوشمند در source review اثبات نشده | OPEN | P1 | شکاف اطلاعاتی قابل اقدام، بدون فشار به افشای داده حساس |
+| AI-028 | Message Rewrite / Polite Rewrite | Safety / Conversation | Mobile composer + Moderation correction flow | مسیر بازنویسی محترمانه end-to-end اثبات نشده؛ دو محل مصرف باید جداگانه تست شوند | OPEN | P1 | یک قابلیت بازنویسی با دو consumer test: نگارش عادی و اصلاح پیام medium؛ حفظ معنا، بدون دور زدن high/critical |
+| AI-029 | AI Ticket Reply | Support | Admin ticket review + Backend Ticket | تحلیل/پیشنهاد پاسخ در processor به‌عنوان قابلیت قابل ارسال اثبات نشده | OPEN | P1 | پاسخ پیشنهادی فقط draft برای اپراتور؛ تأیید انسانی و audit |
+| AI-030 | Ticket Confidence & Provenance | Support | Backend Ticket + Admin | confidence field در pipeline ذخیره می‌شود؛ calibration/provenance/نمایش قابل تفسیر اثبات نشده | OPEN | P1 | معنای confidence، نسخه مدل، کمبود داده و عدم نمایش confidence کاذب |
+| AI-031 | Ticket Analytics | Support / Audience | Admin Support Analytics | داشبورد end-to-end متصل به داده تیکت و تعریف شاخص‌ها اثبات نشده | OPEN | P1 | شمارش قابل تطبیق، بازه زمانی، دسته/اولویت و حذف داده شخصی غیرضروری |
+| AI-032 | Model Lifecycle / Drift / Rollback | AI Ops | Admin AI Ops + Backend model runtime | کنترل Packها موجود؛ registry، drift و rollback کامل اثبات نشده | OPEN | P2 | نسخه مدل، ارزیابی، انتشار مرحله‌ای، drift alert و rollback قابل ممیزی |
+| AI-033 | Mobile Feedback Widget | Feedback/Learning | Mobile + Backend Feedback | AI-007 ingestion پایه دارد؛ widget و حلقه بازخورد در Mobile اثبات نشده | OPEN | P1 | رضایت، ثبت مفید/نامفید، علت اختیاری و اتصال قابل ردیابی به خروجی مدل |
+| AI-034 | Pricing / Conversion Experiments | Revenue | Admin Revenue/Executive + Backend | Revenue analytics موجود؛ آزمایش قیمت/تبدیل مستقل اثبات نشده | OPEN | P2 | گروه کنترل، قیمت/واحد شفاف، عدم دستکاری مالی واقعی و تحلیل conversion واقعی |
+| AI-035 | Recommendation Diversity | Matching | Backend ranking → Mobile Suggestions | MMR ordering در شواهد ID-019 وجود دارد؛ معیار diversity و guard against repetition مستقل نیست | PARTIAL | P1 | حفظ relevance و قیود سخت همراه با diversity؛ سنجه تکرار/تنوع و تست مصرف‌کننده |
+| AI-036 | Secure AI Service Configuration | AI Ops | Admin AI Pack Control Center + Backend | کنترل runtime/Pack مشاهده شده؛ پیکربندی امن و audit کامل همه سرویس‌ها اثبات نشده | PARTIAL | P1 | نقش/مجوز، allowlist، secret isolation، validation، audit و rollback تنظیمات |
+
+## 3. Audience Intelligence — AUD-001..AUD-005
+
+تمام خروجی‌ها باید تجمیعی و ناشناس باشند، حداقل اندازه گروه داشته باشند، از بازشناسایی افراد جلوگیری کنند و فقط از داده‌ای استفاده کنند که برای همان هدف مجاز است. محتوای پیام خصوصی برای تحلیل پنهانی جامعه مجاز نیست.
+
+| شناسه | جریان | مصرف‌کننده هدف | پیاده‌سازی/اتصال مشاهده‌شده | QA | اولویت | معیار پذیرش |
+|---|---|---|---|---|---|---|
+| AUD-001 | Profile Completion Intelligence | Admin Audience dashboard | قابلیت محصولی end-to-end اثبات نشده؛ فقط قواعد پایه تکمیل پروفایل در QA-01 وجود دارد | OPEN | P1 | نرخ تکمیل به تفکیک مرحله/گروه مجاز، denominator روشن و بدون نمایش فردی |
+| AUD-002 | Funnel & Drop-off Intelligence | Admin Executive/Audience | funnel Revenue endpoint با قیف رفتاری کاربر یکی نیست؛ اتصال audience اثبات نشده | OPEN | P1 | مراحل تعریف‌شده، cohort حداقلی، نرخ ریزش قابل بازتولید و بازه زمانی |
+| AUD-003 | Interaction Outcome Intelligence | Admin Audience dashboard | تحلیل پیام خصوصی/نتیجه گفتگو به‌صورت مجاز و تجمیعی اثبات نشده | OPEN | P1 | فقط رویدادهای مجاز/metadata؛ بدون خواندن محتوای خصوصی؛ حداقل اندازه گروه |
+| AUD-004 | Feature Adoption & Engagement | Admin Executive dashboard | endpointها/آمارهای عملیاتی پراکنده؛ نمای یکپارچه AI اثبات نشده | OPEN | P1 | استفاده از قابلیت، retention و تعامل با تعریف دقیق event و deduplication |
+| AUD-005 | Purchase Audience Intelligence | Admin Revenue/Audience | by-product/by-gender و Revenue analytics موجود؛ تحلیل cohort تجمیعی مستقل اثبات نشده | OPEN | P1 | فقط خرید موفق واقعی؛ female/male/unknown فقط با داده معتبر؛ ارز جدا؛ prediction جدا از actual |
+
+## 4. نگاشت زیرقابلیت‌ها؛ جلوگیری از دوباره‌شماری
+
+| مورد ماتریس محصولی | شناسه مرجع | قاعده نگاشت |
+|---|---|---|
+| Profile Rewriter | AI-023 | زیرقابلیت AI-023؛ متن ورودی/خروجی و حفظ واقعیت assertion مستقل دارد، اما شناسه جدا نمی‌گیرد مگر محصول مستقل شود |
+| Profile Completeness | AI-027 | جریان مستقل با معیار تکمیل و مصرف‌کننده جدا؛ با Analyzer یکی شمرده نمی‌شود |
+| Message Rewrite و Polite Rewrite | AI-028 | یک قابلیت مشترک با دو محل مصرف و دو مجموعه تست مصرف‌کننده؛ دو سرویس/شناسه موازی نسازید |
+| Training Pipeline | AI-007 | زیرساخت/زیرقابلیت Feedback/Learning؛ با AI-007 دوباره شمرده نشود؛ training فقط با consent/provenance و دسترسی محدود |
+| AI-022 Why Recommended | AI-022 | توضیح علت نمایش یک پیشنهاد مشخص؛ به داده و سیگنال همان ranking مستند باشد |
+| Compatibility Explainer | AI-026 | مقایسه شباهت/تفاوت دو پروفایل؛ محصول و معیار پذیرش جدا از Why Recommended |
+| Ticket Reply / Confidence / Analytics | AI-029 / AI-030 / AI-031 | سه خروجی متمایز؛ پیشنهاد پاسخ نیازمند تأیید انسانی است |
+| Pricing / Conversion Experiments | AI-034 | از Monetization scoring و Campaign Uplift متمایز؛ کنترل/درمان و actual conversion لازم |
+
+## 5. Pack inventory — ۱۷ جزء موجود و مرز آن‌ها
+
+| Pack | جزء | هدف/مصرف‌کننده ثبت‌شده | وضعیت تصمیم |
+|---|---|---|---|
+| Matching | ml_service | ranking/candidate matching؛ Backend AI service | قرارداد و امنیت P0 |
+| Matching | Redis vector storage | cache/vector storage؛ وابسته به مسیر واقعی | readiness فقط اگر فعال مصرف می‌شود |
+| Matching | embedded_ai | embedding/similarity؛ Backend/Python | قرارداد فعال P0 |
+| Matching | personality | OCEAN/sentiment/emotion؛ Backend/Mobile | consent/security P0 |
+| Matching | ai_assistant | advice/chat/profile analysis؛ Backend/Mobile | Advice موجود؛ AI-023/025 شکاف |
+| Safety | ai_moderation | متن پیام؛ Backend/Mobile | fail-closed P0 |
+| Safety | ai_image | تحلیل تصویر؛ Worker/Python/Mobile | safety path و persistence P0 |
+| Safety | ai_verification | face comparison؛ Admin | P1 و ادعای محدود |
+| Safety | safety_embedded_ai | moderation embeddings؛ مسیر وابسته به moderation | فقط مسیر فعال P0 |
+| Revenue | ai_monetization | promotion/offer scoring؛ Feed/Admin | P1؛ جداسازی از compatibility |
+| Revenue | ai_revenue | LTV/revenue prediction؛ Admin | prediction جدا از actual |
+| Revenue | ai_uplift | campaign causal uplift | P2؛ آزمایش معتبر |
+| Revenue | ai_feedback | feedback/training | AI-007؛ consent/provenance |
+| SEO | ai_seo | traffic forecast/audit؛ Admin | P2؛ contract |
+| SEO | ai_seo_recommender | content recommendation؛ Admin | P2؛ training/callsite |
+| SEO | aeo_tracker | AI answer mentions؛ Admin | P2؛ provider/history |
+| SEO | ai_backlink_quality | backlink quality؛ Admin | P2؛ data/callsite |
+
+## 6. قواعد تغییر Inventory
+
+1. Inventory Coverage و Delivery/QA Readiness دو معیار جدا هستند؛ درصد Inventory هرگز درصد آمادگی انتشار نیست.
+2. شناسه‌های AI-001..AI-036 و AUD-001..AUD-005 پایدارند؛ شناسه حذف/استفاده مجدد نمی‌شود. تغییر دامنه با تاریخچه و نگاشت ثبت می‌شود.
+3. وضعیت‌های QA فقط از Coverage Matrix و شواهد Ledger می‌آیند؛ این سند شواهد تست جدید تولید نمی‌کند.
+4. PASS تاریخی AI-020/021 و QA-01/02/03/05 دست‌نخورده می‌ماند؛ تست PASS فقط با تغییر مرتبط تکرار می‌شود.
+5. هر قابلیت جدید باید هدف، consumer، خروجی، data lineage، consent/security، failure behavior، حداقل تست و معیار PASS داشته باشد.
+6. قابلیت‌های OPEN/PARTIAL نباید به‌عنوان محصول آماده یا ادعای بازاریابی معرفی شوند؛ P1/P2 تا PASS پشت Feature Flag یا خارج از UI عمومی بمانند.
+7. همه Revenue endpointهای موجود حفظ می‌شوند؛ تغییر آن‌ها نیازمند dependency review و تأیید مالک محصول است. Actual purchase/payment از deposit/debit و ML prediction جداست.
+8. هیچ داده تولیدی/شخصی/مالی واقعی برای تست استفاده نمی‌شود؛ Audience Intelligence فقط تجمیعی، ناشناس و با حداقل اندازه گروه.
+
+## 7. مرجع اسناد اجرایی
+
+- پذیرش محصول، سیاست شواهد و Release Gate: `RELEASE_QA_SPECIFICATION.md`
+- وضعیت شناسه‌ها و حداقل تست: `RELEASE_QA_COVERAGE_MATRIX_2026-12-01.md`
+- تاریخچه append-only شواهد: `RELEASE_QA_ACCEPTANCE_LEDGER_2026-12-01.md`
+
+---
