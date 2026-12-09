@@ -111,7 +111,7 @@
 | AI-025 | Conversation Copilot پیشرفته | ادامه هدفمند گفتگو | PARTIAL | P1 | Icebreaker/Suggest Reply موجود؛ summary، open question و next topic کامل نیست؛ ارسال خودکار ممنوع |
 | AI-026 | Compatibility Explainer | مقایسه شباهت‌ها/تفاوت‌ها و موضوعات قابل گفتگو میان دو پروفایل | OPEN | P1 | مستقل از AI-022؛ فقط داده مجاز/قابل نمایش، شواهد هر گزاره و عدم استنباط حساس |
 | AI-027 | Profile Completeness Intelligence | تشخیص بخش‌های ناقص پروفایل و پیشنهاد تکمیل اختیاری | OPEN | P1 | مصرف‌کننده Mobile، معیار completeness، عدم فشار به افشای داده حساس و حالت داده ناکافی |
-| AI-028 | Message Rewrite / Polite Rewrite | بازنویسی اختیاری پیام با حفظ معنا؛ composer و moderation correction | OPEN | P1 | دو consumer test مستقل؛ عدم ساخت واقعیت؛ بازنویسی راه دور زدن high/critical نیست |
+| AI-028 | Message Rewrite / Polite Rewrite | بازنویسی اختیاری پیام با حفظ معنا؛ composer و moderation correction | OPEN | P2 | دو consumer test مستقل؛ عدم ساخت واقعیت؛ بازنویسی راه دور زدن high/critical نیست |
 | AI-029 | AI Ticket Reply | پیش‌نویس پاسخ برای اپراتور پشتیبانی | OPEN | P1 | تأیید انسانی، audit، عدم ارسال خودکار و رفتار خطا |
 | AI-030 | Ticket Confidence & Provenance | confidence قابل تفسیر و منشأ تحلیل تیکت | OPEN | P1 | calibration/provenance/version/insufficient data؛ confidence کاذب نمایش داده نشود |
 | AI-031 | Ticket Analytics | تحلیل تجمیعی تیکت برای Admin | OPEN | P1 | تعریف شاخص، بازه زمانی، تطبیق با Ticket records و حداقل‌سازی داده شخصی |
