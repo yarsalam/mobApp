@@ -271,3 +271,34 @@
 - No new test PASS is created by this addendum.
 - No local uncommitted change is assumed to be present in GitHub.
 - Release Approval remains NOT GRANTED.
+
+
+## 2026-12-09 — AI Product Inventory Reconciliation
+
+**نوع ثبت:** اصلاح موجودی و نگاشت محصولی؛ این بخش شواهد تست جدید نیست و هیچ PASS تازه‌ای ایجاد نمی‌کند.
+
+### تصمیم‌های نگاشت و جلوگیری از دوباره‌شماری
+
+- AI-022 به معنی Why Recommended است: توضیح دلیل نمایش یک پیشنهاد مشخص. Compatibility Explainer هدف و معیار پذیرش متفاوت دارد و با شناسه AI-026 ثبت شد.
+- AI-023 شامل Self Profile Analyzer است؛ Profile Rewriter زیرقابلیت آن است. Profile Completeness معیار مستقل و شناسه AI-027 دارد.
+- Message Rewrite و Polite Rewrite یک قابلیت مشترک AI-028 هستند، اما composer و moderation correction دو consumer path با تست پذیرش جداگانه‌اند.
+- Training Pipeline زیرقابلیت AI-007 است و شناسه تکراری دریافت نکرد.
+- AI-029 Ticket Reply، AI-030 Ticket Confidence/Provenance و AI-031 Ticket Analytics خروجی‌های جداگانه‌اند.
+- AI-032 Model Lifecycle/Drift/Rollback، AI-033 Mobile Feedback Widget، AI-034 Pricing/Conversion Experiments، AI-035 Recommendation Diversity و AI-036 Secure AI Service Configuration اضافه شدند.
+- Audience Intelligence با AUD-001..AUD-005 ثبت شد و از شمارش AI-001..AI-036 جداست.
+
+### وضعیت پس از reconciliation
+
+- AI-001..AI-025 بدون تغییر در شواهد تاریخی: 2 PASS، 12 PARTIAL، 4 SOURCE GAP و 7 OPEN.
+- AI-026..AI-036: 9 OPEN و 2 PARTIAL (AI-035 فقط به اتکای شواهد محدود MMR در ID-019؛ AI-036 فقط به اتکای وجود AI Pack Control Center؛ هیچ‌کدام Release PASS نیستند).
+- مجموع AI-001..AI-036: 2 PASS، 14 PARTIAL، 4 SOURCE GAP و 16 OPEN.
+- AUD-001..AUD-005: همگی OPEN؛ هیچ تست/مصرف‌کننده end-to-end جدید اثبات نشده است.
+- PASSهای تاریخی AI-020/021، FAIL تاریخی PAY-015 و BLOCKEDهای PAY-019/020 بدون تغییر باقی می‌مانند.
+
+### Inventory و مرز شواهد
+
+- سند جدید AI_INVENTORY_MATRIX.md شامل 36 قابلیت AI، پنج جریان Audience Intelligence، 17 جزء Pack و نگاشت زیرقابلیت‌هاست.
+- این reconciliation صرفاً بر مبنای اسناد QA/ASNAD(2) و source review ثبت‌شده انجام شده است؛ هیچ تست Jest/Python/Mobile/Admin در این مرحله اجرا نشده است.
+- وضعیت «کد/مسیر مشاهده‌شده» معادل تکمیل یا اتصال end-to-end نیست. consumerهایی که در سورس اثبات نشده‌اند صریحاً نامشخص باقی مانده‌اند.
+- Revenue endpoint inventory حذف یا تضعیف نشده؛ همه endpointهای قبلی باید حفظ شوند و actual purchase از deposit/debit و ML prediction جدا بماند.
+- Release Approval همچنان NOT GRANTED است؛ این تغییر صرفاً مستندسازی و reconciliation است.
