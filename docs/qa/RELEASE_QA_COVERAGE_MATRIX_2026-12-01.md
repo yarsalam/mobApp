@@ -9,10 +9,10 @@
 | بسته | دامنه | وضعیت آخرین ثبت‌شده | تصمیم |
 |---|---|---|---|
 | QA-01 | Identity & Interaction — ID-001..021 | بسته محدودشده؛ PASS و PARTIAL باقی است | بسته ارزیابی‌شده، نه همه قابلیت‌ها Release PASS |
-| QA-02 | Communications & Safety — COM-001..020 | BLOCKED؛ COM-016 از FAIL تاریخی به PARTIAL پس از اصلاح Guard رسیده | HTTP/DB و هویت Admin هنوز باید اثبات شوند |
+| QA-02 | Communications & Safety — COM-001..020 | CLOSED WITH ACCEPTED DEFERMENTS (2026-12-08)؛ COM-016 security regressions PASS در مرز isolated HTTP | DB/deployed integration و برخی معیارهای پیام/Block به‌عنوان deferment باقی است؛ Release Approval نیست |
 | QA-03 | Payments & Product — PAY-001..020 | BLOCKED؛ PAY-015 FAIL و PAY-019/020 BLOCKED | مانع انتشار مالی تا رفع PAY-015 و تعیین تکلیف DB |
 | QA-04 | AI — AI-001..025 | ارزیابی محدود AI-001..021: 2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN؛ 4 هدف محصولی جدید OPEN | ارزیابی محدود بسته شده، اما AI Release PASS نیست |
-| QA-05 | Admin & Release — ADM-001..017 | عمدتاً PARTIAL؛ ADM-011..014 PASS | Release Approval صادر نشده است |
+| QA-05 | Admin & Release — ADM-001..017 | ADM-001..010 PARTIAL؛ ADM-011..014 PASS؛ ADM-015..017 PARTIAL | Release Approval صادر نشده؛ اتصال فیزیکی، runtime و تطبیق دقیق artifact/deploy باز است |
 
 ## 2. QA-01 — Identity & Interaction
 
@@ -28,17 +28,17 @@
 | ID-008 | Profile completion | PASS | شواهد قبلی PASS | فقط در صورت تغییر کد/قرارداد تکرار شود |
 | ID-009 | DTO | PASS | شواهد قبلی PASS | فقط در صورت تغییر قرارداد تکرار شود |
 | ID-010 | HTTP validation | PASS | شواهد قبلی PASS | فقط در صورت تغییر قرارداد تکرار شود |
-| ID-011 | Profile field boundaries | PARTIAL | PROFILE-F-027: 30/30 DTO PASS؛ HTTP acceptance: 14/14 PASS | اعتبار واقعی تاریخ تقویمی هنوز اثبات نشده |
+| ID-011 | Profile field boundaries | PARTIAL | PROFILE-F-027: 30/30؛ HTTP: 14/14؛ Jalali calendar regression: 3 suites, 57/57 PASS (2026-12-08) | mobile/runtime و real-data integration باقی است؛ calendar semantics در DTO/HTTP پوشش دارد |
 | ID-012 | Profile CRUD | PARTIAL | user-crud.qa-01.acceptance.spec.ts: 5/5 Unit/Mock؛ تست MySQL محدود: 1/1 PASS | EntitySchema محدود بوده؛ Entity/relations/migrations کامل production بررسی نشده |
 | ID-013 | Similarity/image privacy | PARTIAL | user-similarity.image-privacy.qa-01.spec.ts: 4/4 Unit/Mock | مسیر HTTP و تمام مصرف‌کننده‌های runtime تکمیل نشده |
-| ID-014 | Auth | PARTIAL | شواهد قبلی ثبت شده | race/log privacy و مرز HTTP/DB باقی است |
+| ID-014 | Profile authorization | PASS | users.controller.spec.ts + recent-similar privacy evidence؛ owner-only update و JWT-subject actions | PASS محدود به Controller Unit/Mock و source evidence؛ real JWT/DB/deployed authorization ادعا نمی‌شود |
 | ID-015 | Images | PARTIAL | PROFILE-PRIVACY-013..023: 23/23 Unit/Mock | HTTP/static/runtime و یکپارچگی کامل مسیر فایل باقی است |
 | ID-016 | Relation status | PASS | تست مشترک QA-02: 8/8 Unit/Mock | این شواهد فقط Unit/Mock است؛ DB/Redis/HTTP محسوب نمی‌شود |
 | ID-017 | Profile Visitors | PASS | 5/5 پس از اصلاح fail-closed relation lookup | در صورت عدم تغییر کد تکرار نشود |
-| ID-018 | Feed | PARTIAL | Feed assembler focused: 5/5؛ smoke دستی Feed Slider روی runtime PASS | قرارداد HTTP و رفتار همه حالت‌های خطا/داده ناقص |
-| ID-019 | Suggestions | PARTIAL | شواهد قبلی service/contract ثبت شده | limit نامعتبر NaN و رفتار HTTP/مصرف‌کننده باید تعیین تکلیف شود |
+| ID-018 | Feed | PASS (bounded) | Feed assembler 5/5؛ service orchestration 3/3؛ shared HTTP controller 8/8؛ runtime Feed image smoke | PASS در service/controller + runtime smoke؛ DB/provider integration خارج از scope |
+| ID-019 | Suggestions | PASS (bounded) | service orchestration 3/3 shared; HTTP controller 8/8; D3 visibility 4/4 | PASS در service/controller؛ DB/Redis/Qdrant/provider runtime خارج از scope؛ NaN limit در HTTP همچنان edge-case است |
 | ID-020 | Interactions | PASS | 9/9 Unit/Mock؛ self-interaction rejection و cache invalidation | در صورت عدم تغییر کد تکرار نشود |
-| ID-021 | Message entry | PARTIAL | MessageItem: 5/5؛ MessageList/UserProfileMobile/ChatScreen فقط source review | جریان واقعی Mobile → Backend → DB و moderation |
+| ID-021 | Message entry | PASS (entry/render only) | MessageItem 5/5؛ source review؛ Android Emulator Chat entry/render smoke 2026-12-07 | ارسال/دریافت جدید، socket، Backend و DB در این PASS نیست |
 
 **مرز مهم:** PASSهای فوق نباید به‌عنوان اثبات HTTP/DB/runtime تعمیم داده شوند. برای ID-012 تست MySQL روی EntitySchema محدود بوده و محیط production یا دیتابیس mobile-test استفاده نشده است. شواهد تصویری نیز باید با سیاست مستقل visibility و moderation سنجیده شوند.
 
@@ -146,7 +146,7 @@
 
 | ID | قابلیت | آخرین وضعیت | شواهد/مرز |
 |---|---|---|---|
-| ADM-001..010 | Admin auth، dashboard، safety، revenue و سایر پنل‌ها | PARTIAL | تست‌های محدود ثبت شده؛ ADM-001: admin-login.qa-05.spec.ts برابر 5/5 Unit PASS، اما پذیرش حساب غیرفعال یک یافته امنیتی بود؛ JWT expiry/session/revocation و protected-route runtime اثبات نشده |
+| ADM-001..010 | Admin auth، roles، users، safety، revenue، SEO، health و connectivity | PARTIAL | ADM-001: 13/13 + 20/20 regression suites؛ ADM-002 15/15؛ ADM-003 8/8؛ ADM-004 11/11؛ ADM-005 8/8؛ ADM-006 10/10؛ ADM-007 20/20؛ ADM-008 مجموع 20/20 در پنل/backend؛ ADM-009 5/5+7/7؛ ADM-010 7/7 mock |
 | ADM-011 | APK provenance | PASS | شواهد Workflow و source commit ثبت شده؛ فقط همان run/ref را مرجع بدان |
 | ADM-012 | Signature | PASS | signature evidence ثبت شده |
 | ADM-013 | Physical install | PASS | نصب فیزیکی ثبت شده |
@@ -176,3 +176,80 @@
 - PASSهای mock را به HTTP/DB/runtime ارتقا نده.
 - QA-04 ارزیابی محدود آن بسته شده است؛ فقط شکاف‌های P0 بالا باز شوند، نه اینکه دامنه تست نامحدود شود.
 - انتشار وقتی مجاز است که P0 PASS باشد؛ قابلیت P1/P2 ناقص باید از ادعای محصولی و UI تبلیغاتی خارج بماند.
+
+
+## 9. Reconciliation مرجع بر اساس دفتر محلی ASNAD(2).txt — 2026-12-09
+
+این بخش بر ریزشواهد ارسالی محلی تا 2026-12-08 اولویت دارد و هر جدول قدیمی‌تر که با آن تعارض دارد از نظر وضعیت جاری superseded است؛ تاریخچه حذف نشده است.
+
+### 9.1 QA-01 — وضعیت‌های نهایی تصحیح‌شده
+| ID | وضعیت جاری | دلیل/مرز |
+|---|---|---|
+| ID-001 | PARTIAL | 27/27 regression suites و 5/5 race-unit؛ HTTP/DB concurrent registration هنوز انجام نشده |
+| ID-002 | PASS | HTTP login assertions AUTH-017..019 و blocked account AUTH-004؛ rate-limit خارج از ادعای این ID |
+| ID-003..010 | PASS | شواهد تاریخی معتبر؛ بدون تغییر مرتبط تکرار نشوند |
+| ID-011 | PARTIAL | DTO 30/30، HTTP 14/14، Jalali 57/57؛ mobile/runtime و real DB باقی |
+| ID-012 | PARTIAL | Unit/Mock 5/5 + isolated MySQL 1/1 با EntitySchema محدود؛ production entity/relations/migrations اثبات نشده |
+| ID-013 | PARTIAL | privacy allowlist 4/4 + شواهد تاریخی؛ runtime کامل نیست |
+| ID-014 | PASS | owner-only controller/source evidence؛ real JWT/DB/deploy در این PASS نیست |
+| ID-015 | PARTIAL | privacy 23/23 + access HTTP boundary 6/6 + manual visibility smoke؛ DB/real JWT/static deployment کامل نیست |
+| ID-016 | PASS | shared relation status 8/8 Unit/Mock؛ تکرار نشود |
+| ID-017 | PASS | visitors 5/5 Unit/Mock |
+| ID-018 | PASS محدود | Feed service/controller + smoke؛ DB/provider کامل نیست |
+| ID-019 | PASS محدود | Suggestions service/controller؛ DB/provider کامل نیست |
+| ID-020 | PASS | interaction 9/9 Unit/Mock |
+| ID-021 | PASS محدود | Chat entry/render؛ message delivery/socket/backend خارج از scope |
+
+### 9.2 QA-02 — وضعیت نهایی
+**CLOSED WITH ACCEPTED DEFERMENTS (2026-12-08).** این وضعیت فقط پس از اصلاح دو یافته امنیتی COM-016 ثبت شده است:
+- AdminApiGuard: نبود key/header اکنون در تست Unit/HTTP با 401 رد می‌شود؛ 9/9 PASS.
+- AdminActorGuard: signed actor identity؛ unsigned block HTTP 401؛ actor از امضای معتبر استفاده می‌شود، نه body adminId؛ 6/6 PASS.
+- Admin Panel reports service contract: 4/4 PASS.
+- COM-016 همچنان PARTIAL از نظر DB/deployed integration؛ این محدودیت به‌عنوان deferment پذیرفته شده است.
+- COM-001..008 و COM-013..015 و COM-020 محدودیت‌های HTTP/DB/runtime دارند؛ Unit PASS به‌عنوان integration PASS تعبیر نشود.
+- بسته QA-02 بسته شده با deferment؛ Release Approval نیست.
+
+### 9.3 QA-03 — وضعیت نهایی
+**BLOCKED.** PAY-015 همچنان FAIL (3/9 PASS، 6/9 FAIL: zero/negative/fractional/NaN، race به balance=-4، و عدم atomicity event failure). PAY-019 و PAY-020 همچنان BLOCKED تا isolated synthetic MySQL proof. PAY-016 PASS فقط در service/mock. هیچ پرداخت واقعی یا داده مالی مشتری در تست‌ها مجاز نیست.
+
+### 9.4 QA-05 — وضعیت جاری پس از follow-upهای 2026-12-08
+| ID | وضعیت | شواهد جدید | مانده |
+|---|---|---|---|
+| ADM-001 | PARTIAL | 13/13 و 20/20 در regression و JWT hardening | HTTP/Passport، browser lifecycle، revocation، deployed |
+| ADM-002 | PARTIAL | 15/15؛ Referrals guard metadata اصلاح شد | سایر role matrix و HTTP |
+| ADM-003 | PARTIAL | 8/8؛ safe response و missing user | search/UI و HTTP |
+| ADM-004 | PARTIAL | 11/11 panel tests | AdminUser.id/User.id mismatch، unblock semantics، audit persistence، backend DB |
+| ADM-005 | PARTIAL | 8/8; backend zero-fallback removed; TS checks | deployed HTTP/upstream/dashboard |
+| ADM-006 | PARTIAL | 10/10; RevenueAccessGuard AND permissions | HTTP/Passport و live data |
+| ADM-007 | PARTIAL | 20/20; SeoStudioAccessGuard | HTTP/provider/deploy |
+| ADM-008 | PARTIAL | 15/15 panel + 5/5 backend; TS checks | deployed auth/secrets/runtime |
+| ADM-009 | PARTIAL | 5/5 config/client + 7/7 shared client/SEO | live MySQL/backend reachability; unsafe dev defaults flagged |
+| ADM-010 | PARTIAL | 7/7 mocked Redis/Qdrant connectivity | live Redis/Qdrant |
+| ADM-011 | PASS | workflow run 44708317969 exact checkout/source SHA and APK checksum verified | only that artifact/run |
+| ADM-012 | PASS | apksigner + certificate fingerprint | only tested APKs |
+| ADM-013 | PASS | physical install | exact target/device |
+| ADM-014 | PASS | launch smoke | exact installed build |
+| ADM-015 | PARTIAL | emulator backend login; physical phone connectivity not verified | physical phone→Backend |
+| ADM-016 | PARTIAL | emulator core flows; message send blocked by moderation false-positive | fix/test legitimate Persian messages |
+| ADM-017 | PARTIAL | local dirty worktrees and SHA snapshots | exact local source→artifact→deployment mapping |
+
+### 9.5 AI-022..AI-028 — اهداف محصولی
+| ID | قابلیت | وضعیت | اولویت | خروجی/معیار |
+|---|---|---|---|---|
+| AI-022 | Explainable Matching | OPEN | P0 | حداکثر 3 دلیل مستند در هر کارت پیشنهاد Mobile؛ عدم استفاده Revenue/PII/private message |
+| AI-023 | Self Profile Analyzer | OPEN | P0 | 2–3 مشاهده مستند به متن خود کاربر، insufficient-data، بازنویسی اختیاری بدون جعل، consent/revoke |
+| AI-024 | Public Profile Understanding | OPEN | P0 حداقلی | خلاصه فقط از داده عمومی/مجاز با provenance؛ هیچ پیام خصوصی/استنباط حساس |
+| AI-025 | Advanced Conversation Copilot | PARTIAL | P1 | Suggest Reply و Icebreaker موجود؛ summary/topic/open question کامل نیست؛ ارسال خودکار ممنوع |
+| AI-026 | Audience Intelligence | NOT VERIFIED | P1 | cohort ناشناس، حداقل اندازه گروه، بدون تحلیل پنهانی پیام خصوصی |
+| AI-027 | Profile Rewriter | NOT VERIFIED | P1 | بازنویسی اختیاری با حفظ معنا و عدم افزودن واقعیت |
+| AI-028 | Message Assistant / Icebreaker | PARTIAL | P1 | رضایت و draft-only موجود؛ polish، کیفیت فارسی و contract مسیر واقعی لازم |
+
+### 9.6 گیت عبور به اجرا
+1. P0-A: AI auth/ownership/DTO/security.
+2. P0-B/C: matching/embedding و explanation در Mobile.
+3. P0-D: self-understanding و public profile understanding.
+4. P0-E/F: moderation و image AI.
+5. P0-G/H: revenue integrity و Admin AI Ops.
+6. P0-I: PAY-015، PAY-019/020 و release runtime.
+
+PASS فقط وقتی ثبت می‌شود که هدف محصول، مسیر مصرف‌کننده، قرارداد، تست مرزی/امنیتی و شواهد commit-bound همگی برقرار باشند. تست Unit/Mock به تنهایی PASS محصولی نیست. موارد P1/P2 فقط وقتی قابل تعویق‌اند که در UI و تبلیغات نسخه اول ادعای آماده بودنشان حذف شود.
