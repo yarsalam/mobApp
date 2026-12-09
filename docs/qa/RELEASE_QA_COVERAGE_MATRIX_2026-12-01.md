@@ -11,7 +11,7 @@
 | QA-01 | Identity & Interaction — ID-001..021 | بسته محدودشده؛ PASS و PARTIAL باقی است | بسته ارزیابی‌شده، نه همه قابلیت‌ها Release PASS |
 | QA-02 | Communications & Safety — COM-001..020 | CLOSED WITH ACCEPTED DEFERMENTS (2026-12-08)؛ COM-016 security regressions PASS در مرز isolated HTTP | DB/deployed integration و برخی معیارهای پیام/Block به‌عنوان deferment باقی است؛ Release Approval نیست |
 | QA-03 | Payments & Product — PAY-001..020 | BLOCKED؛ PAY-015 FAIL و PAY-019/020 BLOCKED | مانع انتشار مالی تا رفع PAY-015 و تعیین تکلیف DB |
-| QA-04 | AI — AI-001..025 | ارزیابی محدود AI-001..021: 2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN؛ 4 هدف محصولی جدید OPEN | ارزیابی محدود بسته شده، اما AI Release PASS نیست |
+| QA-04 | AI — AI-001..AI-028 | AI-001..021: 2 PASS، 11 PARTIAL، 4 SOURCE GAP، 4 OPEN؛ AI-022..024 OPEN؛ AI-025 PARTIAL؛ AI-026..028 NOT VERIFIED/PARTIAL | ارزیابی محدود بسته شده؛ اهداف اصلی خودشناسی، شناخت دیگران و توضیح پیشنهاد هنوز P0 و باز هستند |
 | QA-05 | Admin & Release — ADM-001..017 | ADM-001..010 PARTIAL؛ ADM-011..014 PASS؛ ADM-015..017 PARTIAL | Release Approval صادر نشده؛ اتصال فیزیکی، runtime و تطبیق دقیق artifact/deploy باز است |
 
 ## 2. QA-01 — Identity & Interaction
