@@ -22,10 +22,18 @@ const createService = () => {
     find: jest.fn<(...args: any[]) => Promise<any[]>>().mockResolvedValue([]),
     findOne: jest.fn<(...args: any[]) => Promise<any>>(),
   };
-  const userRepo = {
+  const userRepo: any = {
     findOne: jest.fn<(...args: any[]) => Promise<any>>(),
     find: jest.fn<(...args: any[]) => Promise<any[]>>(),
     save: jest.fn<(user: any) => Promise<any>>(async (user: any) => user),
+  };
+  const transactionManager = {
+    getRepository: jest.fn(() => userRepo),
+  };
+  userRepo.manager = {
+    transaction: jest.fn(async (operation: (manager: any) => Promise<any>) =>
+      operation(transactionManager),
+    ),
   };
   const messageQuery: any = {
     where: jest.fn(() => messageQuery),
