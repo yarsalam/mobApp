@@ -522,6 +522,7 @@ export class FeatureStoreService implements OnModuleInit {
   @Cron('*/35 * * * *')
   async refreshAllFeatures(): Promise<void> {
     const lockKey = 'lock:refresh_features';
+    const cursorKey = 'feature_refresh_cursor_v2';
     const locked = await this.redis.set(
       lockKey,
       '1',
@@ -535,36 +536,46 @@ export class FeatureStoreService implements OnModuleInit {
     }
 
     try {
-      this.logger.log('Refreshing feature store...');
-      const cutoff = new Date(Date.now() - 35 * 60 * 1000);
+      this.logger.log('Refreshing feature store and backfilling the current Qdrant index...');
+      const cursorValue = await this.redis.get(cursorKey);
+      let skip = Number(cursorValue ?? 0);
+      if (!Number.isSafeInteger(skip) || skip < 0) skip = 0;
+
       const activeUserRecords = await this.userRepo.find({
         where: {
           status: 'active',
           lastActive: MoreThan(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)),
         },
         select: ['id'],
-        order: { updatedAt: 'ASC' },
+        order: { updatedAt: 'ASC', id: 'ASC' },
         take: 1000,
+        skip,
       });
+
+      if (activeUserRecords.length === 0) {
+        // A completed pass resets the cursor; the next scheduled pass starts
+        // from the beginning and keeps the index fresh.
+        await this.redis.del(cursorKey);
+        this.logger.log('Feature index backfill completed; cursor reset');
+        return;
+      }
+
       const activeUsers = activeUserRecords.map((u) => u.id);
+      const results = await Promise.allSettled(
+        activeUsers.map((id) => this.refreshSingle(id)),
+      );
+      const successCount = results.filter((r) => r.status === 'fulfilled').length;
+      const failCount = results.length - successCount;
+      const nextSkip = skip + activeUserRecords.length;
 
-      let successCount = 0;
-      let failCount = 0;
-
-      for (let i = 0; i < activeUsers.length; i += REFRESH_CONCURRENCY) {
-        const batch = activeUsers.slice(i, i + REFRESH_CONCURRENCY);
-        const results = await Promise.allSettled(
-          batch.map((id) => this.refreshSingle(id)),
-        );
-        results.forEach((r) => {
-          if (r.status === 'fulfilled') successCount++;
-          else failCount++;
-        });
-        await new Promise((resolve) => setTimeout(resolve, 200));
+      if (activeUserRecords.length < 1000) {
+        await this.redis.del(cursorKey);
+      } else {
+        await this.redis.set(cursorKey, String(nextSkip), 'EX', 30 * 24 * 60 * 60);
       }
 
       this.logger.log(
-        `Feature refresh done: ${successCount} ok, ${failCount} failed`,
+        `Feature refresh batch: ${successCount} ok, ${failCount} failed; next offset=${activeUserRecords.length < 1000 ? 0 : nextSkip}`,
       );
     } finally {
       await this.redis.del(lockKey);
