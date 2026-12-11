@@ -839,6 +839,25 @@ export class PersonalityService {
         `Personality row updated but feature refresh failed for user ${userId}`,
         error instanceof Error ? error.stack : String(error),
       );
+      // Fail closed if a refreshed snapshot cannot be guaranteed after the
+      // underlying personality scores change.
+      await this.withLockedUser(userId, async (user, repository) => {
+        const consent = user.metadata?.personalityMatchingConsent;
+        if (consent?.enabled === true) {
+          const now = new Date().toISOString();
+          user.metadata = {
+            ...(user.metadata ?? {}),
+            personalityMatchingConsent: {
+              ...consent,
+              enabled: false,
+              source: null,
+              revokedAt: now,
+              updatedAt: now,
+            },
+          };
+          await repository.save(user);
+        }
+      });
     }
     return this.analyzePersonality(userId);
   }
