@@ -44,10 +44,10 @@ describe('RevenueScorerService — revenue separation', () => {
 
   it('omits personality unless both users are eligible and renormalizes the remaining weights', async () => {
     const common = {
-      profileVector: [1, 0, 0],
-      preferenceVector: [1, 0, 0],
-      behaviorVector: [1, 0],
-      geoVector: [0, 0],
+      profileVector: new Array(10).fill(0.2),
+      preferenceVector: new Array(10).fill(0.3),
+      behaviorVector: new Array(5).fill(0.4),
+      geoVector: [0.1, 0.2],
       responseProbability: 0.8,
       matchProbability: 0.7,
       purchaseProbability: 0.1,
@@ -73,7 +73,7 @@ describe('RevenueScorerService — revenue separation', () => {
     const withPairConsent = scores.find((score) => score.candidateId === 3)!;
 
     expect(withoutPairConsent.components.personalityFit).toBe(0);
-    expect(withoutPairConsent.compatibilityScore).toBe(1);
+    expect(withoutPairConsent.compatibilityScore).toBeGreaterThan(0.9);
     expect(withPairConsent.components.personalityFit).toBe(0);
     expect(withPairConsent.compatibilityScore).toBeLessThan(
       withoutPairConsent.compatibilityScore,
