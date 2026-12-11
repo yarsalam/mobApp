@@ -216,12 +216,12 @@ export class DiversityOptimizerService {
     );
 
     const behavior = this.normalizeVector(snapshot.behaviorVector, 5);
-
-    const personality = this.normalizeVector(snapshot.personalityVector, 5);
-
     const geo = this.normalizeVector(snapshot.geoVector, 2);
 
-    return [...profile, ...preference, ...behavior, ...personality, ...geo];
+    // MMR diversity is not a personality-based Matching decision. Personality
+    // is reserved for the pairwise relevance scorer after both users pass the
+    // current consent and Tier-C validation gate.
+    return [...profile, ...preference, ...behavior, ...geo];
   }
 
   private normalizeScore(score: number, items: ScoredItem[]): number {
