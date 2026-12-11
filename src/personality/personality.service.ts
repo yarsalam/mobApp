@@ -107,6 +107,22 @@ export class PersonalityService {
     return sources;
   }
 
+  private async getEligibleMatchingSourcesForUser(userId: number, metadata: any): Promise<string[]> {
+    const sources = this.getTierCMatchingSources(metadata);
+    if (!sources.includes(QUESTIONNAIRE_SOURCE)) return sources;
+
+    const personality = await this.repo.findOne({ where: { userId } });
+    const questionnaireScoresComplete =
+      !!personality &&
+      OCEAN_AXES.every((axis) =>
+        isFiniteOceanScore((personality as any)[axis] ?? personality.ocean?.[axis]),
+      );
+
+    return questionnaireScoresComplete
+      ? sources
+      : sources.filter((source) => source !== QUESTIONNAIRE_SOURCE);
+  }
+
   async getBatchMatchingEligibility(userIds: number[]): Promise<Map<number, boolean>> {
     const safeIds = [...new Set(userIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
     if (!safeIds.length) return new Map();
@@ -149,7 +165,10 @@ export class PersonalityService {
     if (!user) throw new NotFoundException('User not found');
 
     const consent = user.metadata?.personalityMatchingConsent;
-    const eligibleSources = this.getTierCMatchingSources(user.metadata);
+    const eligibleSources = await this.getEligibleMatchingSourcesForUser(
+      userId,
+      user.metadata,
+    );
     const enabled =
       consent?.enabled === true &&
       typeof consent?.source === 'string' &&
@@ -178,7 +197,10 @@ export class PersonalityService {
 
     const now = new Date().toISOString();
     const previous = user.metadata?.personalityMatchingConsent ?? {};
-    const eligibleSources = this.getTierCMatchingSources(user.metadata);
+    const eligibleSources = await this.getEligibleMatchingSourcesForUser(
+      userId,
+      user.metadata,
+    );
 
     if (enabled && (!source || !eligibleSources.includes(source))) {
       throw new ForbiddenException(
