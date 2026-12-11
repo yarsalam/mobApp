@@ -2,6 +2,7 @@ import { Controller, Post, Body, Get, Patch, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { GetUser } from 'src/auth/decorator/get-user/get-user.decorator';
 import { PersonalityTextConsentDto } from './dto/personality-text-consent.dto';
+import { PersonalityMatchingConsentDto } from './dto/personality-matching-consent.dto';
 import { PersonalityService } from './personality.service';
 
 @Controller('personality')
@@ -21,6 +22,25 @@ export class PersonalityController {
     @Body() body: PersonalityTextConsentDto,
   ) {
     return this.personalityService.setTextAnalysisConsent(userId, body.enabled);
+  }
+
+  @Get('matching-consent')
+  @UseGuards(JwtAuthGuard)
+  getPersonalityMatchingConsent(@GetUser('id') userId: number) {
+    return this.personalityService.getPersonalityMatchingConsent(userId);
+  }
+
+  @Patch('matching-consent')
+  @UseGuards(JwtAuthGuard)
+  setPersonalityMatchingConsent(
+    @GetUser('id') userId: number,
+    @Body() body: PersonalityMatchingConsentDto,
+  ) {
+    return this.personalityService.setPersonalityMatchingConsent(
+      userId,
+      body.enabled,
+      body.source,
+    );
   }
 
   @Get('ocean/text-estimate')
