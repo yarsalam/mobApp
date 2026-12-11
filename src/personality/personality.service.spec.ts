@@ -20,6 +20,7 @@ const tierCValidation = {
 const createService = () => {
   const personalityRepo = {
     find: jest.fn<(...args: any[]) => Promise<any[]>>().mockResolvedValue([]),
+    findOne: jest.fn<(...args: any[]) => Promise<any>>(),
   };
   const userRepo = {
     findOne: jest.fn<(...args: any[]) => Promise<any>>(),
@@ -187,6 +188,15 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
           validation: tierCValidation,
         },
       },
+    });
+
+    personalityRepo.findOne.mockResolvedValue({
+      userId: 21,
+      openness: 0.6,
+      conscientiousness: 0.6,
+      extraversion: 0.6,
+      agreeableness: 0.6,
+      neuroticism: 0.6,
     });
 
     const result = await service.setPersonalityMatchingConsent(
