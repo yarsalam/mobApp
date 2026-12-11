@@ -41,4 +41,43 @@ describe('RevenueScorerService — revenue separation', () => {
       withoutLtv.components.businessSignal,
     );
   });
+
+  it('omits personality unless both users are eligible and renormalizes the remaining weights', async () => {
+    const common = {
+      profileVector: [1, 0, 0],
+      preferenceVector: [1, 0, 0],
+      behaviorVector: [1, 0],
+      geoVector: [0, 0],
+      responseProbability: 0.8,
+      matchProbability: 0.7,
+      purchaseProbability: 0.1,
+      phase: 'cold',
+      trustScore: 80,
+    };
+    const features = new Map<number, any>([
+      [1, { ...common, personalityMatchingEligible: true, personalityVector: [0, 0, 0, 0, 0] }],
+      [2, { ...common, personalityMatchingEligible: false, personalityVector: [1, 1, 1, 1, 1] }],
+      [3, { ...common, personalityMatchingEligible: true, personalityVector: [1, 1, 1, 1, 1] }],
+    ]);
+    const featureStore: any = {
+      getBatchFeatures: jest.fn(async () => features),
+    };
+    const redis: any = {
+      get: jest.fn(async () => null),
+      set: jest.fn(async () => 'OK'),
+    };
+    const service = new RevenueScorerService(featureStore, redis);
+
+    const scores = await service.scoreBatch(1, [2, 3]);
+    const withoutPairConsent = scores.find((score) => score.candidateId === 2)!;
+    const withPairConsent = scores.find((score) => score.candidateId === 3)!;
+
+    expect(withoutPairConsent.components.personalityFit).toBe(0);
+    expect(withoutPairConsent.compatibilityScore).toBe(1);
+    expect(withPairConsent.components.personalityFit).toBe(0);
+    expect(withPairConsent.compatibilityScore).toBeLessThan(
+      withoutPairConsent.compatibilityScore,
+    );
+  });
+
 });
