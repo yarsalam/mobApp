@@ -227,14 +227,18 @@ export class RevenueScorerService {
           this.hasUsableVector(userFeatures.geoVector ?? [], 2) &&
           this.hasUsableVector(candidate.geoVector ?? [], 2);
         const trustAvailable =
+          featuresMap.has(candidateId) &&
           typeof candidate.trustScore === 'number' &&
           Number.isFinite(candidate.trustScore) &&
           candidate.trustScore >= 0 &&
           candidate.trustScore <= 100;
         const probabilityAvailable =
+          featuresMap.has(candidateId) &&
           this.isProbability(candidate.matchProbability) &&
           this.isProbability(candidate.responseProbability);
         const phaseAvailable =
+          featuresMap.has(safeUserId) &&
+          featuresMap.has(candidateId) &&
           ['cold', 'warm', 'hot'].includes(userPhase) &&
           ['cold', 'warm', 'hot'].includes(candidatePhase);
 
@@ -438,32 +442,32 @@ export class RevenueScorerService {
     user: UserFeatureSnapshot,
     candidate: UserFeatureSnapshot,
   ): number {
-    const checks = [
-      [user.profileVector, candidate.profileVector],
-      [user.preferenceVector, candidate.preferenceVector],
-      [
-        user.personalityMatchingEligible === true &&
-        user.personalityVector?.length === 5
-          ? user.personalityVector
-          : undefined,
+    const available = [
+      this.hasUsableVector(user.profileVector ?? [], 10) &&
+        this.hasUsableVector(candidate.profileVector ?? [], 10),
+      this.hasUsableVector(
+        user.preferenceVector?.length ? user.preferenceVector : user.profileVector ?? [],
+        10,
+      ) &&
+        this.hasUsableVector(
+          candidate.preferenceVector?.length
+            ? candidate.preferenceVector
+            : candidate.profileVector ?? [],
+          10,
+        ),
+      user.personalityMatchingEligible === true &&
         candidate.personalityMatchingEligible === true &&
-        candidate.personalityVector?.length === 5
-          ? candidate.personalityVector
-          : undefined,
-      ],
-      [user.behaviorVector, candidate.behaviorVector],
-      [user.geoVector, candidate.geoVector],
-    ];
+        user.personalityVector?.length === 5 &&
+        candidate.personalityVector?.length === 5 &&
+        user.personalityVector.every(Number.isFinite) &&
+        candidate.personalityVector.every(Number.isFinite),
+      this.hasUsableVector(user.behaviorVector ?? [], 5) &&
+        this.hasUsableVector(candidate.behaviorVector ?? [], 5),
+      this.hasUsableVector(user.geoVector ?? [], 2) &&
+        this.hasUsableVector(candidate.geoVector ?? [], 2),
+    ].filter(Boolean).length;
 
-    const available = checks.filter(
-      ([a, b]) =>
-        Array.isArray(a) &&
-        Array.isArray(b) &&
-        (a as number[]).length > 0 &&
-        (b as number[]).length > 0,
-    ).length;
-
-    return this.clamp(0.25 + (available / checks.length) * 0.75, 0, 1);
+    return this.clamp(0.25 + (available / 5) * 0.75, 0, 1);
   }
 
   private async getPhaseMultiplier(
