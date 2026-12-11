@@ -14,7 +14,21 @@ const tierCValidation = {
   tier: 'C',
   status: 'validated',
   validationId: 'independent-study-2026-001',
+  sourceVersion: 'source-version-2026-01',
   validatedDimensions: [...AXES],
+  dimensionEvidence: Object.fromEntries(
+    AXES.map((axis) => [
+      axis,
+      {
+        reliabilityReportId: `${axis}-reliability-report`,
+        benchmarkAgreementReportId: `${axis}-benchmark-report`,
+        calibrationReportId: `${axis}-calibration-report`,
+        fairnessReviewId: `${axis}-fairness-review`,
+        independentEvaluationId: `${axis}-independent-evaluation`,
+        matchingImpactReportId: `${axis}-matching-impact`,
+      },
+    ]),
+  ),
 };
 
 const createService = () => {
