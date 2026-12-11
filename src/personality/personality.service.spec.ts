@@ -167,6 +167,28 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
           personalityMatchingConsent: {
             enabled: true,
             source: 'self_authored_profile_and_messages',
+            validationId: tierCValidation.validationId,
+          },
+        },
+      },
+      {
+        id: 5,
+        metadata: {
+          personalityAssessment: {
+            source: 'validated_questionnaire',
+            status: 'validated',
+            validation: {
+              ...tierCValidation,
+              dimensionEvidence: {
+                ...tierCValidation.dimensionEvidence,
+                neuroticism: undefined,
+              },
+            },
+          },
+          personalityMatchingConsent: {
+            enabled: true,
+            source: 'validated_questionnaire',
+            validationId: tierCValidation.validationId,
           },
         },
       },
@@ -174,6 +196,14 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     personalityRepo.find.mockResolvedValue([
       {
         userId: 1,
+        openness: 0.6,
+        conscientiousness: 0.6,
+        extraversion: 0.6,
+        agreeableness: 0.6,
+        neuroticism: 0.6,
+      },
+      {
+        userId: 5,
         openness: 0.6,
         conscientiousness: 0.6,
         extraversion: 0.6,
@@ -188,7 +218,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     expect(result.get(2)).toBe(true);
     expect(result.get(3)).toBe(false);
     expect(result.get(4)).toBe(false);
-    expect(result.has(5)).toBe(false);
+    expect(result.get(5)).toBe(false);
+    expect(result.has(6)).toBe(false);
   });
 
   it('invalidates an old Matching consent when the validation record version changes', async () => {
