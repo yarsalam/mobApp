@@ -27,16 +27,39 @@ const MATCHING_CONSENT_POLICY_VERSION = 'personality-matching-v1';
 const QUESTIONNAIRE_SOURCE = 'validated_questionnaire';
 const TEXT_SOURCE = 'self_authored_profile_and_messages';
 
+const REQUIRED_DIMENSION_EVIDENCE = [
+  'reliabilityReportId',
+  'benchmarkAgreementReportId',
+  'calibrationReportId',
+  'fairnessReviewId',
+  'independentEvaluationId',
+  'matchingImpactReportId',
+] as const;
+
 function hasTierCValidation(assessment: any): boolean {
   const validation = assessment?.validation;
-  return (
-    validation?.tier === 'C' &&
-    validation?.status === 'validated' &&
-    typeof validation?.validationId === 'string' &&
-    validation.validationId.trim().length > 0 &&
-    Array.isArray(validation.validatedDimensions) &&
-    OCEAN_AXES.every((axis) => validation.validatedDimensions.includes(axis))
-  );
+  if (
+    validation?.tier !== 'C' ||
+    validation?.status !== 'validated' ||
+    typeof validation?.validationId !== 'string' ||
+    validation.validationId.trim().length === 0 ||
+    typeof validation?.sourceVersion !== 'string' ||
+    validation.sourceVersion.trim().length === 0 ||
+    !Array.isArray(validation.validatedDimensions) ||
+    !OCEAN_AXES.every((axis) => validation.validatedDimensions.includes(axis))
+  ) {
+    return false;
+  }
+
+  // Tier C requires an independently reviewable evidence reference for each
+  // dimension and each validation domain; the gate does not invent thresholds.
+  return OCEAN_AXES.every((axis) => {
+    const evidence = validation.dimensionEvidence?.[axis];
+    return REQUIRED_DIMENSION_EVIDENCE.every(
+      (key) =>
+        typeof evidence?.[key] === 'string' && evidence[key].trim().length > 0,
+    );
+  });
 }
 
 function isFiniteOceanScore(value: unknown): value is number {
