@@ -628,8 +628,50 @@ export class FeatureStoreService implements OnModuleInit {
     // fabricated inactivity or conversion data.
     if (!metrics) {
       this.logger.warn(
-        `Feature refresh skipped for user ${userId}: canonical intelligence metrics are unavailable`,
+        `Canonical intelligence metrics unavailable for user ${userId}; refreshing only the consent-controlled personality segment`,
       );
+
+      // A consent change must not leave a previously stored personality vector
+      // active merely because behavior metrics are temporarily unavailable.
+      if (existing) {
+        const profileVector =
+          existing.profileVector?.length === VECTOR_DIMS.profile
+            ? [...existing.profileVector]
+            : await this.encodeProfile(user);
+        const preferenceVector =
+          existing.preferenceVector?.length === VECTOR_DIMS.preference
+            ? [...existing.preferenceVector]
+            : [...profileVector];
+        const behaviorVector =
+          existing.behaviorVector?.length === VECTOR_DIMS.behavior
+            ? [...existing.behaviorVector]
+            : new Array(VECTOR_DIMS.behavior).fill(0);
+        const geoVector =
+          existing.geoVector?.length === VECTOR_DIMS.geo
+            ? [...existing.geoVector]
+            : this.encodeGeo(user);
+        const personalityVector = await this.encodePersonality(personality);
+        const snapshot: Partial<UserFeatureSnapshot> = {
+          ...existing,
+          userId,
+          personalityVector,
+        };
+
+        await this.featureRepo.save(this.featureRepo.create(snapshot));
+        await this.redis.del(this.cacheKey(userId));
+        await this.upsertToQdrant(
+          userId,
+          {
+            profile: profileVector,
+            preference: preferenceVector,
+            behavior: behaviorVector,
+            personality: personalityVector,
+            geo: geoVector,
+          },
+          snapshot,
+          user,
+        );
+      }
       return;
     }
 
