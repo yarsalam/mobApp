@@ -22,7 +22,8 @@ A source is eligible only when its assessment contains:
 - the exact source identifier;
 - validation.tier = "C";
 - validation.status = "validated";
-- a non-empty validation.validationId referencing the independent evidence package; Matching consent is bound to this exact validationId and becomes invalid when the validation record changes;
+- a non-empty validation.validationId and sourceVersion referencing the exact independent evidence package; Matching consent is bound to this validationId and becomes invalid when the validation record changes;
+- per-dimension evidence references for reliability, independent benchmark agreement, calibration, fairness review, independent evaluation, and Matching impact (incremental recommendation-quality benefit and harm/bias review);
 - all five OCEAN axes in validation.validatedDimensions;
 - complete finite 0..1 values for all five axes;
 - active text-analysis consent as well, when the source is text-derived.
