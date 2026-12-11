@@ -76,7 +76,7 @@ export class VectorSearchService {
       );
 
       const personality = this.normalizeVector(
-        userFeatures.personalityVector ?? [],
+        new Array(5).fill(0),
         5,
       );
 
@@ -103,7 +103,7 @@ export class VectorSearchService {
           profile,
           profile,
           [0, 0, 0, 0, 0],
-          [0.5, 0.5, 0.5, 0.5, 0.5],
+          [0, 0, 0, 0, 0],
           [0, 0],
         );
       }
