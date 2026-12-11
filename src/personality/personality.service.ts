@@ -810,6 +810,23 @@ export class PersonalityService {
   }
 
   async debugMatch(userId: number, candidateId: number) {
+    const eligibility = await this.getBatchMatchingEligibility([
+      userId,
+      candidateId,
+    ]);
+    if (
+      eligibility.get(userId) !== true ||
+      eligibility.get(candidateId) !== true
+    ) {
+      return {
+        userId,
+        candidateId,
+        eligible: false,
+        similarityScore: null,
+        comparedDimensions: [],
+      };
+    }
+
     const [p1, p2] = await Promise.all([
       this.repo.findOne({ where: { userId } }),
       this.repo.findOne({ where: { userId: candidateId } }),
@@ -845,6 +862,7 @@ export class PersonalityService {
     return {
       userId,
       candidateId,
+      eligible: true,
       ocean1,
       ocean2,
       similarityScore:
