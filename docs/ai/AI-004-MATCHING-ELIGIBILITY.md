@@ -43,7 +43,7 @@ The current text-estimate implementation remains Tier A / uncalibrated. It does 
 - PATCH /personality/matching-consent with { enabled: false } revokes Matching consent.
 - Revoking text-analysis consent also revokes Matching consent if the selected Matching source is text-derived and removes the saved text estimate.
 
-The eligibility check is pairwise: both the requesting user and the candidate must have current source-specific Tier-C eligibility and independent Matching consent.
+The eligibility check is pairwise: both the requesting user and the candidate must have current source-specific Tier-C eligibility and independent Matching consent. Consent changes and text-assessment writes use a user-row lock so a late model response cannot restore data after revocation.
 
 ## Retrieval and scoring
 
@@ -51,7 +51,7 @@ Structured Qdrant candidate retrieval no longer uses personality dimensions. A n
 
 The scheduled feature refresh backfills active users into the new collection in bounded batches of up to 1,000 users per 35-minute cycle, using a Redis cursor. Database/semantic fallback remains available while the new structured index is populated.
 
-Personality is evaluated only in the pairwise scorer, after both users pass the current eligibility check. If either side is ineligible, the personality component is omitted. The remaining evidence-backed components are normalized by their active weight total; unavailable profile, preference, behavior, geo, trust, probability, or phase components are also excluded rather than being treated as observed evidence.
+Personality is evaluated only in the pairwise scorer, after both users pass the current eligibility check. If either side is ineligible, the personality component is omitted. MMR diversity also excludes personality. The remaining evidence-backed components are normalized by their active weight total; unavailable profile, preference, behavior, geo, trust, probability, or phase components are also excluded rather than being treated as observed evidence. If MMR has no comparable representation, it uses relevance alone rather than manufacturing a 0.5 similarity.
 
 ## Validation requirements before enabling Tier C
 
