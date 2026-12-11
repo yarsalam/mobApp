@@ -1,6 +1,7 @@
 export const CACHE_KEY_PREFIX = 'feature_snapshot';
 
-// A new retrieval collection excludes personality dimensions entirely. The legacy collection is left intact for rollback/audit.\nexport const QDRANT_COLLECTION = 'user_vectors_v2_no_personality';
+// A new retrieval collection excludes personality dimensions entirely. The legacy collection is left intact for rollback/audit.
+export const QDRANT_COLLECTION = 'user_vectors_v2_no_personality';
 
 // ─────────────────────────────────────────────────────────────
 // Vector dimensions
