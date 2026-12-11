@@ -78,6 +78,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
           personalityMatchingConsent: {
             enabled: true,
             source: 'validated_questionnaire',
+            validationId: tierCValidation.validationId,
           },
         },
       },
@@ -96,6 +97,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
           personalityMatchingConsent: {
             enabled: true,
             source: 'self_authored_profile_and_messages',
+            validationId: tierCValidation.validationId,
           },
         },
       },
