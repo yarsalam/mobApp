@@ -157,7 +157,7 @@ export class VectorSearchService {
     targetGender?: string,
   ): Promise<number[]> {
     const genderKey = targetGender ?? 'any';
-    const cacheKey = `similar:${excludeUserId}:${genderKey}:${limit}`;
+    const cacheKey = `similar:v2-no-personality:${excludeUserId}:${genderKey}:${limit}`;
 
     /*
      * Redis صرفاً cache است؛ وضعیت فعال بودن کاربران
