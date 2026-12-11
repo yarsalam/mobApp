@@ -602,14 +602,44 @@ export class PersonalityService {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
     const previous = user.metadata?.personalityTextAnalysis ?? {};
+    const matchingConsent = user.metadata?.personalityMatchingConsent;
+    const revokeTextMatchingConsent =
+      matchingConsent?.enabled === true &&
+      matchingConsent?.source === TEXT_SOURCE;
+    const now = new Date().toISOString();
     user.metadata = {
       ...(user.metadata ?? {}),
       personalityTextAnalysis: {
         ...previous,
         latestAssessment: assessment,
       },
+      ...(revokeTextMatchingConsent
+        ? {
+            personalityMatchingConsent: {
+              ...matchingConsent,
+              enabled: false,
+              source: null,
+              revokedAt: now,
+              updatedAt: now,
+            },
+          }
+        : {}),
     };
     await this.userRepo.save(user);
+
+    if (revokeTextMatchingConsent) {
+      try {
+        await this.eventEmitter?.emitAsync(
+          'personality.matching-consent.changed',
+          { userId },
+        );
+      } catch (error) {
+        this.logger.error(
+          `Text assessment changed but Matching feature refresh failed for user ${userId}`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
+    }
   }
 
   async analyzePersonality(userId: number) {
