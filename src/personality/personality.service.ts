@@ -601,6 +601,13 @@ export class PersonalityService {
   ) {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
+    // Re-check at write time: a user may revoke consent while the model request
+    // is still in flight. Never persist an assessment after that revocation.
+    if (user.metadata?.personalityTextAnalysisConsent?.enabled !== true) {
+      throw new ForbiddenException(
+        'رضایت تحلیل متن پیش از ذخیره نتیجه لغو شده است.',
+      );
+    }
     const previous = user.metadata?.personalityTextAnalysis ?? {};
     const matchingConsent = user.metadata?.personalityMatchingConsent;
     const revokeTextMatchingConsent =
