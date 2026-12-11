@@ -409,11 +409,6 @@ export class FeatureStoreService implements OnModuleInit {
       VECTOR_DIMS.behavior,
       'behavior',
     );
-    const personality = normalizeSegment(
-      personalityVector,
-      VECTOR_DIMS.personality,
-      'personality',
-    );
     const geo = normalizeSegment(geoVector, VECTOR_DIMS.geo, 'geo');
 
     // Personality is deliberately excluded from candidate retrieval.
@@ -421,7 +416,7 @@ export class FeatureStoreService implements OnModuleInit {
     // current consent + tier-C eligibility check. A versioned Qdrant collection
     // prevents legacy indexed personality values from affecting retrieval.
     const retrievalPersonality = new Array(VECTOR_DIMS.personality).fill(0);
-    void personality;
+    void personalityVector;
 
     const merged = [
       ...profile.map((value) => value * SEGMENT_WEIGHTS.profile),
