@@ -6,6 +6,7 @@ import { Inject } from '@nestjs/common';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import { QDRANT_COLLECTION } from '../feature-store/feature-store.constan';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -121,7 +122,7 @@ export class OpsHealthService {
 
   async checkQdrant(
     baseUrl = 'http://qdrant:6333',
-    collection = 'user_vectors',
+    collection = QDRANT_COLLECTION,
   ): Promise<CheckResult> {
     const t0 = Date.now();
     const testId = 999_999_999; // id که احتمال تداخل با data واقعی ندارد
