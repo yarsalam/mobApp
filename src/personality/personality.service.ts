@@ -70,7 +70,26 @@ export class PersonalityService {
     private readonly weightService: PersonalityWeightService,
     private readonly learningService: PersonalityLearningService,
     private readonly llm: OpenRouterClientService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
+
+  private async withLockedUser<T>(
+    userId: number,
+    operation: (
+      user: User,
+      repository: Repository<User>,
+    ) => Promise<T>,
+  ): Promise<T> {
+    return this.userRepo.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(User);
+      const user = await repository.findOne({
+        where: { id: userId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!user) throw new NotFoundException('User not found');
+      return operation(user, repository);
+    });
+  }
 
   async analyzeSentiment(messages: string[]): Promise<any> {
     return this.aiClient.analyzeSentiment(messages);
@@ -217,50 +236,51 @@ export class PersonalityService {
     if (typeof enabled !== 'boolean') {
       throw new BadRequestException('enabled must be boolean');
     }
-    const user = await this.userRepo.findOne({ where: { id: userId } });
-    if (!user) throw new NotFoundException('User not found');
 
     const now = new Date().toISOString();
-    const previous = user.metadata?.personalityMatchingConsent ?? {};
-    const eligibleSources = await this.getEligibleMatchingSourcesForUser(
-      userId,
-      user.metadata,
-    );
-
-    if (enabled && (!source || !eligibleSources.includes(source))) {
-      throw new ForbiddenException(
-        'برای استفاده از داده شخصیت در Matching، اعتبارسنجی سطح C همان منبع و هر پنج بُعد لازم است.',
+    await this.withLockedUser(userId, async (user, repository) => {
+      const previous = user.metadata?.personalityMatchingConsent ?? {};
+      const eligibleSources = await this.getEligibleMatchingSourcesForUser(
+        userId,
+        user.metadata,
       );
-    }
 
-    user.metadata = {
-      ...(user.metadata ?? {}),
-      personalityMatchingConsent: enabled
-        ? {
-            enabled: true,
-            source,
-            validationId: this.getValidationIdForSource(user.metadata, source),
-            policyVersion: MATCHING_CONSENT_POLICY_VERSION,
-            grantedAt: previous.grantedAt ?? now,
-            updatedAt: now,
-            revokedAt: null,
-          }
-        : {
-            enabled: false,
-            source: null,
-            policyVersion: MATCHING_CONSENT_POLICY_VERSION,
-            grantedAt: previous.grantedAt ?? null,
-            revokedAt: now,
-            updatedAt: now,
-          },
-    };
-    await this.userRepo.save(user);
+      if (enabled && (!source || !eligibleSources.includes(source))) {
+        throw new ForbiddenException(
+          'برای استفاده از داده شخصیت در Matching، اعتبارسنجی سطح C همان منبع و هر پنج بُعد لازم است.',
+        );
+      }
+
+      user.metadata = {
+        ...(user.metadata ?? {}),
+        personalityMatchingConsent: enabled
+          ? {
+              enabled: true,
+              source,
+              validationId: this.getValidationIdForSource(user.metadata, source),
+              policyVersion: MATCHING_CONSENT_POLICY_VERSION,
+              grantedAt: previous.grantedAt ?? now,
+              updatedAt: now,
+              revokedAt: null,
+            }
+          : {
+              enabled: false,
+              source: null,
+              policyVersion: MATCHING_CONSENT_POLICY_VERSION,
+              grantedAt: previous.grantedAt ?? null,
+              revokedAt: now,
+              updatedAt: now,
+            },
+      };
+      await repository.save(user);
+    });
 
     let indexRefresh: 'completed' | 'pending' = 'completed';
     try {
-      await this.eventEmitter?.emitAsync('personality.matching-consent.changed', {
-        userId,
-      });
+      await this.eventEmitter?.emitAsync(
+        'personality.matching-consent.changed',
+        { userId },
+      );
     } catch (error) {
       indexRefresh = 'pending';
       this.logger.error(
@@ -268,22 +288,22 @@ export class PersonalityService {
         error instanceof Error ? error.stack : String(error),
       );
 
-      // Enabling consent is rolled back if the current feature snapshot cannot
-      // be refreshed; this prevents stale values from an older source/version
-      // becoming eligible after a failed refresh.
+      // Roll back an opt-in under a fresh row lock if the snapshot refresh fails.
       if (enabled) {
-        const current = user.metadata?.personalityMatchingConsent ?? {};
-        user.metadata = {
-          ...(user.metadata ?? {}),
-          personalityMatchingConsent: {
-            ...current,
-            enabled: false,
-            source: null,
-            revokedAt: now,
-            updatedAt: now,
-          },
-        };
-        await this.userRepo.save(user);
+        await this.withLockedUser(userId, async (user, repository) => {
+          const current = user.metadata?.personalityMatchingConsent ?? {};
+          user.metadata = {
+            ...(user.metadata ?? {}),
+            personalityMatchingConsent: {
+              ...current,
+              enabled: false,
+              source: null,
+              revokedAt: now,
+              updatedAt: now,
+            },
+          };
+          await repository.save(user);
+        });
       }
     }
 
@@ -313,51 +333,55 @@ export class PersonalityService {
     if (typeof enabled !== 'boolean') {
       throw new BadRequestException('enabled must be boolean');
     }
-    const user = await this.userRepo.findOne({ where: { id: userId } });
-    if (!user) throw new NotFoundException('User not found');
 
-    const now = new Date().toISOString();
-    const previous = user.metadata?.personalityTextAnalysisConsent ?? {};
-    const { personalityTextAnalysis: _discardedTextAssessment, ...metadataWithoutTextAssessment } =
-      user.metadata ?? {};
-    user.metadata = {
-      ...metadataWithoutTextAssessment,
-      personalityTextAnalysisConsent: enabled
-        ? {
-            enabled: true,
-            policyVersion: 'ocean-text-v1',
-            grantedAt: previous.grantedAt ?? now,
-            updatedAt: now,
-          }
-        : {
-            enabled: false,
-            policyVersion: 'ocean-text-v1',
-            grantedAt: previous.grantedAt ?? null,
-            revokedAt: now,
-            updatedAt: now,
-          },
-    };
-    if (!enabled) {
-      const matchingConsent = user.metadata?.personalityMatchingConsent;
-      if (matchingConsent?.source === TEXT_SOURCE) {
-        user.metadata = {
-          ...(user.metadata ?? {}),
-          personalityMatchingConsent: {
-            ...matchingConsent,
-            enabled: false,
-            source: null,
-            revokedAt: now,
-            updatedAt: now,
-          },
-        };
+    await this.withLockedUser(userId, async (user, repository) => {
+      const now = new Date().toISOString();
+      const previous = user.metadata?.personalityTextAnalysisConsent ?? {};
+      const {
+        personalityTextAnalysis: _discardedTextAssessment,
+        ...metadataWithoutTextAssessment
+      } = user.metadata ?? {};
+      user.metadata = {
+        ...metadataWithoutTextAssessment,
+        personalityTextAnalysisConsent: enabled
+          ? {
+              enabled: true,
+              policyVersion: 'ocean-text-v1',
+              grantedAt: previous.grantedAt ?? now,
+              updatedAt: now,
+            }
+          : {
+              enabled: false,
+              policyVersion: 'ocean-text-v1',
+              grantedAt: previous.grantedAt ?? null,
+              revokedAt: now,
+              updatedAt: now,
+            },
+      };
+      if (!enabled) {
+        const matchingConsent = user.metadata?.personalityMatchingConsent;
+        if (matchingConsent?.source === TEXT_SOURCE) {
+          user.metadata = {
+            ...(user.metadata ?? {}),
+            personalityMatchingConsent: {
+              ...matchingConsent,
+              enabled: false,
+              source: null,
+              revokedAt: now,
+              updatedAt: now,
+            },
+          };
+        }
       }
-    }
-    await this.userRepo.save(user);
+      await repository.save(user);
+    });
+
     if (!enabled) {
       try {
-        await this.eventEmitter?.emitAsync('personality.matching-consent.changed', {
-          userId,
-        });
+        await this.eventEmitter?.emitAsync(
+          'personality.matching-consent.changed',
+          { userId },
+        );
       } catch (error) {
         this.logger.error(
           `Text consent revoked but feature refresh failed for user ${userId}`,
@@ -599,40 +623,42 @@ export class PersonalityService {
     userId: number,
     assessment: Record<string, unknown>,
   ) {
-    const user = await this.userRepo.findOne({ where: { id: userId } });
-    if (!user) throw new NotFoundException('User not found');
-    // Re-check at write time: a user may revoke consent while the model request
-    // is still in flight. Never persist an assessment after that revocation.
-    if (user.metadata?.personalityTextAnalysisConsent?.enabled !== true) {
-      throw new ForbiddenException(
-        'رضایت تحلیل متن پیش از ذخیره نتیجه لغو شده است.',
-      );
-    }
-    const previous = user.metadata?.personalityTextAnalysis ?? {};
-    const matchingConsent = user.metadata?.personalityMatchingConsent;
-    const revokeTextMatchingConsent =
-      matchingConsent?.enabled === true &&
-      matchingConsent?.source === TEXT_SOURCE;
-    const now = new Date().toISOString();
-    user.metadata = {
-      ...(user.metadata ?? {}),
-      personalityTextAnalysis: {
-        ...previous,
-        latestAssessment: assessment,
-      },
-      ...(revokeTextMatchingConsent
-        ? {
-            personalityMatchingConsent: {
-              ...matchingConsent,
-              enabled: false,
-              source: null,
-              revokedAt: now,
-              updatedAt: now,
-            },
-          }
-        : {}),
-    };
-    await this.userRepo.save(user);
+    let revokeTextMatchingConsent = false;
+    await this.withLockedUser(userId, async (user, repository) => {
+      // Re-check at write time under the same row lock used by consent changes.
+      // A late model response cannot restore data after the user revokes consent.
+      if (user.metadata?.personalityTextAnalysisConsent?.enabled !== true) {
+        throw new ForbiddenException(
+          'رضایت تحلیل متن پیش از ذخیره نتیجه لغو شده است.',
+        );
+      }
+
+      const previous = user.metadata?.personalityTextAnalysis ?? {};
+      const matchingConsent = user.metadata?.personalityMatchingConsent;
+      revokeTextMatchingConsent =
+        matchingConsent?.enabled === true &&
+        matchingConsent?.source === TEXT_SOURCE;
+      const now = new Date().toISOString();
+      user.metadata = {
+        ...(user.metadata ?? {}),
+        personalityTextAnalysis: {
+          ...previous,
+          latestAssessment: assessment,
+        },
+        ...(revokeTextMatchingConsent
+          ? {
+              personalityMatchingConsent: {
+                ...matchingConsent,
+                enabled: false,
+                source: null,
+                revokedAt: now,
+                updatedAt: now,
+              },
+            }
+          : {}),
+      };
+      await repository.save(user);
+    });
 
     if (revokeTextMatchingConsent) {
       try {
