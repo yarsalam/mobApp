@@ -94,6 +94,7 @@ export class PersonalityService {
     }
 
     if (
+      metadata?.personalityTextAnalysisConsent?.enabled === true &&
       textAssessment?.source === TEXT_SOURCE &&
       hasTierCValidation(textAssessment) &&
       OCEAN_AXES.every((axis) =>
