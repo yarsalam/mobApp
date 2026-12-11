@@ -298,6 +298,51 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     expect(userRepo.save).toHaveBeenCalledWith(user);
   });
 
+  it('revokes text-source Matching consent when a new text assessment replaces the validated record', async () => {
+    const { service, userRepo, eventEmitter } = createService();
+    const user = {
+      id: 25,
+      metadata: {
+        personalityTextAnalysisConsent: { enabled: true },
+        personalityMatchingConsent: {
+          enabled: true,
+          source: 'self_authored_profile_and_messages',
+          validationId: 'independent-study-2026-001',
+        },
+      },
+    };
+    userRepo.findOne.mockResolvedValue(user);
+
+    await (service as any).saveTextAssessment(25, {
+      status: 'text_estimate_uncalibrated',
+      source: 'self_authored_profile_and_messages',
+    });
+
+    expect(user.metadata.personalityMatchingConsent.enabled).toBe(false);
+    expect(user.metadata.personalityMatchingConsent.source).toBeNull();
+    expect(eventEmitter.emitAsync).toHaveBeenCalledWith(
+      'personality.matching-consent.changed',
+      { userId: 25 },
+    );
+  });
+
+  it('does not persist a text assessment if consent was revoked while analysis was in flight', async () => {
+    const { service, userRepo } = createService();
+    userRepo.findOne.mockResolvedValue({
+      id: 26,
+      metadata: {
+        personalityTextAnalysisConsent: { enabled: false },
+      },
+    });
+
+    await expect(
+      (service as any).saveTextAssessment(26, {
+        status: 'text_estimate_uncalibrated',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(userRepo.save).not.toHaveBeenCalled();
+  });
+
   it('does not call the language model when explicit text consent is absent', async () => {
     const { service, userRepo, messageRepo, llm } = createService();
     userRepo.findOne.mockResolvedValue({
