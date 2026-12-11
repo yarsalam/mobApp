@@ -366,7 +366,8 @@ export class FeatureStoreService implements OnModuleInit {
   /**
    * ساخت بردار ترکیبی 32 بُعدی برای Qdrant.
    *
-   * ترتیب: [profile(10) | preference(10) | behavior(5) | personality(5) | geo(2)]
+   * ترتیب 32D حفظ می‌شود؛ segment شخصیت در Retrieval همیشه صفر است و فقط
+   * در scorer زوجی، پس از احراز رضایت و Tier-C هر دو طرف، استفاده می‌شود.
    *
    * مهم: preferenceVector اینجا وارد Retrieval می‌شود.
    * بدون این، یادگیری از رفتار کاربر در جستجو اثری ندارد.
