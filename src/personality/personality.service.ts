@@ -1,4 +1,5 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Personality } from './entities/personality.entity';
@@ -21,6 +22,26 @@ const OCEAN_AXES = [
 ] as const;
 
 type OceanAxis = (typeof OCEAN_AXES)[number];
+
+const MATCHING_CONSENT_POLICY_VERSION = 'personality-matching-v1';
+const QUESTIONNAIRE_SOURCE = 'validated_questionnaire';
+const TEXT_SOURCE = 'self_authored_profile_and_messages';
+
+function hasTierCValidation(assessment: any): boolean {
+  const validation = assessment?.validation;
+  return (
+    validation?.tier === 'C' &&
+    validation?.status === 'validated' &&
+    typeof validation?.validationId === 'string' &&
+    validation.validationId.trim().length > 0 &&
+    Array.isArray(validation.validatedDimensions) &&
+    OCEAN_AXES.every((axis) => validation.validatedDimensions.includes(axis))
+  );
+}
+
+function isFiniteOceanScore(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+}
 
 function normalizeEvidenceText(value: string): string {
   return value
@@ -59,6 +80,32 @@ export class PersonalityService {
     return this.aiClient.analyzeEmotion(messages);
   }
 
+  private getTierCMatchingSources(metadata: any): string[] {
+    const sources: string[] = [];
+    const questionnaire = metadata?.personalityAssessment;
+    const textAssessment = metadata?.personalityTextAnalysis?.latestAssessment;
+
+    if (
+      questionnaire?.source === QUESTIONNAIRE_SOURCE &&
+      questionnaire?.status === 'validated' &&
+      hasTierCValidation(questionnaire)
+    ) {
+      sources.push(QUESTIONNAIRE_SOURCE);
+    }
+
+    if (
+      textAssessment?.source === TEXT_SOURCE &&
+      hasTierCValidation(textAssessment) &&
+      OCEAN_AXES.every((axis) =>
+        isFiniteOceanScore(textAssessment?.scores?.[axis]?.score),
+      )
+    ) {
+      sources.push(TEXT_SOURCE);
+    }
+
+    return sources;
+  }
+
   async getBatchMatchingEligibility(userIds: number[]): Promise<Map<number, boolean>> {
     const safeIds = [...new Set(userIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
     if (!safeIds.length) return new Map();
@@ -67,17 +114,116 @@ export class PersonalityService {
       where: { id: In(safeIds) },
       select: ['id', 'metadata'],
     });
+    const personalityRows = await this.repo.find({
+      where: { userId: In(safeIds) },
+    });
+    const personalityByUser = new Map(
+      personalityRows.map((row) => [row.userId, row]),
+    );
 
     return new Map(
       users.map((user) => {
-        const assessment = user.metadata?.personalityAssessment;
-        const eligible =
-          assessment?.source === 'validated_questionnaire' &&
-          assessment?.status === 'validated' &&
-          assessment?.consentForMatching === true;
+        const consent = user.metadata?.personalityMatchingConsent;
+        const selectedSource = consent?.source;
+        const sources = this.getTierCMatchingSources(user.metadata);
+        const sourceIsCurrent =
+          consent?.enabled === true &&
+          typeof selectedSource === 'string' &&
+          sources.includes(selectedSource);
+        const row = personalityByUser.get(user.id);
+        const questionnaireScoresComplete =
+          selectedSource !== QUESTIONNAIRE_SOURCE ||
+          OCEAN_AXES.every((axis) => isFiniteOceanScore((row as any)?.[axis] ?? row?.ocean?.[axis]));
+        const eligible = sourceIsCurrent && questionnaireScoresComplete;
         return [user.id, eligible];
       }),
     );
+  }
+
+  async getPersonalityMatchingConsent(userId: number) {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'metadata'],
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const consent = user.metadata?.personalityMatchingConsent;
+    const eligibleSources = this.getTierCMatchingSources(user.metadata);
+    const enabled =
+      consent?.enabled === true &&
+      typeof consent?.source === 'string' &&
+      eligibleSources.includes(consent.source);
+
+    return {
+      enabled,
+      source: enabled ? consent.source : null,
+      eligibleSources,
+      policyVersion: consent?.policyVersion ?? MATCHING_CONSENT_POLICY_VERSION,
+      grantedAt: consent?.grantedAt ?? null,
+      revokedAt: consent?.revokedAt ?? null,
+    };
+  }
+
+  async setPersonalityMatchingConsent(
+    userId: number,
+    enabled: boolean,
+    source?: string,
+  ) {
+    if (typeof enabled !== 'boolean') {
+      throw new BadRequestException('enabled must be boolean');
+    }
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const now = new Date().toISOString();
+    const previous = user.metadata?.personalityMatchingConsent ?? {};
+    const eligibleSources = this.getTierCMatchingSources(user.metadata);
+
+    if (enabled && (!source || !eligibleSources.includes(source))) {
+      throw new ForbiddenException(
+        'برای استفاده از داده شخصیت در Matching، اعتبارسنجی سطح C همان منبع و هر پنج بُعد لازم است.',
+      );
+    }
+
+    user.metadata = {
+      ...(user.metadata ?? {}),
+      personalityMatchingConsent: enabled
+        ? {
+            enabled: true,
+            source,
+            policyVersion: MATCHING_CONSENT_POLICY_VERSION,
+            grantedAt: previous.grantedAt ?? now,
+            updatedAt: now,
+            revokedAt: null,
+          }
+        : {
+            enabled: false,
+            source: null,
+            policyVersion: MATCHING_CONSENT_POLICY_VERSION,
+            grantedAt: previous.grantedAt ?? null,
+            revokedAt: now,
+            updatedAt: now,
+          },
+    };
+    await this.userRepo.save(user);
+
+    let indexRefresh: 'completed' | 'pending' = 'completed';
+    try {
+      await this.eventEmitter?.emitAsync('personality.matching-consent.changed', {
+        userId,
+      });
+    } catch (error) {
+      indexRefresh = 'pending';
+      this.logger.error(
+        `Matching consent saved but feature refresh failed for user ${userId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+
+    return {
+      ...(await this.getPersonalityMatchingConsent(userId)),
+      indexRefresh,
+    };
   }
 
   async getTextAnalysisConsent(userId: number) {
@@ -124,7 +270,34 @@ export class PersonalityService {
             updatedAt: now,
           },
     };
+    if (!enabled) {
+      const matchingConsent = user.metadata?.personalityMatchingConsent;
+      if (matchingConsent?.source === TEXT_SOURCE) {
+        user.metadata = {
+          ...(user.metadata ?? {}),
+          personalityMatchingConsent: {
+            ...matchingConsent,
+            enabled: false,
+            source: null,
+            revokedAt: now,
+            updatedAt: now,
+          },
+        };
+      }
+    }
     await this.userRepo.save(user);
+    if (!enabled) {
+      try {
+        await this.eventEmitter?.emitAsync('personality.matching-consent.changed', {
+          userId,
+        });
+      } catch (error) {
+        this.logger.error(
+          `Text consent revoked but feature refresh failed for user ${userId}`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
+    }
     return this.getTextAnalysisConsent(userId);
   }
 
@@ -386,19 +559,25 @@ export class PersonalityService {
       consent?.enabled === true
         ? user?.metadata?.personalityTextAnalysis?.latestAssessment
         : undefined;
-    const validatedAssessment = user?.metadata?.personalityAssessment;
-    const matchingEligible =
-      validatedAssessment?.source === 'validated_questionnaire' &&
-      validatedAssessment?.status === 'validated' &&
-      validatedAssessment?.consentForMatching === true;
+    const eligibility = await this.getBatchMatchingEligibility([userId]);
+    const matchingEligible = eligibility.get(userId) === true;
+    const matchingConsent = user?.metadata?.personalityMatchingConsent;
+    const selectedSource = matchingEligible ? matchingConsent?.source : null;
 
     const ocean: Partial<Record<OceanAxis, number>> = {};
-    if (matchingEligible && personality) {
+    if (matchingEligible && selectedSource === QUESTIONNAIRE_SOURCE && personality) {
       for (const axis of OCEAN_AXES) {
         const value = (personality as any)[axis] ?? personality.ocean?.[axis];
-        if (typeof value === 'number' && Number.isFinite(value)) {
-          ocean[axis] = value;
-        }
+        if (isFiniteOceanScore(value)) ocean[axis] = value;
+      }
+    } else if (
+      matchingEligible &&
+      selectedSource === TEXT_SOURCE &&
+      latestTextEstimate?.scores
+    ) {
+      for (const axis of OCEAN_AXES) {
+        const value = latestTextEstimate.scores[axis]?.score;
+        if (isFiniteOceanScore(value)) ocean[axis] = value;
       }
     } else if (latestTextEstimate?.scores) {
       for (const axis of OCEAN_AXES) {
@@ -427,11 +606,11 @@ export class PersonalityService {
     return {
       ocean,
       oceanStatus: matchingEligible
-        ? 'validated_questionnaire'
+        ? 'matching_validated_tier_c'
         : latestTextEstimate?.status ??
           (Object.keys(ocean).length ? 'legacy_unverified' : 'insufficient_data'),
       oceanSource: matchingEligible
-        ? 'validated_questionnaire'
+        ? selectedSource
         : latestTextEstimate?.source ??
           (Object.keys(ocean).length ? 'legacy_unknown' : null),
       oceanAssessment: latestTextEstimate ?? null,
@@ -522,17 +701,25 @@ export class PersonalityService {
       neuroticism: p2.neuroticism,
     };
 
+    const comparableAxes = OCEAN_AXES.filter(
+      (axis) => isFiniteOceanScore(ocean1[axis]) && isFiniteOceanScore(ocean2[axis]),
+    );
     const similarity =
-      Object.keys(ocean1).reduce((sum, k) => {
-        return sum + (1 - Math.abs((ocean1[k] ?? 0.5) - (ocean2[k] ?? 0.5)));
-      }, 0) / Object.keys(ocean1).length;
+      comparableAxes.length > 0
+        ? comparableAxes.reduce(
+            (sum, axis) => sum + (1 - Math.abs(ocean1[axis] - ocean2[axis])),
+            0,
+          ) / comparableAxes.length
+        : null;
 
     return {
       userId,
       candidateId,
       ocean1,
       ocean2,
-      similarityScore: Math.round(similarity * 100),
+      similarityScore:
+        similarity === null ? null : Math.round(similarity * 100),
+      comparedDimensions: comparableAxes,
     };
   }
 }
