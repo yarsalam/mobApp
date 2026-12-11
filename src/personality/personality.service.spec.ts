@@ -71,6 +71,24 @@ const createService = () => {
 };
 
 describe('PersonalityService consent and OCEAN safeguards', () => {
+  it('does not expose diagnostic personality similarity when either user is ineligible', async () => {
+    const { service, userRepo, personalityRepo } = createService();
+    userRepo.find.mockResolvedValue([
+      { id: 31, metadata: {} },
+      { id: 32, metadata: {} },
+    ]);
+    personalityRepo.find.mockResolvedValue([
+      { userId: 31, openness: 0.2 },
+      { userId: 32, openness: 0.8 },
+    ]);
+
+    const result = await service.debugMatch(31, 32);
+
+    expect(result.eligible).toBe(false);
+    expect(result.similarityScore).toBeNull();
+    expect(personalityRepo.findOne).not.toHaveBeenCalled();
+  });
+
   it('requires independent consent and tier-C validation for all five dimensions', async () => {
     const { service, userRepo, personalityRepo } = createService();
     const textScores = Object.fromEntries(AXES.map((axis) => [axis, { score: 0.6 }]));
