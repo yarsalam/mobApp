@@ -2,7 +2,25 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { ForbiddenException } from '@nestjs/common';
 import { PersonalityService } from './personality.service';
 
+const AXES = [
+  'openness',
+  'conscientiousness',
+  'extraversion',
+  'agreeableness',
+  'neuroticism',
+] as const;
+
+const tierCValidation = {
+  tier: 'C',
+  status: 'validated',
+  validationId: 'independent-study-2026-001',
+  validatedDimensions: [...AXES],
+};
+
 const createService = () => {
+  const personalityRepo = {
+    find: jest.fn<(...args: any[]) => Promise<any[]>>().mockResolvedValue([]),
+  };
   const userRepo = {
     findOne: jest.fn<(...args: any[]) => Promise<any>>(),
     find: jest.fn<(...args: any[]) => Promise<any[]>>(),
@@ -19,21 +37,34 @@ const createService = () => {
     createQueryBuilder: jest.fn(() => messageQuery),
   };
   const llm = { ask: jest.fn<(...args: any[]) => Promise<string>>() };
+  const eventEmitter = {
+    emitAsync: jest.fn<(...args: any[]) => Promise<any[]>>().mockResolvedValue([]),
+  };
   const service = new PersonalityService(
-    {} as any,
+    personalityRepo as any,
     userRepo as any,
     messageRepo as any,
     {} as any,
     {} as any,
     {} as any,
     llm as any,
+    eventEmitter as any,
   );
-  return { service, userRepo, messageRepo, messageQuery, llm };
+  return {
+    service,
+    personalityRepo,
+    userRepo,
+    messageRepo,
+    messageQuery,
+    llm,
+    eventEmitter,
+  };
 };
 
-describe('PersonalityService text consent and OCEAN safeguards', () => {
-  it('only grants matching eligibility to validated questionnaire assessments with consent', async () => {
-    const { service, userRepo } = createService();
+describe('PersonalityService consent and OCEAN safeguards', () => {
+  it('requires independent consent and tier-C validation for all five dimensions', async () => {
+    const { service, userRepo, personalityRepo } = createService();
+    const textScores = Object.fromEntries(AXES.map((axis) => [axis, { score: 0.6 }]));
     userRepo.find.mockResolvedValue([
       {
         id: 1,
@@ -41,17 +72,28 @@ describe('PersonalityService text consent and OCEAN safeguards', () => {
           personalityAssessment: {
             source: 'validated_questionnaire',
             status: 'validated',
-            consentForMatching: true,
+            validation: tierCValidation,
+          },
+          personalityMatchingConsent: {
+            enabled: true,
+            source: 'validated_questionnaire',
           },
         },
       },
       {
         id: 2,
         metadata: {
-          personalityAssessment: {
-            source: 'text_estimate',
-            status: 'validated',
-            consentForMatching: true,
+          personalityTextAnalysis: {
+            latestAssessment: {
+              source: 'self_authored_profile_and_messages',
+              status: 'text_estimate_uncalibrated',
+              validation: tierCValidation,
+              scores: textScores,
+            },
+          },
+          personalityMatchingConsent: {
+            enabled: true,
+            source: 'self_authored_profile_and_messages',
           },
         },
       },
@@ -61,31 +103,123 @@ describe('PersonalityService text consent and OCEAN safeguards', () => {
           personalityAssessment: {
             source: 'validated_questionnaire',
             status: 'validated',
-            consentForMatching: false,
+            validation: tierCValidation,
+            consentForMatching: true,
+          },
+        },
+      },
+      {
+        id: 4,
+        metadata: {
+          personalityTextAnalysis: {
+            latestAssessment: {
+              source: 'self_authored_profile_and_messages',
+              status: 'text_estimate_uncalibrated',
+              matchingEligible: true,
+              calibrated: true,
+              scores: textScores,
+            },
+          },
+          personalityMatchingConsent: {
+            enabled: true,
+            source: 'self_authored_profile_and_messages',
           },
         },
       },
     ]);
+    personalityRepo.find.mockResolvedValue([
+      {
+        userId: 1,
+        openness: 0.6,
+        conscientiousness: 0.6,
+        extraversion: 0.6,
+        agreeableness: 0.6,
+        neuroticism: 0.6,
+      },
+    ]);
 
-    const result = await service.getBatchMatchingEligibility([1, 2, 3, 4]);
+    const result = await service.getBatchMatchingEligibility([1, 2, 3, 4, 5]);
 
     expect(result.get(1)).toBe(true);
-    expect(result.get(2)).toBe(false);
+    expect(result.get(2)).toBe(true);
     expect(result.get(3)).toBe(false);
-    expect(result.has(4)).toBe(false);
+    expect(result.get(4)).toBe(false);
+    expect(result.has(5)).toBe(false);
   });
 
-  it('revokes consent and deletes the persisted text estimate without deleting unrelated metadata', async () => {
+  it('does not permit a text estimate into Matching without tier-C validation', async () => {
+    const { service, userRepo, eventEmitter } = createService();
+    userRepo.findOne.mockResolvedValue({
+      id: 20,
+      metadata: {
+        personalityTextAnalysis: {
+          latestAssessment: {
+            source: 'self_authored_profile_and_messages',
+            status: 'text_estimate_uncalibrated',
+            matchingEligible: false,
+            calibrated: false,
+          },
+        },
+      },
+    });
+
+    await expect(
+      service.setPersonalityMatchingConsent(
+        20,
+        true,
+        'self_authored_profile_and_messages',
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(userRepo.save).not.toHaveBeenCalled();
+    expect(eventEmitter.emitAsync).not.toHaveBeenCalled();
+  });
+
+  it('stores independent Matching consent and emits a feature-refresh event', async () => {
+    const { service, userRepo, eventEmitter } = createService();
+    userRepo.findOne.mockResolvedValue({
+      id: 21,
+      metadata: {
+        personalityAssessment: {
+          source: 'validated_questionnaire',
+          status: 'validated',
+          validation: tierCValidation,
+        },
+      },
+    });
+
+    const result = await service.setPersonalityMatchingConsent(
+      21,
+      true,
+      'validated_questionnaire',
+    );
+
+    expect(userRepo.save).toHaveBeenCalled();
+    expect(result.enabled).toBe(true);
+    expect(result.source).toBe('validated_questionnaire');
+    expect(eventEmitter.emitAsync).toHaveBeenCalledWith(
+      'personality.matching-consent.changed',
+      { userId: 21 },
+    );
+  });
+
+  it('revokes text-analysis consent and deletes the stored text estimate without deleting unrelated metadata', async () => {
     const { service, userRepo } = createService();
     const user = {
       id: 9,
       metadata: {
         onboardingComplete: true,
-        personalityTextAnalysis: { latestAssessment: { status: 'text_estimate_uncalibrated' } },
+        personalityTextAnalysis: {
+          latestAssessment: { status: 'text_estimate_uncalibrated' },
+        },
         personalityTextAnalysisConsent: {
           enabled: true,
           policyVersion: 'ocean-text-v1',
           grantedAt: '2026-11-01T00:00:00.000Z',
+        },
+        personalityMatchingConsent: {
+          enabled: true,
+          source: 'self_authored_profile_and_messages',
         },
       },
     };
@@ -98,10 +232,11 @@ describe('PersonalityService text consent and OCEAN safeguards', () => {
     expect(user.metadata.onboardingComplete).toBe(true);
     expect(user.metadata.personalityTextAnalysis).toBeUndefined();
     expect(user.metadata.personalityTextAnalysisConsent.enabled).toBe(false);
+    expect(user.metadata.personalityMatchingConsent.enabled).toBe(false);
     expect(userRepo.save).toHaveBeenCalledWith(user);
   });
 
-  it('does not call the language model when explicit consent is absent', async () => {
+  it('does not call the language model when explicit text consent is absent', async () => {
     const { service, userRepo, messageRepo, llm } = createService();
     userRepo.findOne.mockResolvedValue({
       id: 10,
@@ -121,7 +256,7 @@ describe('PersonalityService text consent and OCEAN safeguards', () => {
     expect(llm.ask).not.toHaveBeenCalled();
   });
 
-  it('returns the stored text estimate only while explicit consent remains enabled', async () => {
+  it('returns a stored text estimate only while text consent remains enabled', async () => {
     const { service, userRepo } = createService();
     const assessment = {
       status: 'text_estimate_uncalibrated',
@@ -154,7 +289,7 @@ describe('PersonalityService text consent and OCEAN safeguards', () => {
     });
   });
 
-  it('rejects invented evidence quotes and never marks a text estimate matching-eligible', async () => {
+  it('rejects invented evidence quotes and never marks a new text estimate matching-eligible', async () => {
     const { service, userRepo, llm } = createService();
     const quote = 'این یک شاهد واقعی برای آزمایش است';
     const user = {
