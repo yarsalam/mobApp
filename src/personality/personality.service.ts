@@ -241,6 +241,24 @@ export class PersonalityService {
         `Matching consent saved but feature refresh failed for user ${userId}`,
         error instanceof Error ? error.stack : String(error),
       );
+
+      // Enabling consent is rolled back if the current feature snapshot cannot
+      // be refreshed; this prevents stale values from an older source/version
+      // becoming eligible after a failed refresh.
+      if (enabled) {
+        const current = user.metadata?.personalityMatchingConsent ?? {};
+        user.metadata = {
+          ...(user.metadata ?? {}),
+          personalityMatchingConsent: {
+            ...current,
+            enabled: false,
+            source: null,
+            revokedAt: now,
+            updatedAt: now,
+          },
+        };
+        await this.userRepo.save(user);
+      }
     }
 
     return {
