@@ -149,6 +149,55 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     expect(result.has(5)).toBe(false);
   });
 
+  it('invalidates an old Matching consent when the validation record version changes', async () => {
+    const { service, userRepo, personalityRepo } = createService();
+    const user = {
+      id: 22,
+      metadata: {
+        personalityAssessment: {
+          source: 'validated_questionnaire',
+          status: 'validated',
+          validation: {
+            ...tierCValidation,
+            validationId: 'independent-study-2026-002',
+          },
+        },
+        personalityMatchingConsent: {
+          enabled: true,
+          source: 'validated_questionnaire',
+          validationId: 'independent-study-2026-001',
+        },
+      },
+    };
+    userRepo.find.mockResolvedValue([user]);
+    userRepo.findOne.mockResolvedValue(user);
+    personalityRepo.find.mockResolvedValue([
+      {
+        userId: 22,
+        openness: 0.6,
+        conscientiousness: 0.6,
+        extraversion: 0.6,
+        agreeableness: 0.6,
+        neuroticism: 0.6,
+      },
+    ]);
+    personalityRepo.findOne.mockResolvedValue({
+      userId: 22,
+      openness: 0.6,
+      conscientiousness: 0.6,
+      extraversion: 0.6,
+      agreeableness: 0.6,
+      neuroticism: 0.6,
+    });
+
+    const eligibility = await service.getBatchMatchingEligibility([22]);
+    const consent = await service.getPersonalityMatchingConsent(22);
+
+    expect(eligibility.get(22)).toBe(false);
+    expect(consent.enabled).toBe(false);
+    expect(consent.eligibleSources).toContain('validated_questionnaire');
+  });
+
   it('does not permit a text estimate into Matching without tier-C validation', async () => {
     const { service, userRepo, eventEmitter } = createService();
     userRepo.findOne.mockResolvedValue({
