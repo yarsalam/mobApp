@@ -14,6 +14,7 @@ export interface RevenueScore {
     mutualPreferenceFit: number;
     profileFit: number;
     personalityFit: number;
+    personalityIncluded: boolean;
     behaviorFit: number;
     geoFit: number;
     trustFit: number;
@@ -311,6 +312,7 @@ export class RevenueScorerService {
             mutualPreferenceFit,
             profileFit,
             personalityFit,
+            personalityIncluded,
             behaviorFit,
             geoFit,
             trustFit,
@@ -467,7 +469,7 @@ export class RevenueScorerService {
         this.hasUsableVector(candidate.geoVector ?? [], 2),
     ].filter(Boolean).length;
 
-    return this.clamp(0.25 + (available / 5) * 0.75, 0, 1);
+    return this.clamp(available / 5, 0, 1);
   }
 
   private async getPhaseMultiplier(
