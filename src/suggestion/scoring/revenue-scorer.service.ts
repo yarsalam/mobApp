@@ -153,10 +153,18 @@ export class RevenueScorerService {
           candidate.profileVector ?? [],
         );
 
-        const personalityFit = this.vectorAgreement(
-          userFeatures.personalityVector ?? [],
-          candidate.personalityVector ?? [],
-        );
+        const userPersonality = userFeatures.personalityVector ?? [];
+        const candidatePersonality = candidate.personalityVector ?? [];
+        const personalityIncluded =
+          userFeatures.personalityMatchingEligible === true &&
+          candidate.personalityMatchingEligible === true &&
+          userPersonality.length === 5 &&
+          candidatePersonality.length === 5 &&
+          userPersonality.every(Number.isFinite) &&
+          candidatePersonality.every(Number.isFinite);
+        const personalityFit = personalityIncluded
+          ? this.vectorAgreement(userPersonality, candidatePersonality)
+          : 0;
 
         const behaviorFit = this.cosine01(
           userFeatures.behaviorVector ?? [],
@@ -194,15 +202,35 @@ export class RevenueScorerService {
 
         const phaseFit = this.clamp(phaseMultiplier / 1.05, 0, 1);
 
+        // One shared scorer is used for every pair. Personality contributes
+        // only when BOTH users have current tier-C validation and independent
+        // Matching consent; otherwise its 0.15 weight is removed and the
+        // remaining weights are normalized back to 1.0.
+        const activeWeights = {
+          mutualPreferenceFit: 0.35,
+          profileFit: 0.15,
+          ...(personalityIncluded ? { personalityFit: 0.15 } : {}),
+          behaviorFit: 0.1,
+          geoFit: 0.1,
+          trustFit: 0.05,
+          probabilityFit: 0.07,
+          phaseFit: 0.03,
+        };
+        const activeWeightTotal = Object.values(activeWeights).reduce(
+          (sum, weight) => sum + weight,
+          0,
+        );
+        const weightedScore =
+          mutualPreferenceFit * activeWeights.mutualPreferenceFit +
+          profileFit * activeWeights.profileFit +
+          (personalityIncluded ? personalityFit * activeWeights.personalityFit! : 0) +
+          behaviorFit * activeWeights.behaviorFit +
+          geoFit * activeWeights.geoFit +
+          trustFit * activeWeights.trustFit +
+          probabilityFit * activeWeights.probabilityFit +
+          phaseFit * activeWeights.phaseFit;
         const compatibilityScore = this.clamp(
-          mutualPreferenceFit * 0.35 +
-            profileFit * 0.15 +
-            personalityFit * 0.15 +
-            behaviorFit * 0.1 +
-            geoFit * 0.1 +
-            trustFit * 0.05 +
-            probabilityFit * 0.07 +
-            phaseFit * 0.03,
+          weightedScore / activeWeightTotal,
           0,
           1,
         );
@@ -295,17 +323,16 @@ export class RevenueScorerService {
   }
 
   private vectorAgreement(a: number[], b: number[]): number {
-    if (!a.length || !b.length) return 0.5;
+    if (
+      a.length !== 5 ||
+      b.length !== 5 ||
+      !a.every(Number.isFinite) ||
+      !b.every(Number.isFinite)
+    ) {
+      return 0;
+    }
 
-    // All-zero personality segment means no validated questionnaire evidence.
-    // Treat the missing comparison neutrally instead of rewarding two unknowns.
-    const hasUsableValues = (vector: number[]) =>
-      vector.some((value) => Number.isFinite(value) && value !== 0);
-    if (!hasUsableValues(a) || !hasUsableValues(b)) return 0.5;
-
-    const length = Math.min(a.length, b.length);
-
-    if (length === 0) return 0.5;
+    const length = 5;
 
     let totalDifference = 0;
 
@@ -361,10 +388,12 @@ export class RevenueScorerService {
       [user.profileVector, candidate.profileVector],
       [user.preferenceVector, candidate.preferenceVector],
       [
-        user.personalityVector?.some((value) => Number.isFinite(value) && value !== 0)
+        user.personalityMatchingEligible === true &&
+        user.personalityVector?.length === 5
           ? user.personalityVector
           : undefined,
-        candidate.personalityVector?.some((value) => Number.isFinite(value) && value !== 0)
+        candidate.personalityMatchingEligible === true &&
+        candidate.personalityVector?.length === 5
           ? candidate.personalityVector
           : undefined,
       ],
