@@ -44,7 +44,8 @@ export const SEGMENT_WEIGHTS = {
   preference: Math.sqrt(0.35),
 
   behavior: Math.sqrt(0.2),
-  personality: Math.sqrt(0.1),
+  // Personality is excluded from retrieval; it is used only by pairwise scoring.
+  personality: 0,
   geo: Math.sqrt(0.05),
 } as const;
 
