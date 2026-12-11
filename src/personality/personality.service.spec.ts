@@ -83,6 +83,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       {
         id: 2,
         metadata: {
+          personalityTextAnalysisConsent: { enabled: true },
           personalityTextAnalysis: {
             latestAssessment: {
               source: 'self_authored_profile_and_messages',
