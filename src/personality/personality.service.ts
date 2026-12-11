@@ -829,6 +829,17 @@ export class PersonalityService {
 
   async adminUpdate(userId: number, data: Record<string, any>) {
     await this.repo.upsert({ userId, ...data }, ['userId']);
+    try {
+      await this.eventEmitter?.emitAsync(
+        'personality.matching-consent.changed',
+        { userId },
+      );
+    } catch (error) {
+      this.logger.error(
+        `Personality row updated but feature refresh failed for user ${userId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
     return this.analyzePersonality(userId);
   }
 
