@@ -12,6 +12,26 @@ import { UpdateUserDto } from '../dto/update-user.dto';
 import { UserEventService } from '../../user-event/user-event.service';
 import { EventType } from 'src/user-event/type/event-type.enum';
 
+const PROTECTED_PERSONALITY_METADATA_KEYS = [
+  'personalityAssessment',
+  'personalityMatchingConsent',
+  'personalityTextAnalysis',
+  'personalityTextAnalysisConsent',
+] as const;
+
+function sanitizeUserSuppliedMetadata(
+  metadata: Record<string, any> | undefined,
+): Record<string, any> | undefined {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return undefined;
+  }
+  const safe = { ...metadata };
+  for (const key of PROTECTED_PERSONALITY_METADATA_KEYS) {
+    delete safe[key];
+  }
+  return safe;
+}
+
 @Injectable()
 export class UserCrudService {
   constructor(
@@ -38,7 +58,10 @@ export class UserCrudService {
   }
 
   async create(createUserDto: CreateUserDto): Promise<User> {
-    const user = this.userRepo.create(createUserDto);
+    const user = this.userRepo.create({
+      ...createUserDto,
+      metadata: sanitizeUserSuppliedMetadata(createUserDto.metadata),
+    });
     return this.userRepo.save(user);
   }
 
@@ -50,18 +73,20 @@ export class UserCrudService {
       const existingUser = await this.userRepo.findOneBy({ id });
       if (!existingUser) throw new NotFoundException('User not found');
 
-      const changedFields: string[] = [];
-      for (const key in updateUserDto) {
-        if (updateUserDto[key] !== existingUser[key]) {
-          changedFields.push(key);
-        }
-      }
+      const safeUpdateData = { ...updateUserDto };
+      // Metadata contains server-controlled consent and validation records.
+      // Users must use dedicated consent endpoints and cannot submit metadata
+      // through the general profile-update route.
+      delete safeUpdateData.metadata;
+      delete safeUpdateData.platform;
+      delete safeUpdateData.recaptchaToken;
 
-      delete updateUserDto.platform;
-      delete updateUserDto.recaptchaToken;
+      const changedFields = Object.keys(safeUpdateData).filter(
+        (key) => safeUpdateData[key] !== existingUser[key],
+      );
 
       await this.userRepo.update(id, {
-        ...updateUserDto,
+        ...safeUpdateData,
         updatedAt: new Date(),
       });
 
