@@ -107,6 +107,19 @@ export class PersonalityService {
     return sources;
   }
 
+  private getValidationIdForSource(metadata: any, source: string): string | null {
+    const assessment =
+      source === QUESTIONNAIRE_SOURCE
+        ? metadata?.personalityAssessment
+        : source === TEXT_SOURCE
+          ? metadata?.personalityTextAnalysis?.latestAssessment
+          : null;
+    const validationId = assessment?.validation?.validationId;
+    return typeof validationId === 'string' && validationId.trim()
+      ? validationId
+      : null;
+  }
+
   private async getEligibleMatchingSourcesForUser(userId: number, metadata: any): Promise<string[]> {
     const sources = this.getTierCMatchingSources(metadata);
     if (!sources.includes(QUESTIONNAIRE_SOURCE)) return sources;
@@ -143,10 +156,16 @@ export class PersonalityService {
         const consent = user.metadata?.personalityMatchingConsent;
         const selectedSource = consent?.source;
         const sources = this.getTierCMatchingSources(user.metadata);
+        const currentValidationId =
+          typeof selectedSource === 'string'
+            ? this.getValidationIdForSource(user.metadata, selectedSource)
+            : null;
         const sourceIsCurrent =
           consent?.enabled === true &&
           typeof selectedSource === 'string' &&
-          sources.includes(selectedSource);
+          sources.includes(selectedSource) &&
+          typeof currentValidationId === 'string' &&
+          consent?.validationId === currentValidationId;
         const row = personalityByUser.get(user.id);
         const questionnaireScoresComplete =
           selectedSource !== QUESTIONNAIRE_SOURCE ||
@@ -169,10 +188,16 @@ export class PersonalityService {
       userId,
       user.metadata,
     );
+    const currentValidationId =
+      typeof consent?.source === 'string'
+        ? this.getValidationIdForSource(user.metadata, consent.source)
+        : null;
     const enabled =
       consent?.enabled === true &&
       typeof consent?.source === 'string' &&
-      eligibleSources.includes(consent.source);
+      eligibleSources.includes(consent.source) &&
+      typeof currentValidationId === 'string' &&
+      consent?.validationId === currentValidationId;
 
     return {
       enabled,
@@ -214,6 +239,7 @@ export class PersonalityService {
         ? {
             enabled: true,
             source,
+            validationId: this.getValidationIdForSource(user.metadata, source),
             policyVersion: MATCHING_CONSENT_POLICY_VERSION,
             grantedAt: previous.grantedAt ?? now,
             updatedAt: now,
