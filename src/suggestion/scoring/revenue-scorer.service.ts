@@ -206,34 +206,76 @@ export class RevenueScorerService {
         // only when BOTH users have current tier-C validation and independent
         // Matching consent; otherwise its 0.15 weight is removed and the
         // remaining weights are normalized back to 1.0.
+        const userPreference = userFeatures.preferenceVector?.length
+          ? userFeatures.preferenceVector
+          : (userFeatures.profileVector ?? []);
+        const candidatePreference = candidate.preferenceVector?.length
+          ? candidate.preferenceVector
+          : (candidate.profileVector ?? []);
+        const mutualPreferenceAvailable =
+          this.hasUsableVector(userPreference, 10) &&
+          this.hasUsableVector(candidatePreference, 10) &&
+          this.hasUsableVector(userFeatures.profileVector ?? [], 10) &&
+          this.hasUsableVector(candidate.profileVector ?? [], 10);
+        const profileAvailable =
+          this.hasUsableVector(userFeatures.profileVector ?? [], 10) &&
+          this.hasUsableVector(candidate.profileVector ?? [], 10);
+        const behaviorAvailable =
+          this.hasUsableVector(userFeatures.behaviorVector ?? [], 5) &&
+          this.hasUsableVector(candidate.behaviorVector ?? [], 5);
+        const geoAvailable =
+          this.hasUsableVector(userFeatures.geoVector ?? [], 2) &&
+          this.hasUsableVector(candidate.geoVector ?? [], 2);
+        const trustAvailable =
+          typeof candidate.trustScore === 'number' &&
+          Number.isFinite(candidate.trustScore) &&
+          candidate.trustScore >= 0 &&
+          candidate.trustScore <= 100;
+        const probabilityAvailable =
+          this.isProbability(candidate.matchProbability) &&
+          this.isProbability(candidate.responseProbability);
+        const phaseAvailable =
+          ['cold', 'warm', 'hot'].includes(userPhase) &&
+          ['cold', 'warm', 'hot'].includes(candidatePhase);
+
+        // Only evidence-backed components participate. When personality is
+        // unavailable for either side, it is omitted and all remaining
+        // available components are renormalized over their actual total weight.
         const activeWeights = {
-          mutualPreferenceFit: 0.35,
-          profileFit: 0.15,
+          ...(mutualPreferenceAvailable ? { mutualPreferenceFit: 0.35 } : {}),
+          ...(profileAvailable ? { profileFit: 0.15 } : {}),
           ...(personalityIncluded ? { personalityFit: 0.15 } : {}),
-          behaviorFit: 0.1,
-          geoFit: 0.1,
-          trustFit: 0.05,
-          probabilityFit: 0.07,
-          phaseFit: 0.03,
+          ...(behaviorAvailable ? { behaviorFit: 0.1 } : {}),
+          ...(geoAvailable ? { geoFit: 0.1 } : {}),
+          ...(trustAvailable ? { trustFit: 0.05 } : {}),
+          ...(probabilityAvailable ? { probabilityFit: 0.07 } : {}),
+          ...(phaseAvailable ? { phaseFit: 0.03 } : {}),
         };
         const activeWeightTotal = Object.values(activeWeights).reduce(
           (sum, weight) => sum + weight,
           0,
         );
         const weightedScore =
-          mutualPreferenceFit * activeWeights.mutualPreferenceFit +
-          profileFit * activeWeights.profileFit +
-          (personalityIncluded ? personalityFit * activeWeights.personalityFit! : 0) +
-          behaviorFit * activeWeights.behaviorFit +
-          geoFit * activeWeights.geoFit +
-          trustFit * activeWeights.trustFit +
-          probabilityFit * activeWeights.probabilityFit +
-          phaseFit * activeWeights.phaseFit;
-        const compatibilityScore = this.clamp(
-          weightedScore / activeWeightTotal,
-          0,
-          1,
-        );
+          (mutualPreferenceAvailable
+            ? mutualPreferenceFit * (activeWeights.mutualPreferenceFit ?? 0)
+            : 0) +
+          (profileAvailable ? profileFit * (activeWeights.profileFit ?? 0) : 0) +
+          (personalityIncluded
+            ? personalityFit * (activeWeights.personalityFit ?? 0)
+            : 0) +
+          (behaviorAvailable
+            ? behaviorFit * (activeWeights.behaviorFit ?? 0)
+            : 0) +
+          (geoAvailable ? geoFit * (activeWeights.geoFit ?? 0) : 0) +
+          (trustAvailable ? trustFit * (activeWeights.trustFit ?? 0) : 0) +
+          (probabilityAvailable
+            ? probabilityFit * (activeWeights.probabilityFit ?? 0)
+            : 0) +
+          (phaseAvailable ? phaseFit * (activeWeights.phaseFit ?? 0) : 0);
+        const compatibilityScore =
+          activeWeightTotal > 0
+            ? this.clamp(weightedScore / activeWeightTotal, 0, 1)
+            : 0;
 
         const ltv = Math.max(0, this.safeNumber(candidate.avgLTV, 0));
 
@@ -280,6 +322,24 @@ export class RevenueScorerService {
     );
 
     return scores.sort((a, b) => b.decisionScore - a.decisionScore);
+  }
+
+  private hasUsableVector(vector: number[], expectedLength: number): boolean {
+    return (
+      Array.isArray(vector) &&
+      vector.length === expectedLength &&
+      vector.every(Number.isFinite) &&
+      vector.some((value) => value !== 0)
+    );
+  }
+
+  private isProbability(value: unknown): boolean {
+    return (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      value >= 0 &&
+      value <= 1
+    );
   }
 
   private calculateMutualPreferenceFit(
@@ -371,13 +431,7 @@ export class RevenueScorerService {
   }
 
   private probability(value: unknown, fallback: number): number {
-    const parsed = Number(value);
-
-    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
-      return fallback;
-    }
-
-    return parsed;
+    return this.isProbability(value) ? value : fallback;
   }
 
   private calculateConfidence(
