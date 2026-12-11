@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThan, Repository } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
+import { OnEvent } from '@nestjs/event-emitter';
 import { QdrantClient } from '@qdrant/js-client-rest';
 import { UserFeatureSnapshot } from './entities/user-feature.entity';
 import { User } from '../users/entities/user.entity';
@@ -277,13 +278,14 @@ export class FeatureStoreService implements OnModuleInit {
           if (valid) {
             const eligibility =
               await this.personalityService.getBatchMatchingEligibility([userId]);
-            if (!eligibility.get(userId)) {
-              return {
-                ...candidate,
-                personalityVector: new Array(VECTOR_DIMS.personality).fill(0),
-              };
-            }
-            return candidate;
+            const personalityMatchingEligible = eligibility.get(userId) === true;
+            return {
+              ...candidate,
+              personalityMatchingEligible,
+              ...(personalityMatchingEligible
+                ? {}
+                : { personalityVector: new Array(VECTOR_DIMS.personality).fill(0) }),
+            };
           }
         }
 
@@ -316,14 +318,14 @@ export class FeatureStoreService implements OnModuleInit {
 
     const eligibility =
       await this.personalityService.getBatchMatchingEligibility([userId]);
-    if (!eligibility.get(userId)) {
-      return {
-        ...features,
-        personalityVector: new Array(VECTOR_DIMS.personality).fill(0),
-      };
-    }
-
-    return features;
+    const personalityMatchingEligible = eligibility.get(userId) === true;
+    return {
+      ...features,
+      personalityMatchingEligible,
+      ...(personalityMatchingEligible
+        ? {}
+        : { personalityVector: new Array(VECTOR_DIMS.personality).fill(0) }),
+    };
   }
 
   async getBatchFeatures(
@@ -335,15 +337,15 @@ export class FeatureStoreService implements OnModuleInit {
     const eligibility = await this.personalityService.getBatchMatchingEligibility(userIds);
     const map = new Map<number, UserFeatureSnapshot>();
     features.forEach((feature) => {
-      map.set(
-        feature.userId,
-        eligibility.get(feature.userId)
-          ? feature
-          : {
-              ...feature,
-              personalityVector: new Array(VECTOR_DIMS.personality).fill(0),
-            },
-      );
+      const personalityMatchingEligible =
+        eligibility.get(feature.userId) === true;
+      map.set(feature.userId, {
+        ...feature,
+        personalityMatchingEligible,
+        ...(personalityMatchingEligible
+          ? {}
+          : { personalityVector: new Array(VECTOR_DIMS.personality).fill(0) }),
+      });
     });
     return map;
   }
@@ -414,11 +416,18 @@ export class FeatureStoreService implements OnModuleInit {
     );
     const geo = normalizeSegment(geoVector, VECTOR_DIMS.geo, 'geo');
 
+    // Personality is deliberately excluded from candidate retrieval.
+    // It is evaluated only in the pairwise scorer after both users pass the
+    // current consent + tier-C eligibility check. A versioned Qdrant collection
+    // prevents legacy indexed personality values from affecting retrieval.
+    const retrievalPersonality = new Array(VECTOR_DIMS.personality).fill(0);
+    void personality;
+
     const merged = [
       ...profile.map((value) => value * SEGMENT_WEIGHTS.profile),
       ...preference.map((value) => value * SEGMENT_WEIGHTS.preference),
       ...behavior.map((value) => value * SEGMENT_WEIGHTS.behavior),
-      ...personality.map((value) => value * SEGMENT_WEIGHTS.personality),
+      ...retrievalPersonality,
       ...geo.map((value) => value * SEGMENT_WEIGHTS.geo),
     ];
 
@@ -566,6 +575,12 @@ export class FeatureStoreService implements OnModuleInit {
    * Refresh یک کاربر مشخص.
    * این متد از Cron و از Event-driven handler هر دو صدا زده می‌شود.
    */
+
+  @OnEvent('personality.matching-consent.changed')
+  async handlePersonalityMatchingConsentChanged(event: { userId: number }): Promise<void> {
+    if (!Number.isSafeInteger(event?.userId) || event.userId <= 0) return;
+    await this.refreshSingle(event.userId);
+  }
 
   async refreshSingle(userId: number): Promise<void> {
     const user = await this.userRepo.findOne({
