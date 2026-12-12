@@ -300,7 +300,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
   });
 
   it('stores independent Matching consent and emits a feature-refresh event', async () => {
-    const { service, userRepo, eventEmitter } = createService();
+    const { service, userRepo, personalityRepo, eventEmitter } = createService();
     userRepo.findOne.mockResolvedValue({
       id: 21,
       metadata: {
