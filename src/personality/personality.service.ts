@@ -280,7 +280,7 @@ export class PersonalityService {
           ? {
               enabled: true,
               source,
-              validationId: this.getValidationIdForSource(user.metadata, source),
+              validationId: this.getValidationIdForSource(user.metadata, source!),
               policyVersion: MATCHING_CONSENT_POLICY_VERSION,
               grantedAt: previous.grantedAt ?? now,
               updatedAt: now,
@@ -906,10 +906,14 @@ export class PersonalityService {
     );
     const similarity =
       comparableAxes.length > 0
-        ? comparableAxes.reduce(
-            (sum, axis) => sum + (1 - Math.abs(ocean1[axis] - ocean2[axis])),
-            0,
-          ) / comparableAxes.length
+        ? comparableAxes.reduce((sum, axis) => {
+            const score1 = ocean1[axis];
+            const score2 = ocean2[axis];
+            if (!isFiniteOceanScore(score1) || !isFiniteOceanScore(score2)) {
+              return sum;
+            }
+            return sum + (1 - Math.abs(score1 - score2));
+          }, 0) / comparableAxes.length
         : null;
 
     return {
