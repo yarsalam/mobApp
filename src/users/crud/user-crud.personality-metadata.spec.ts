@@ -33,7 +33,7 @@ describe('UserCrudService protected personality metadata', () => {
     const existing = { id: 7, nickname: 'before', metadata: { onboardingComplete: true } };
     const repo: any = {
       findOneBy: jest
-        .fn()
+        .fn<(...args: any[]) => Promise<any>>()
         .mockResolvedValueOnce(existing)
         .mockResolvedValueOnce({ ...existing, nickname: 'after' }),
       update: jest.fn(async () => ({ affected: 1 })),
