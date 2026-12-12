@@ -339,7 +339,7 @@ export class RevenueScorerService {
     );
   }
 
-  private isProbability(value: unknown): boolean {
+  private isProbability(value: unknown): value is number {
     return (
       typeof value === 'number' &&
       Number.isFinite(value) &&
