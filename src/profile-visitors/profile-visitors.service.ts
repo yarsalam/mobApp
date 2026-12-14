@@ -11,6 +11,7 @@ import { RelationStatusService } from 'src/relation-status/relation-status.servi
 import { RelationStatusDto } from 'src/relation-status/dto/relation-status.dto';
 import { EventType } from 'src/user-event/type/event-type.enum';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { UserImageAccessService } from 'src/user_images/access/user-image-access.service';
 
 @Injectable()
 export class ProfileVisitorsService {
@@ -26,6 +27,7 @@ export class ProfileVisitorsService {
     private readonly redis: RedisService,
     private readonly relationStatus: RelationStatusService,
     private eventEmitter: EventEmitter2,
+    private readonly userImageAccessService: UserImageAccessService,
   ) {}
 
   private async findActiveUser(userId: number): Promise<User | null> {
@@ -300,26 +302,42 @@ export class ProfileVisitorsService {
       );
     } catch (err) {
       this.logger.error('Failed to get relations', err);
+      return [];
     }
 
-    return visitors
-      .filter((v) => !relationsMap.get(v.visitorId)?.isBlocked)
-      .map((v) => ({
-        visitorId: v.visitorId,
-        visitedAt: v.visitedAt, // ← آخرین بازدید
-        visitCount: v.visitCount, // ← مستقیم از DB
-        isMutual: v.isMutual,
-        isRead: v.readAt !== null,
-        visitor: v.visitor
-          ? {
-              id: v.visitor.id,
-              nickname: v.visitor.nickname,
-              gender: v.visitor.gender,
-              userImages: v.visitor.userImages,
-            }
-          : null,
-        relation: relationsMap.get(v.visitorId),
-      }));
+    return Promise.all(
+      visitors
+        .filter((v) => !relationsMap.get(v.visitorId)?.isBlocked)
+        .map(async (v) => {
+          const visibleImages = v.visitor
+            ? await this.userImageAccessService.filterVisibleImages(
+                v.visitor.userImages ?? [],
+                v.visitorId,
+                userId,
+              )
+            : [];
+
+          return {
+            visitorId: v.visitorId,
+            visitedAt: v.visitedAt,
+            visitCount: v.visitCount,
+            isMutual: v.isMutual,
+            isRead: v.readAt !== null,
+            visitor: v.visitor
+              ? {
+                  id: v.visitor.id,
+                  nickname: v.visitor.nickname,
+                  gender: v.visitor.gender,
+                  userImages: visibleImages.map((image) => ({
+                    url: image.url,
+                    isMain: image.isMain,
+                  })),
+                }
+              : null,
+            relation: relationsMap.get(v.visitorId),
+          };
+        }),
+    );
   }
 
   async markAsRead(profileId: number, visitorId: number) {

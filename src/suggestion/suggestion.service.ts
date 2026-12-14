@@ -10,6 +10,8 @@ import {
 import { DiversityOptimizerService } from './optimization/diversity-optimizer.service';
 import { SuggestionEntity } from './entities/suggestion.entity';
 import { RelationStatusService } from 'src/relation-status/relation-status.service';
+import { UserImageAccessService } from 'src/user_images/access/user-image-access.service';
+import { UserImage } from 'src/user_images/entities/user_image.entity';
 import { EventType } from 'src/user-event/type/event-type.enum';
 import { getTargetGender } from 'src/common/utils/gender.util';
 import {
@@ -51,6 +53,7 @@ export class SuggestionService {
     private readonly revenueScorer: RevenueScorerService,
     private readonly diversityOptimizer: DiversityOptimizerService,
     private readonly relationStatus: RelationStatusService,
+    private readonly imageAccess: UserImageAccessService,
   ) {}
 
   async getSuggestionsForUser(
@@ -252,6 +255,11 @@ export class SuggestionService {
       );
 
       const base = SuggestionEntity.fromUser(user, displayScore);
+      const publicImages: UserImage[] = (user.userImages ?? []).filter(
+        (image: UserImage) => this.imageAccess.isPublicApprovedImage(image),
+      );
+      const mainPublicImage =
+        publicImages.find((image) => image.isMain) ?? publicImages[0] ?? null;
 
       results.push({
         ...base,
@@ -267,9 +275,7 @@ export class SuggestionService {
           user.devices?.some((device: { isOnline?: boolean }) =>
             Boolean(device.isOnline),
           ) ?? false,
-        avatar:
-          user.userImages?.find((image: { isMain?: boolean }) => image.isMain)
-            ?.url ?? null,
+        avatar: mainPublicImage?.url ?? null,
         relation,
       });
     }

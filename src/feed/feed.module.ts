@@ -11,6 +11,7 @@ import { VipModule } from '../payments/vip/vip.module';
 import { CreditsModule } from '../payments/credits/credits.module';
 import { RelationStatusModule } from '../relation-status/relation-status.module';
 import { ManualPromotionsModule } from '../manual-promotions/manual-promotions.module';
+import { UserImageAccessModule } from '../user_images/access/user-image-access.module';
 
 // سرویس‌های جدید
 import { FeedCandidateService } from './services/feed-candidate.service';
@@ -33,6 +34,7 @@ import { FeedController } from './feed.controller';
     CreditsModule,
     RelationStatusModule,
     ManualPromotionsModule,
+    UserImageAccessModule,
   ],
   controllers: [FeedController],
   providers: [

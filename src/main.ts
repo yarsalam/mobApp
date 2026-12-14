@@ -69,7 +69,9 @@ async function bootstrap() {
       'X-App-Version',
       'X-Os-Version',
       'X-Timezone',
+      'X-Trace-Id',
     ],
+    exposedHeaders: ['X-Trace-Id'],
     credentials: true,
   });
 

@@ -240,8 +240,19 @@ export class InteractionsService {
     });
   }
 
-  async canInteract(userId: number, targetUserId: number): Promise<boolean> {
-    const [fromUser, toUser, blockedIds, reverseBlocked] = await Promise.all([
+		async canInteract(userId: number, targetUserId: number): Promise<boolean> {
+			// A user must never interact with their own account.
+			if (
+				!Number.isSafeInteger(userId) ||
+				!Number.isSafeInteger(targetUserId) ||
+				userId <= 0 ||
+				targetUserId <= 0 ||
+				userId === targetUserId
+			) {
+				return false;
+			}
+
+  const [fromUser, toUser, blockedIds, reverseBlocked] = await Promise.all([
       this.userRepo.findOne({
         where: { id: userId },
         select: ['id', 'status'],

@@ -5,6 +5,8 @@ import { Personality } from './entities/personality.entity';
 import { Payment } from '../payments/entities/payment.entity';
 import { User } from '../users/entities/user.entity';
 import { Message } from '../message/entities/message.entity';
+import { AssistantConversation } from '../ai-assistant/entities/assistant-conversation.entity';
+import { AssistantMessage } from '../ai-assistant/entities/assistant-message.entity';
 import { OpenRouterClientService } from '../ai-assistant/llm/openrouter-client.service';
 import { RedisModule } from '../redis/redis.module';
 import { PersonalityController } from './personality.controller';
@@ -15,7 +17,7 @@ import { PersonalityLearningService } from './services/personality-learning.serv
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Personality, Payment, User, Message]),
+    TypeOrmModule.forFeature([Personality, Payment, User, Message, AssistantConversation, AssistantMessage]),
     HttpModule.register({ timeout: 5000 }),
     RedisModule,
   ],

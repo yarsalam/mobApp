@@ -37,7 +37,6 @@ import { PhaseOptimizerService } from './optimizers/phase-optimizer.service';
 import { UserContextService } from './context/user-context.service';
 import { IntentDetectorService } from './intent/intent-detector.service';
 import { OpenRouterClientService } from './llm/openrouter-client.service';
-import { ProfileVisitorsService } from 'src/profile-visitors/profile-visitors.service';
 
 @Module({
   imports: [
@@ -73,7 +72,6 @@ import { ProfileVisitorsService } from 'src/profile-visitors/profile-visitors.se
     ProblemDetectorService,
     GuidanceGeneratorService,
     PhaseOptimizerService,
-    ProfileVisitorsService,
     UserContextService,
     IntentDetectorService,
     OpenRouterClientService,

@@ -4,8 +4,11 @@ import {
   Column,
   ManyToOne,
   JoinColumn,
+  OneToMany,
 } from 'typeorm';
 import { User } from 'src/users/entities/user.entity';
+import { ImageVisibility } from '../enums/image-visibility.enum';
+import { UserImageSelectedUser } from './user-image-selected-user.entity';
 
 @Entity('user_images') // نام جدول جدید
 export class UserImage {
@@ -20,6 +23,16 @@ export class UserImage {
 
   @Column({ type: 'varchar', length: 255 })
   url: string; // URL عمومی که برای دسترسی به تصویر استفاده می‌شود
+
+  @Column({
+    type: 'enum',
+    enum: ImageVisibility,
+    default: ImageVisibility.PRIVATE,
+  })
+  visibility: ImageVisibility;
+
+  @OneToMany(() => UserImageSelectedUser, (selection) => selection.image)
+  selectedUsers: UserImageSelectedUser[];
 
   @Column({ type: 'boolean', default: false })
   approved: boolean; // تایید شده بودن تصویر یا خیر

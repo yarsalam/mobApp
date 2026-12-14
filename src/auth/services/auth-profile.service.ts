@@ -25,7 +25,14 @@ export class AuthProfileService {
   async getProfile(payload: any) {
     const userId = Number(payload?.sub);
     if (!userId) throw new UnauthorizedException('کاربر یافت نشد');
-    return this.usersService.findById(userId);
+
+    const user = await this.usersService.findById(userId);
+    if (!user) return null;
+
+    const profile = { ...user };
+    delete profile.password;
+
+    return profile;
   }
 
   async changePassword(userId: number, newPassword: string) {

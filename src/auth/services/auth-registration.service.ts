@@ -51,7 +51,6 @@ export class AuthRegistrationService {
   ) {}
 
   async step1(createAuthDto: CreateAuthDto, req: Request) {
-    console.log('STEP1 PHONE=', createAuthDto.phone);
     const t0 = performance.now();
     const mark = (label: string, from: number): number => {
       this.logger.debug(
@@ -109,17 +108,47 @@ export class AuthRegistrationService {
 
         user = await this.usersService.update(existingUser.id, updateData);
       } else {
-        user = await this.usersService.create({
-          ...userData,
-          acquisitionSource: userData.acquisitionSource || autoSource,
-          acquisitionKeyword: userData.acquisitionKeyword || undefined,
-          metadata: {
+        try {
+          user = await this.usersService.create({
             ...userData,
-            acquisitionMeta: {
-              userAgent: ua.substring(0, 200),
+            acquisitionSource: userData.acquisitionSource || autoSource,
+            acquisitionKeyword: userData.acquisitionKeyword || undefined,
+            metadata: {
+              ...userData,
+              acquisitionMeta: {
+                userAgent: ua.substring(0, 200),
+              },
             },
-          },
-        });
+          });
+        } catch (createError) {
+          const driverError =
+            (createError as any)?.driverError ?? (createError as any);
+
+          const isDuplicate =
+            driverError?.code === 'ER_DUP_ENTRY' ||
+            driverError?.errno === 1062;
+
+          if (!isDuplicate) throw createError;
+
+          let phoneOwner;
+          try {
+            phoneOwner = await this.usersService.findByPhone(
+              createAuthDto.phone,
+            );
+          } catch {
+            throw createError;
+          }
+
+          if (!phoneOwner) throw createError;
+
+          throw new HttpException(
+            {
+              message: 'ثبت‌نام این شماره هم‌زمان در حال انجام است. لطفاً دوباره تلاش کنید.',
+              code: 'REGISTRATION_CONFLICT',
+            },
+            HttpStatus.CONFLICT,
+          );
+        }
       }
       t = mark(existingUser ? 'updateUser' : 'createUser', t);
       const ci = (req as any).clientInfo || {};
@@ -178,69 +207,100 @@ export class AuthRegistrationService {
       return { success: true };
     } catch (err) {
       if (err instanceof HttpException) throw err;
-      const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`step1 failed for ${createAuthDto.phone}: ${msg}`);
+      this.logger.error('step1 failed; sensitive error details suppressed');
       throw new InternalServerErrorException('خطا در پردازش درخواست');
     }
   }
 
-  async completeVerification(phone: string, clientDeviceId: string) {
+async completeVerification(
+  phone: string,
+  channel: 'whatsapp' | 'telegram',
+  clientDeviceId: string,
+) {
+  if (!phone || !['whatsapp', 'telegram'].includes(channel)) {
+    throw new BadRequestException('شماره یا کانال تأیید معتبر نیست');
+  }
+
+  const user = await this.usersService.findByPhone(phone);
+  if (!user || user.isCompleted) {
+    throw new UnauthorizedException('مرحله ثبت‌نام معتبر نیست');
+  }
+
+  if (user.status === 'admin_blocked') {
+    throw new ForbiddenException('حساب شما مسدود شده است');
+  }
+
+  const phoneStatus = await this.userPhonesService.getOwnedPhoneStatus(
+    user.id,
+    phone,
+  );
+
+  const alreadyVerified = phoneStatus.isVerified;
+
+  if (!alreadyVerified) {
     const verified =
-      (await this.whatsappService.isVerified(phone)) ||
-      (await this.telegramService.isVerified(phone));
+      channel === 'whatsapp'
+        ? await this.whatsappService.isVerified(phone)
+        : await this.telegramService.isVerified(phone);
+
     if (!verified) {
       throw new UnauthorizedException('تأیید هنوز انجام نشده است');
     }
-
-    const user = await this.usersService.findByPhone(phone);
-    if (!user) {
-      throw new UnauthorizedException('کاربر در مرحله ۱ ثبت نشده است');
-    }
-
-    // Validate the device before changing the phone verification state.
-    const device = await this.userDeviceService.findByClientDeviceId(
-      user.id,
-      clientDeviceId,
-    );
-    if (!device) {
-      throw new BadRequestException(
-        `دستگاه با شناسه ${clientDeviceId} یافت نشد. آیا step1 با همین X-Device-Id انجام شد؟`,
-      );
-    }
-
-    await this.userPhonesService.markAsVerified(user.id, phone);
-
-    await Promise.all([
-      this.devicePhoneService.logEvent({
-        device,
-        phone,
-        event: DevicePhoneEvent.VERIFIED,
-        verified: true,
-      }),
-      this.userEventService.log({
-        userId: user.id,
-        type: EventType.APP_OPEN,
-        metadata: { via: 'verification' },
-      }),
-      this.redis.del(`tg:verified:${phone}`),
-    ]);
-
-    const payload = { sub: user.id, phone, temporary: true };
-    const token = this.jwtService.sign(payload, { expiresIn: '30m' });
-
-    return { message: 'تأیید با موفقیت انجام شد', token };
   }
+
+  const device = await this.userDeviceService.findByClientDeviceId(
+    user.id,
+    clientDeviceId,
+  );
+
+  if (!device) {
+    throw new BadRequestException('دستگاه ثبت‌نام معتبر نیست');
+  }
+
+  if (!alreadyVerified) {
+    await this.userPhonesService.markAsVerified(user.id, phone);
+  }
+
+  await Promise.all([
+    this.devicePhoneService.logEvent({
+      device,
+      phone,
+      event: DevicePhoneEvent.VERIFIED,
+      verified: true,
+    }),
+    this.userEventService.log({
+      userId: user.id,
+      type: EventType.APP_OPEN,
+      metadata: { via: 'verification', channel },
+    }),
+    this.redis.del(`tg:verified:${phone}`),
+  ]);
+
+  const token = this.jwtService.sign(
+    {
+      sub: user.id,
+      phone,
+      purpose: 'registration',
+      phoneVerified: true,
+    },
+    { expiresIn: '30m' },
+  );
+
+  return { message: 'تأیید با موفقیت انجام شد', token };
+}
+
+
 
   async completeProfile(dto: CompleteProfileDto, userFromReq: any) {
     try {
       const userId = Number(userFromReq?.sub);
-      const isTemporary = userFromReq?.temporary === true;
-      if (!userId) throw new UnauthorizedException('کاربر معتبر نیست');
-      if (!isTemporary)
-        throw new UnauthorizedException(
-          'توکن معتبر نیست یا مرحله قبلی انجام نشده است',
-        );
 
+      if (!userId) throw new UnauthorizedException('کاربر معتبر نیست');
+			if (userFromReq?.purpose !== 'registration') {
+				throw new UnauthorizedException(
+					'توکن معتبر نیست یا مرحله ثبت‌نام انجام نشده است',
+				);
+			}
       const user = await this.usersService.findById(userId);
       if (!user) throw new UnauthorizedException('کاربر یافت نشد');
       if (user?.status === 'admin_blocked') {
@@ -268,7 +328,6 @@ export class AuthRegistrationService {
         changedFields.push('values_partner');
       if (dto.hobbies_partner !== undefined)
         changedFields.push('hobbies_partner');
-
       const updateData: InternalUpdateData = {
         nickname: dto.nickname,
         birth_day: dto.birthDate.day,

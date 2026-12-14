@@ -163,12 +163,18 @@ export class OpsHealthService {
       if (!searchRes.ok) throw new Error(`search HTTP ${searchRes.status}`);
 
       // 3. delete
-      await fetch(`${baseUrl}/collections/${collection}/points/delete`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ points: [testId] }),
-        signal: AbortSignal.timeout(3000),
-      });
+      const deleteRes = await fetch(
+        `${baseUrl}/collections/${collection}/points/delete`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ points: [testId] }),
+          signal: AbortSignal.timeout(3000),
+        },
+      );
+      if (!deleteRes.ok) {
+        throw new Error(`delete HTTP ${deleteRes.status}`);
+      }
 
       const latencyMs = Date.now() - t0;
       return {

@@ -11,6 +11,13 @@ logger = logging.getLogger(__name__)
 
 EMBEDDING_SERVICE_URL = os.getenv("EMBEDDING_SERVICE_URL", "http://embedded_ai:8100")
 
+_internal_embedding_key = os.getenv("EMBEDDING_INTERNAL_API_KEY", "").strip()
+EMBEDDING_INTERNAL_HEADERS = (
+    {"X-Internal-API-Key": _internal_embedding_key}
+    if _internal_embedding_key
+    else {}
+)
+
 _BANNED_KEYWORDS: List[str] = [
     "تلگرام",
     "واتساپ",
@@ -140,6 +147,7 @@ class ModerationEngine:
                 r = await client.post(
                     f"{EMBEDDING_SERVICE_URL}/embed",
                     json={"text": text},
+                    headers=EMBEDDING_INTERNAL_HEADERS,
                 )
                 r.raise_for_status()
                 text_payload = r.json()
@@ -158,6 +166,7 @@ class ModerationEngine:
                 r_batch = await client.post(
                     f"{EMBEDDING_SERVICE_URL}/embed/batch",
                     json={"texts": _BANNED_EXEMPLARS},
+                    headers=EMBEDDING_INTERNAL_HEADERS,
                 )
                 r_batch.raise_for_status()
                 batch_payload = r_batch.json()
@@ -185,6 +194,7 @@ class ModerationEngine:
                     r_sim = await client.post(
                         f"{EMBEDDING_SERVICE_URL}/similarity",
                         json={"vector_a": text_emb, "vector_b": ex_emb},
+                        headers=EMBEDDING_INTERNAL_HEADERS,
                     )
                     r_sim.raise_for_status()
                     similarity_payload = r_sim.json()

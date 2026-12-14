@@ -28,7 +28,12 @@ export class UserDiscoveryService {
   ): Promise<User[]> {
     const query = this.userRepository
       .createQueryBuilder('user')
-      .leftJoinAndSelect('user.userImages', 'images')
+      .leftJoinAndSelect(
+        'user.userImages',
+        'images',
+        `images.approved = :approved AND images.moderationStatus = :moderationStatus`,
+        { approved: true, moderationStatus: 'approved' },
+      )
       .where('user.isCompleted = true')
       .andWhere('user.status = :status', { status: 'active' })
       .orderBy('RAND()')

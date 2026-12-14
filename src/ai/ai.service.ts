@@ -1,6 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
+import { TraceContextService } from '../common/trace/trace-context.service';
 
 @Injectable()
 export class AiService {
@@ -8,48 +14,129 @@ export class AiService {
   private readonly baseUrl =
     process.env.PYTHON_AI_URL || 'http://python-ai:8000';
 
-  constructor(private readonly httpService: HttpService) {}
+  constructor(
+    private readonly httpService: HttpService,
+    @Optional() private readonly traceContext?: TraceContextService,
+  ) {}
 
-  async recommend(
-    userId: number,
-    candidates: number[],
-    weights?: { profile: number; behavior: number; social: number },
-  ) {
+  async recommend(userId: number, candidates: number[]) {
+    const mlServiceApiKey = process.env.ML_SERVICE_API_KEY?.trim();
+    if (!mlServiceApiKey) {
+      throw new ServiceUnavailableException(
+        'ML service authentication is not configured',
+      );
+    }
+
+    const traceId = this.traceContext?.getTraceId();
+    const headers = {
+      'X-ML-Service-API-Key': mlServiceApiKey,
+      ...(traceId ? { 'X-Trace-Id': traceId } : {}),
+    };
+
     try {
-      const resp = await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/recommend`, {
-          user_id: userId,
-          candidates,
-          weights,
-        }),
+      const response = await firstValueFrom(
+        this.httpService.post(
+          `${this.baseUrl.replace(/\/+$/, '')}/api/recommend`,
+          { user_id: userId, candidates },
+          { timeout: 35_000, headers },
+        ),
       );
-      return resp.data;
-    } catch (err) {
-      this.logger.warn(
-        `ML recommend failed: ${err?.message || err}. Falling back.`,
+      const data: unknown = response.data;
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        !Array.isArray((data as Record<string, unknown>).recommendations)
+      ) {
+        throw new Error('Invalid ML recommendation response contract');
+      }
+      return data;
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.name : 'UnknownRecommendationError';
+      this.logger.error(`ML recommend unavailable: ${reason}`);
+      throw new ServiceUnavailableException(
+        'AI recommendation service unavailable or returned an invalid contract',
       );
-      // Fallback: برگرداندن candidates بدون رنک‌بندی
-      return {
-        results: candidates.map((id) => ({
-          user_id: id,
-          score: 0.5,
-          components: {},
-        })),
-        source: 'fallback',
-      };
     }
   }
 
   async embedText(text: string) {
+    const embeddingBaseUrl = (
+      process.env.ML_SERVICE_URL || 'http://ml_service:8000'
+    ).replace(/\/+$/, '');
+
     try {
+      const mlServiceApiKey = process.env.ML_SERVICE_API_KEY?.trim();
+      if (!mlServiceApiKey) {
+        throw new ServiceUnavailableException(
+          'ML service authentication is not configured',
+        );
+      }
+
+      const traceId = this.traceContext?.getTraceId();
+      const headers = {
+        'X-ML-Service-API-Key': mlServiceApiKey,
+        ...(traceId ? { 'X-Trace-Id': traceId } : {}),
+      };
+
       const res = await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/embed`, { text }),
+        this.httpService.post(
+          `${embeddingBaseUrl}/api/embed`,
+          { text },
+          {
+            timeout: 35_000,
+            headers,
+          },
+        ),
       );
-      return res.data;
+
+      const data: unknown = res.data;
+      if (!data || typeof data !== 'object') {
+        throw new Error('Invalid embedding response object');
+      }
+
+      const result = data as Record<string, unknown>;
+      const vector = result.embedding;
+      const modelName = result.model_name;
+      const modelVersion = result.model_version;
+      const dimension = result.dimension;
+
+      if (
+        !Array.isArray(vector) ||
+        vector.length !== 384 ||
+        !vector.every(
+          (value): value is number =>
+            typeof value === 'number' && Number.isFinite(value),
+        )
+      ) {
+        throw new Error('Invalid embedding vector contract');
+      }
+
+      if (
+        typeof modelName !== 'string' ||
+        !modelName.trim() ||
+        typeof modelVersion !== 'string' ||
+        !modelVersion.trim() ||
+        typeof dimension !== 'number' ||
+        !Number.isInteger(dimension) ||
+        dimension !== 384
+      ) {
+        throw new Error('Invalid embedding model metadata');
+      }
+
+      return {
+        embedding: vector,
+        model_name: modelName.trim(),
+        model_version: modelVersion.trim(),
+        dimension,
+      };
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error('embedText failed', message);
-      throw new Error('AI service unavailable');
+      const reason =
+        error instanceof Error ? error.name : 'UnknownEmbeddingError';
+
+      this.logger.error(`embedText failed: ${reason}`);
+      throw new ServiceUnavailableException(
+        'AI embedding service unavailable or returned an invalid contract',
+      );
     }
   }
 

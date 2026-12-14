@@ -1,15 +1,57 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { AiService } from '../ai/ai.service';
 
-export const SEMANTIC_VECTOR_DIMS = 384;
+import { SEMANTIC_VECTOR_DIMS } from './feature-store.constan';
+
+export { SEMANTIC_VECTOR_DIMS };
+
+export interface SemanticProfileTextInput {
+  nickname?: string | null;
+  aboutme?: string | null;
+  hobbies_self?: string | string[] | null;
+  values_self?: string | string[] | null;
+  city?: string | null;
+  education?: string | string[] | null;
+}
+
+export function buildSemanticProfileText(
+  user: SemanticProfileTextInput,
+): string {
+  return [
+    user.nickname ? `نام نمایشی: ${user.nickname}` : '',
+    user.aboutme ? `درباره من: ${user.aboutme}` : '',
+    user.hobbies_self
+      ? `علایق و سرگرمی‌ها: ${String(user.hobbies_self)}`
+      : '',
+    user.values_self ? `ارزش‌های شخصی: ${Array.isArray(user.values_self) ? user.values_self.join('، ') : user.values_self}` : '',
+    user.city ? `شهر: ${user.city}` : '',
+    user.education ? `تحصیلات: ${Array.isArray(user.education) ? user.education.join('، ') : user.education}` : '',
+  ]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 6000);
+}
+
+export interface SemanticEmbeddingResult {
+  embedding: number[];
+  modelName: string;
+  modelVersion: string;
+  dimension: number;
+}
 
 @Injectable()
 export class SemanticEmbeddingService {
-  private readonly logger = new Logger(SemanticEmbeddingService.name);
-
   constructor(private readonly aiService: AiService) {}
 
   async embedText(text: string): Promise<number[]> {
+    const result = await this.embedTextWithMetadata(text);
+    return result.embedding;
+  }
+
+  async embedTextWithMetadata(
+    text: string,
+  ): Promise<SemanticEmbeddingResult> {
     const normalizedText = text.trim();
 
     if (!normalizedText) {
@@ -17,7 +59,26 @@ export class SemanticEmbeddingService {
     }
 
     const response: unknown = await this.aiService.embedText(normalizedText);
-    const vector = this.extractVector(response);
+
+    if (!response || typeof response !== 'object') {
+      throw new Error('Embedding API returned an invalid response');
+    }
+
+    const result = response as Record<string, unknown>;
+    const vector = result.embedding;
+    const modelName = result.model_name;
+    const modelVersion = result.model_version;
+    const dimension = result.dimension;
+
+    if (
+      !Array.isArray(vector) ||
+      !vector.every(
+        (value): value is number =>
+          typeof value === 'number' && Number.isFinite(value),
+      )
+    ) {
+      throw new Error('Embedding API returned an invalid vector');
+    }
 
     if (vector.length !== SEMANTIC_VECTOR_DIMS) {
       throw new Error(
@@ -25,8 +86,16 @@ export class SemanticEmbeddingService {
       );
     }
 
-    if (!vector.every(Number.isFinite)) {
-      throw new Error('Embedding contains non-finite values');
+    if (
+      typeof modelName !== 'string' ||
+      !modelName.trim() ||
+      typeof modelVersion !== 'string' ||
+      !modelVersion.trim() ||
+      typeof dimension !== 'number' ||
+      !Number.isInteger(dimension) ||
+      dimension !== SEMANTIC_VECTOR_DIMS
+    ) {
+      throw new Error('Embedding API returned invalid model metadata');
     }
 
     const norm = Math.sqrt(
@@ -37,36 +106,11 @@ export class SemanticEmbeddingService {
       throw new Error('Embedding has an invalid norm');
     }
 
-    return vector.map((value) => value / norm);
-  }
-
-  private extractVector(response: unknown): number[] {
-    if (!response || typeof response !== 'object') {
-      throw new Error('Embedding API returned an invalid response');
-    }
-
-    const result = response as Record<string, unknown>;
-    const nested =
-      result.data && typeof result.data === 'object'
-        ? (result.data as Record<string, unknown>)
-        : undefined;
-
-    const candidate =
-      result.embedding ?? result.vector ?? nested?.embedding ?? nested?.vector;
-
-    if (
-      !Array.isArray(candidate) ||
-      !candidate.every(
-        (value): value is number =>
-          typeof value === 'number' && Number.isFinite(value),
-      )
-    ) {
-      this.logger.error('Unsupported embedding response shape');
-      throw new Error(
-        'Embedding API must return embedding or vector as a number array',
-      );
-    }
-
-    return candidate;
+    return {
+      embedding: vector.map((value) => value / norm),
+      modelName: modelName.trim(),
+      modelVersion: modelVersion.trim(),
+      dimension,
+    };
   }
 }

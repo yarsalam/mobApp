@@ -16,7 +16,10 @@ import {
   QDRANT_SEMANTIC_COLLECTION,
 } from 'src/feature-store/feature-store.constan';
 
-import { SemanticEmbeddingService } from 'src/feature-store/semantic-embedding.service';
+import {
+  buildSemanticProfileText,
+  SemanticEmbeddingService,
+} from 'src/feature-store/semantic-embedding.service';
 
 @Injectable()
 export class VectorSearchService {
@@ -51,72 +54,13 @@ export class VectorSearchService {
 
     const safeLimit = Math.max(1, Math.min(Math.floor(limit), 500));
 
-    const userFeatures = await this.featureRepo.findOne({
-      where: { userId },
-    });
-
-    let searchVector: number[] | null = null;
-
-    if (userFeatures) {
-      const profile = this.normalizeVector(
-        userFeatures.profileVector ?? [],
-        10,
-      );
-
-      const preference = this.normalizeVector(
-        userFeatures.preferenceVector?.length
-          ? userFeatures.preferenceVector
-          : profile,
-        10,
-      );
-
-      const behavior = this.normalizeVector(
-        userFeatures.behaviorVector ?? [],
-        5,
-      );
-
-      const personality = this.normalizeVector(
-        userFeatures.personalityVector ?? [],
-        5,
-      );
-
-      const geo = this.normalizeVector(userFeatures.geoVector ?? [], 2);
-
-      searchVector = this.featureStore.buildMergedVector(
-        profile,
-        preference,
-        behavior,
-        personality,
-        geo,
-      );
-    }
-
-    if (!searchVector || searchVector.length !== 32) {
-      const user = await this.userRepo.findOne({
-        where: { id: userId, status: 'active' },
-      });
-
-      if (user) {
-        const profile = this.buildProfileVectorFromUser(user);
-
-        searchVector = this.featureStore.buildMergedVector(
-          profile,
-          profile,
-          [0, 0, 0, 0, 0],
-          [0.5, 0.5, 0.5, 0.5, 0.5],
-          [0, 0],
-        );
-      }
-    }
-
-    if (!searchVector || searchVector.length !== 32) {
-      return this.getFallbackCandidates(userId, safeLimit, targetGender);
-    }
-
+    // Personality is deliberately excluded from candidate retrieval.
+    // Legacy Qdrant merged vectors may contain stale personality segments and
+    // cannot enforce reciprocal consent. Personality is applied only later by
+    // RevenueScorerService after checking both users' current eligibility.
     const retrievalLimit = Math.min(Math.max(safeLimit * 5, 100), 500);
 
-    const [similarIds, boostedIds, semanticIds] = await Promise.all([
-      this.findSimilarUsers(searchVector, retrievalLimit, userId, targetGender),
+    const [boostedIds, semanticIds] = await Promise.all([
       this.getValidBoostedUsers(
         userId,
         targetGender,
@@ -125,20 +69,14 @@ export class VectorSearchService {
       this.findSemanticUsers(userId, retrievalLimit, targetGender),
     ]);
 
-    const merged = this.uniqueIds([
-      ...similarIds,
-      ...semanticIds,
-      ...boostedIds,
-    ]).filter((id) => id !== userId);
+    const merged = this.uniqueIds([...semanticIds, ...boostedIds])
+      .filter((id) => id !== userId);
 
     if (merged.length >= safeLimit) {
       return merged.slice(0, safeLimit);
     }
 
-    /*
-     * اگر Qdrant نتیجهٔ کافی نداد یا موقتاً در دسترس نبود،
-     * از دیتابیس برای تکمیل candidate pool استفاده می‌کنیم.
-     */
+    // SQL fallback is profile/eligibility-neutral and never reads personality vectors.
     const fallbackIds = await this.getFallbackCandidates(
       userId,
       Math.min(safeLimit * 2, 500),
@@ -446,33 +384,36 @@ export class VectorSearchService {
 
       if (!user) return [];
 
-      const text = [
-        user.nickname ? `نام نمایشی: ${user.nickname}` : '',
-        user.aboutme ? `درباره من: ${user.aboutme}` : '',
-        user.hobbies_self ? `علایق: ${String(user.hobbies_self)}` : '',
-        user.values_self ? `ارزش‌ها: ${String(user.values_self)}` : '',
-        user.city ? `شهر: ${user.city}` : '',
-        user.education ? `تحصیلات: ${String(user.education)}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n')
-        .slice(0, 6000);
+      const text = buildSemanticProfileText(user);
 
       if (!text.trim()) return [];
 
-      const vector = await this.semanticEmbedding.embedText(text);
+      const embedding = await this.semanticEmbedding.embedTextWithMetadata(text);
 
-      const must: Array<Record<string, unknown>> = [];
+      const must: Array<Record<string, unknown>> = [
+        {
+          key: 'model_name',
+          match: { value: embedding.modelName },
+        },
+        {
+          key: 'model_version',
+          match: { value: embedding.modelVersion },
+        },
+        {
+          key: 'dimension',
+          match: { value: embedding.dimension },
+        },
+      ];
 
       if (targetGender) {
-        must.push({
+        must.unshift({
           key: 'gender',
           match: { value: targetGender },
         });
       }
 
       const result = await this.qdrant.query(QDRANT_SEMANTIC_COLLECTION, {
-        query: vector,
+        query: embedding.embedding,
         limit: Math.min(limit + 1, 500),
         filter: {
           must,

@@ -63,6 +63,29 @@ class SimilarityClient:
         raise AssertionError(f"Unexpected embedding endpoint: {url}")
 
 
+class RecordingEmbeddingClient:
+    def __init__(self):
+        self.requests = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def post(self, url, *args, **kwargs):
+        self.requests.append((url, kwargs))
+        if url.endswith("/embed"):
+            return FakeResponse({"embedding": [0.1, 0.2]})
+        if url.endswith("/embed/batch"):
+            return FakeResponse({
+                "embeddings": [[0.1, 0.2] for _ in _BANNED_EXEMPLARS]
+            })
+        if url.endswith("/similarity"):
+            return FakeResponse({"similarity": 0.1})
+        raise AssertionError(f"Unexpected embedding endpoint: {url}")
+
+
 class ModerationFailClosedTests(unittest.IsolatedAsyncioTestCase):
     async def test_empty_message_is_not_allowed(self):
         engine = ModerationEngine()
@@ -109,6 +132,22 @@ class ModerationFailClosedTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["allowed"])
         self.assertEqual(result["reason"], "moderation_unavailable")
         self.assertEqual(result["layer"], "semantic_unavailable")
+
+    async def test_all_embedding_requests_send_internal_auth_header(self):
+        engine = ModerationEngine()
+        fake = RecordingEmbeddingClient()
+        expected_headers = {"X-Internal-API-Key": "test-embedding-key"}
+
+        with patch.dict("os.environ", {"EMBEDDING_INTERNAL_API_KEY": "test-embedding-key"}):
+            with patch("moderation_engine.EMBEDDING_INTERNAL_HEADERS", expected_headers):
+                with patch("moderation_engine.httpx.AsyncClient", return_value=fake):
+                    result = await engine._semantic_check("ordinary conversation")
+
+        self.assertTrue(result["allowed"])
+        self.assertEqual(len(fake.requests), 2 + len(_BANNED_EXEMPLARS))
+        for url, kwargs in fake.requests:
+            with self.subTest(endpoint=url.rsplit("/", 1)[-1]):
+                self.assertEqual(kwargs.get("headers"), expected_headers)
 
     async def test_complete_valid_semantic_scan_can_return_allowed(self):
         engine = ModerationEngine()

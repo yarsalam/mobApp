@@ -17,6 +17,7 @@ import { ChatGateway } from './chat.gateway';
 import { PaywallModule } from 'src/payments/paywall/paywall.module';
 import { JwtModule } from '@nestjs/jwt';
 import { PersonalityModule } from 'src/personality/personality.module';
+import { UserImageAccessModule } from 'src/user_images/access/user-image-access.module';
 
 @Module({
   controllers: [MessageController],
@@ -34,6 +35,7 @@ import { PersonalityModule } from 'src/personality/personality.module';
     PaywallModule,
     JwtModule,
     PersonalityModule,
+    UserImageAccessModule,
   ],
   exports: [MessageService, TypeOrmModule],
 })

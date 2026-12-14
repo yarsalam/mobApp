@@ -3,10 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../entities/user.entity';
 import { FilterUsersDto } from '../dto/FilterUsersDto';
-import {
-  createUserWithMainImageQuery,
-  getUserAvatar,
-} from '../../helpers/user-query.helper';
 
 @Injectable()
 export class UserFilterService {
@@ -29,11 +25,21 @@ export class UserFilterService {
     }
     const oppositeGender = currentUser.gender === 'women' ? 'men' : 'women';
 
-    const query = createUserWithMainImageQuery(this.userRepo)
+    const query = this.userRepo
+      .createQueryBuilder('user')
+      .leftJoinAndSelect(
+        'user.userImages',
+        'mainImage',
+        'mainImage.isMain = :isMain AND mainImage.approved = :approved AND mainImage.moderationStatus = :moderationStatus',
+        {
+          isMain: true,
+          approved: true,
+          moderationStatus: 'approved',
+        },
+      )
       .andWhere('user.gender = :oppositeGender', { oppositeGender })
       .andWhere('user.status = :status', { status: 'active' })
       .andWhere('user.id != :myId', { myId: currentUserId });
-    console.log('getQueryAndParameters:', query.getQueryAndParameters());
     // فقط ستون‌هایی که واقعاً روی entity وجود دارن
     const arrayFields = [
       'marital',
@@ -98,11 +104,7 @@ export class UserFilterService {
 
     query.skip(page * limit).take(limit);
 
-    const users = await query.getMany();
-    return users.map((user) => ({
-      ...user,
-      avatar: getUserAvatar(user),
-    }));
+    return query.getMany();
   }
 
   async countFilteredUsers(
@@ -117,7 +119,18 @@ export class UserFilterService {
     }
     const oppositeGender = currentUser.gender === 'women' ? 'men' : 'women';
 
-    const query = createUserWithMainImageQuery(this.userRepo)
+    const query = this.userRepo
+      .createQueryBuilder('user')
+      .leftJoinAndSelect(
+        'user.userImages',
+        'mainImage',
+        'mainImage.isMain = :isMain AND mainImage.approved = :approved AND mainImage.moderationStatus = :moderationStatus',
+        {
+          isMain: true,
+          approved: true,
+          moderationStatus: 'approved',
+        },
+      )
       .andWhere('user.gender = :oppositeGender', { oppositeGender })
       .andWhere('user.status = :status', { status: 'active' })
       .andWhere('user.id != :myId', { myId: currentUserId });
@@ -175,11 +188,38 @@ export class UserFilterService {
     return query.getCount();
   }
 
-  async findAllUsersExceptMe(myUserId: number): Promise<User[]> {
-    return this.userRepo
+  async findAllUsersExceptMe(myUserId: number): Promise<any[]> {
+    const users = await this.userRepo
       .createQueryBuilder('user')
       .leftJoinAndSelect('user.userImages', 'images')
       .where('user.id != :myUserId', { myUserId })
       .getMany();
+
+    return users.map((user) => ({
+      id: user.id,
+      nickname: user.nickname,
+      gender: user.gender,
+      city: user.city,
+      province: user.province,
+      nationality: user.nationality,
+      education: user.education,
+      employment: user.employment,
+      height: user.height,
+      weight: user.weight,
+      marital: user.marital,
+      aboutme: user.aboutme,
+      hobbies_self: user.hobbies_self,
+      values_self: user.values_self,
+      isCompleted: user.isCompleted,
+      isFaceVerified: user.isFaceVerified,
+      userImages: (user.userImages ?? []).map((image) => ({
+        id: image.id,
+        url: image.url,
+        isMain: image.isMain,
+        approved: image.approved,
+        moderationStatus: image.moderationStatus,
+        visibility: image.visibility,
+      })),
+    }));
   }
 }

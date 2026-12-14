@@ -10,7 +10,14 @@ describe('UsersController account actions', () => {
     update: jest.fn(),
   } as unknown as UsersService;
 
-  const controller = new UsersController(usersService);
+  const userImageAccessService = {
+    filterVisibleImages: jest.fn(async (images: any[]) => images),
+  };
+
+  const controller = new UsersController(
+    usersService,
+    userImageAccessService as any,
+  );
 
   beforeEach(() => {
     jest.clearAllMocks();

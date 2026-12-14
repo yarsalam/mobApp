@@ -57,10 +57,10 @@ export class Report {
   confirmed: boolean;
 
   @Column({ nullable: true })
-  confirmedBy?: string;
+  confirmedBy?: string | null;
 
   @Column({ type: 'timestamp', nullable: true })
-  confirmedAt?: Date;
+  confirmedAt?: Date | null;
 
   @CreateDateColumn()
   createdAt: Date;

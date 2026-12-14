@@ -8,6 +8,7 @@ import {
   UseGuards,
   BadRequestException,
   NotFoundException,
+  UnauthorizedException,
   Query,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
@@ -26,6 +27,7 @@ import { GetUser } from './decorator/get-user/get-user.decorator';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { EventType } from 'src/user-event/type/event-type.enum';
+import { TokenRevocationService } from './token-revocation.service';
 
 @Controller('auth')
 export class AuthController {
@@ -35,6 +37,7 @@ export class AuthController {
     private readonly userEventService: UserEventService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly tokenRevocation: TokenRevocationService,
   ) {}
 
   /**
@@ -58,7 +61,6 @@ export class AuthController {
     @Req() req: any,
     @Res() res: Response,
   ) {
-    console.log('body', Body);
     const { user, token } = await this.authService.completeProfile(
       completeProfileDto,
       req.user,
@@ -86,10 +88,29 @@ export class AuthController {
     @Body() body: { platform: 'web' | 'mobile' },
     @GetUser('id') userId: number,
     @Res() res: Response,
+    @Req() req: Request,
   ) {
+    const authorization = req.headers.authorization;
+    const token =
+      typeof authorization === 'string' && authorization.startsWith('Bearer ')
+        ? authorization.slice(7).trim()
+        : '';
+
+    const decoded = token
+      ? (this.jwtService.decode(token) as { exp?: number } | null)
+      : null;
+
+    if (!token || !decoded || typeof decoded.exp !== 'number') {
+      throw new UnauthorizedException('A valid bearer token is required');
+    }
+
+    // Revoke first. If Redis is unavailable, logout must not report success.
+    await this.tokenRevocation.revoke(token, decoded.exp);
+
     if (body.platform === 'web') {
       res.clearCookie('auth_token', authCookieOptions);
     }
+
     await this.userEventService.log({
       userId,
       type: EventType.LOGOUT,
@@ -121,12 +142,21 @@ export class AuthController {
 
   @Post('register/complete-verification')
   async completeVerification(
-    @Body('phone') phone: string,
-    @Req() req: Request,
-  ) {
-    const deviceId = RequestHelper.requireDeviceId(req);
-    return this.authService.completeVerification(phone, deviceId);
-  }
+  @Body()
+  body: {
+    phone: string;
+    channel: 'whatsapp' | 'telegram';
+  },
+  @Req() req: Request,
+) {
+  const deviceId = RequestHelper.requireDeviceId(req);
+
+  return this.authService.completeVerification(
+    body.phone,
+    body.channel,
+    deviceId,
+  );
+}
 
   /**
    * Staging-only synthetic account helper.

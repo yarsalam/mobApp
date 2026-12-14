@@ -26,6 +26,8 @@ import { AiFeedbackModule } from './ai-feedback/ai-feedback.module';
 import { AiImageModule } from './ai-image/ai-image.module';
 import { RedisModule } from './redis/redis.module';
 import { ClientInfoMiddleware } from './common/middleware/client-info.middleware';
+import { TraceContextMiddleware } from './common/trace/trace-context.middleware';
+import { TraceContextModule } from './common/trace/trace-context.module';
 import { TelegramModule } from './auth/channels/telegram/telegram.module';
 import { WhatsappModule } from './auth/channels/whatsapp/whatsapp.module';
 import { UserEventModule } from './user-event/user-event.module';
@@ -52,8 +54,10 @@ import { OpsModule } from './ops/ops.module';
 import { TraceInterceptor } from './ops/trace.interceptor';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { BadgeModule } from './badge/badge.module';
+import { AdminUserBlockModule } from './admin-user-block/admin-user-block.module';
 @Module({
   imports: [
+    TraceContextModule,
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
     ServeStaticModule.forRoot({
@@ -105,6 +109,7 @@ import { BadgeModule } from './badge/badge.module';
     AiOpsModule,
     OpsModule,
     BadgeModule,
+    AdminUserBlockModule,
   ],
   providers: [RedisService, PerformanceMetricsService, TraceInterceptor],
 
@@ -115,7 +120,7 @@ import { BadgeModule } from './badge/badge.module';
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer
-      .apply(ClientInfoMiddleware, RequestTimingMiddleware) // هر دو با هم
+      .apply(TraceContextMiddleware, ClientInfoMiddleware, RequestTimingMiddleware) // هر دو با هم
       .forRoutes('*');
   }
 }

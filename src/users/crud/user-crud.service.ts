@@ -50,18 +50,24 @@ export class UserCrudService {
       const existingUser = await this.userRepo.findOneBy({ id });
       if (!existingUser) throw new NotFoundException('User not found');
 
+      const safeUpdate = { ...updateUserDto };
+
+      delete safeUpdate.platform;
+      delete safeUpdate.recaptchaToken;
+
       const changedFields: string[] = [];
-      for (const key in updateUserDto) {
-        if (updateUserDto[key] !== existingUser[key]) {
+
+      for (const key of Object.keys(safeUpdate)) {
+        if (
+          (safeUpdate as any)[key] !==
+          (existingUser as any)[key]
+        ) {
           changedFields.push(key);
         }
       }
 
-      delete updateUserDto.platform;
-      delete updateUserDto.recaptchaToken;
-
       await this.userRepo.update(id, {
-        ...updateUserDto,
+        ...safeUpdate,
         updatedAt: new Date(),
       });
 
@@ -90,7 +96,7 @@ export class UserCrudService {
   async findFullProfile(id: number): Promise<User> {
     const user = await this.userRepo.findOne({
       where: { id },
-      relations: ['userImages', 'devices'],
+      relations: ['userImages'],
     });
     if (!user) throw new NotFoundException('کاربر یافت نشد');
     return user;

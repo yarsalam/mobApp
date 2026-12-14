@@ -22,9 +22,17 @@ export class AuthService {
     return this.registration.step1(createAuthDto, req);
   }
 
-  async completeVerification(phone: string, clientDeviceId: string) {
-    return this.registration.completeVerification(phone, clientDeviceId);
-  }
+async completeVerification(
+  phone: string,
+  channel: 'whatsapp' | 'telegram',
+  clientDeviceId: string,
+) {
+  return this.registration.completeVerification(
+    phone,
+    channel,
+    clientDeviceId,
+  );
+}
 
   async completeProfile(dto: CompleteProfileDto, userFromReq: any) {
     return this.registration.completeProfile(dto, userFromReq);

@@ -32,10 +32,102 @@ function makeController(options?: {
     {} as any,
     jwtService as any,
     configService as any,
+    { revoke: jest.fn() } as any,
   );
 
   return { controller, authService, jwtService };
 }
+
+
+describe('AuthController completeProfile acceptance', () => {
+  function makeCompleteProfileController() {
+    const authService = {
+      completeProfile: jest.fn<
+        (...args: any[]) => Promise<{ user: any; token: string }>
+      >(),
+    };
+    const res = {
+      cookie: jest.fn(),
+      send: jest.fn().mockImplementation(function (body) { return body; }),
+    };
+
+    const controller = new AuthController(
+      authService as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { revoke: jest.fn() } as any,
+    );
+
+    return { controller, authService, res };
+  }
+
+  it('AUTH-016: returns final JWT and sets auth cookie after successful profile completion', async () => {
+    const ctx = makeCompleteProfileController();
+    const dto = { nickname: 'Synthetic QA User' };
+    const temporaryUser = {
+      sub: 901,
+      phone: 'synthetic-test-phone',
+      temporary: true,
+    };
+    const finalUser = { id: 901, isCompleted: true };
+    const finalToken = 'synthetic-final-jwt';
+
+    ctx.authService.completeProfile.mockResolvedValue({
+      user: finalUser,
+      token: finalToken,
+    });
+
+    const result = await ctx.controller.completeProfile(
+      dto as any,
+      { user: temporaryUser },
+      ctx.res as any,
+    );
+
+    expect(ctx.authService.completeProfile).toHaveBeenCalledWith(
+      dto,
+      temporaryUser,
+    );
+    expect(ctx.res.cookie).toHaveBeenCalledWith(
+      'auth_token',
+      finalToken,
+      expect.any(Object),
+    );
+    expect(ctx.res.send).toHaveBeenCalledWith({
+      message: 'پروفایل با موفقیت کامل شد',
+      token: finalToken,
+    });
+    expect(result).toEqual({
+      message: 'پروفایل با موفقیت کامل شد',
+      token: finalToken,
+    });
+  });
+
+  it('AUTH-016-ERROR: does not set cookie or send success when profile completion fails', async () => {
+    const ctx = makeCompleteProfileController();
+    const failure = new Error('synthetic profile completion failure');
+
+    ctx.authService.completeProfile.mockRejectedValue(failure);
+
+    await expect(
+      ctx.controller.completeProfile(
+        { nickname: 'Synthetic QA User' } as any,
+        {
+          user: {
+            sub: 901,
+            phone: 'synthetic-test-phone',
+            temporary: true,
+          },
+        },
+        ctx.res as any,
+      ),
+    ).rejects.toBe(failure);
+
+    expect(ctx.res.cookie).not.toHaveBeenCalled();
+    expect(ctx.res.send).not.toHaveBeenCalled();
+  });
+});
 
 describe('AuthController sim-login security gate', () => {
   it('is disabled by default in non-production environments', async () => {

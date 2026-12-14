@@ -9,6 +9,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Observable, tap } from 'rxjs';
 import * as crypto from 'crypto';
+import { TraceContextService } from '../common/trace/trace-context.service';
 
 @Injectable()
 export class TraceInterceptor implements NestInterceptor {
@@ -17,6 +18,7 @@ export class TraceInterceptor implements NestInterceptor {
   constructor(
     @InjectDataSource()
     private readonly ds: DataSource,
+    private readonly traceContext: TraceContextService,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -24,8 +26,7 @@ export class TraceInterceptor implements NestInterceptor {
     const req = http.getRequest();
     const res = http.getResponse();
 
-    const traceId =
-      req.headers['x-trace-id']?.toString() || crypto.randomUUID();
+    const traceId = this.traceContext.getTraceId() || crypto.randomUUID();
 
     const start = Date.now();
 

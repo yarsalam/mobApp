@@ -1,4 +1,12 @@
-import { Controller, Get, Post, Param, Body, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Param,
+  Body,
+  UseGuards,
+  ParseIntPipe,
+} from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -11,45 +19,33 @@ import { Message } from '../../../message/entities/message.entity';
 export class SafetyModerationController {
   constructor(
     @InjectRepository(ModerationLog)
-    private modLogRepo: Repository<ModerationLog>,
-
+    private readonly modLogRepo: Repository<ModerationLog>,
     @InjectRepository(UserImage)
-    private imageRepo: Repository<UserImage>,
-
+    private readonly imageRepo: Repository<UserImage>,
     @InjectRepository(Message)
-    private messageRepo: Repository<Message>,
+    private readonly messageRepo: Repository<Message>,
   ) {}
-
-  @Get('flagged-images')
-  async getFlaggedImages() {
-    // Return images with moderationStatus != 'approved'
-    return this.imageRepo.find({ where: { moderationStatus: 'flagged' } });
-  }
 
   @Get('flagged-messages')
   async getFlaggedMessages() {
-    return this.messageRepo.find({ where: { moderationStatus: 'flagged' } });
+    return this.messageRepo.find({
+      where: { moderationStatus: 'flagged' },
+    });
   }
 
-  @Post('approve/:type/:id')
-  async approveContent(
-    @Param('type') type: 'image' | 'message',
-    @Param('id') id: number,
+  @Post('approve/message/:id')
+  async approveMessage(
+    @Param('id', ParseIntPipe) id: number,
     @Body('adminId') adminId?: number,
   ) {
-    if (type === 'image') {
-      await this.imageRepo.update(id, { moderationStatus: 'approved' });
-    } else {
-      await this.messageRepo.update(id, { moderationStatus: 'approved' });
-    }
+    await this.messageRepo.update(id, { moderationStatus: 'approved' });
 
-    // Audit trail
     await this.modLogRepo.save(
       this.modLogRepo.create({
         userId: adminId,
-        action: `approve_${type}`,
+        action: 'approve_message',
         targetId: id,
-        targetType: type,
+        targetType: 'message',
         createdAt: new Date(),
       } as any),
     );
@@ -57,30 +53,26 @@ export class SafetyModerationController {
     return { success: true };
   }
 
-  @Post('reject/:type/:id')
-  async rejectContent(
-    @Param('type') type: 'image' | 'message',
-    @Param('id') id: number,
+  @Post('reject/message/:id')
+  async rejectMessage(
+    @Param('id', ParseIntPipe) id: number,
     @Body('adminId') adminId?: number,
   ) {
-    if (type === 'image') {
-      await this.imageRepo.update(id, { moderationStatus: 'rejected' });
-    } else {
-      await this.messageRepo.update(id, { moderationStatus: 'rejected' });
-    }
+    await this.messageRepo.update(id, { moderationStatus: 'rejected' });
 
     await this.modLogRepo.save(
       this.modLogRepo.create({
         userId: adminId,
-        action: `reject_${type}`,
+        action: 'reject_message',
         targetId: id,
-        targetType: type,
+        targetType: 'message',
         createdAt: new Date(),
       } as any),
     );
 
     return { success: true };
   }
+
 
   @Get('stats')
   async getStats() {
@@ -92,7 +84,7 @@ export class SafetyModerationController {
   }
 
   @Get('logs/:userId')
-  async getLogsForUser(@Param('userId') userId: number) {
+  async getLogsForUser(@Param('userId', ParseIntPipe) userId: number) {
     return this.modLogRepo.find({ where: { userId } });
   }
 }

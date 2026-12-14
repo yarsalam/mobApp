@@ -3,6 +3,7 @@ import { FeatureStoreService } from '../../feature-store/feature-store.service';
 import { UserFeatureSnapshot } from 'src/feature-store/entities/user-feature.entity';
 import { Redis } from 'ioredis';
 import { REDIS_CLIENT } from 'src/redis/redis.constants';
+import { VECTOR_DIMS } from 'src/feature-store/feature-store.constan';
 
 export interface RevenueScore {
   userId: number;
@@ -26,21 +27,7 @@ export interface RevenueScore {
   confidence: number;
 }
 
-const FALLBACK_SNAPSHOT: Partial<UserFeatureSnapshot> = {
-  profileVector: [],
-  preferenceVector: [],
-  positivePreferenceVector: [],
-  negativePreferenceVector: [],
-  behaviorVector: [],
-  personalityVector: [],
-  geoVector: [],
-  responseProbability: 0.3,
-  purchaseProbability: 0.1,
-  matchProbability: 0.2,
-  avgLTV: 0,
-  phase: 'cold',
-  trustScore: 50,
-};
+
 
 @Injectable()
 export class RevenueScorerService {
@@ -85,6 +72,10 @@ export class RevenueScorerService {
 
     if (uniqueCandidateIds.length === 0) return [];
 
+    // FeatureStoreService is the single consent gate: it zeroes personality
+    // vectors unless both current consent and a complete validated assessment
+    // are present. Keeping eligibility lookup there avoids duplicate reads and
+    // inconsistent consent snapshots within one scoring batch.
     const allFeatures = await this.featureStore.getBatchFeatures([
       safeUserId,
       ...uniqueCandidateIds,
@@ -100,14 +91,20 @@ export class RevenueScorerService {
       }
     }
 
-    const userFeatures =
-      featuresMap.get(safeUserId) ?? (FALLBACK_SNAPSHOT as UserFeatureSnapshot);
+    const userFeatures = this.prepareSnapshot(featuresMap.get(safeUserId));
 
-    if (!featuresMap.has(safeUserId)) {
+    if (!userFeatures) {
       this.logger.warn(
-        `Missing feature snapshot for user ${safeUserId}; using fallback features`,
+        `Missing or invalid feature snapshot for user ${safeUserId}; skipping scoring`,
       );
+      return [];
     }
+
+    const eligibleCandidateIds = uniqueCandidateIds.filter((candidateId) =>
+      this.prepareSnapshot(featuresMap.get(candidateId)),
+    );
+
+    if (eligibleCandidateIds.length === 0) return [];
 
     /*
      * Cache محلی برای همین batch:
@@ -133,10 +130,8 @@ export class RevenueScorerService {
     };
 
     const scores = await Promise.all(
-      uniqueCandidateIds.map(async (candidateId): Promise<RevenueScore> => {
-        const candidate =
-          featuresMap.get(candidateId) ??
-          (FALLBACK_SNAPSHOT as UserFeatureSnapshot);
+      eligibleCandidateIds.map(async (candidateId): Promise<RevenueScore> => {
+        const candidate = this.prepareSnapshot(featuresMap.get(candidateId))!;
 
         const userPhase = userFeatures.phase ?? 'cold';
         const candidatePhase = candidate.phase ?? 'cold';
@@ -153,10 +148,15 @@ export class RevenueScorerService {
           candidate.profileVector ?? [],
         );
 
-        const personalityFit = this.vectorAgreement(
-          userFeatures.personalityVector ?? [],
-          candidate.personalityVector ?? [],
-        );
+        const personalityEligible =
+          this.hasPersonalityEvidence(userFeatures.personalityVector) &&
+          this.hasPersonalityEvidence(candidate.personalityVector);
+        const personalityFit = personalityEligible
+          ? this.vectorAgreement(
+              userFeatures.personalityVector ?? [],
+              candidate.personalityVector ?? [],
+            )
+          : 0;
 
         const behaviorFit = this.cosine01(
           userFeatures.behaviorVector ?? [],
@@ -194,15 +194,16 @@ export class RevenueScorerService {
 
         const phaseFit = this.clamp(phaseMultiplier / 1.05, 0, 1);
 
+        const activeWeightTotal = personalityEligible ? 1 : 0.85;
         const compatibilityScore = this.clamp(
-          mutualPreferenceFit * 0.35 +
+          (mutualPreferenceFit * 0.35 +
             profileFit * 0.15 +
-            personalityFit * 0.15 +
+            (personalityEligible ? personalityFit * 0.15 : 0) +
             behaviorFit * 0.1 +
             geoFit * 0.1 +
             trustFit * 0.05 +
             probabilityFit * 0.07 +
-            phaseFit * 0.03,
+            phaseFit * 0.03) / activeWeightTotal,
           0,
           1,
         );
@@ -225,7 +226,7 @@ export class RevenueScorerService {
         // Revenue, LTV and purchase probability are intentionally excluded.
         const decisionScore = compatibilityScore;
 
-        const confidence = this.calculateConfidence(userFeatures, candidate);
+        const confidence = this.calculateConfidence(userFeatures, candidate, personalityEligible);
 
         return {
           userId: safeUserId,
@@ -252,6 +253,49 @@ export class RevenueScorerService {
     );
 
     return scores.sort((a, b) => b.decisionScore - a.decisionScore);
+  }
+
+  private isValidVector(value: unknown, dimension: number): value is number[] {
+    return (
+      Array.isArray(value) &&
+      value.length === dimension &&
+      value.every(
+        (item) => typeof item === 'number' && Number.isFinite(item),
+      )
+    );
+  }
+
+  private prepareSnapshot(
+    snapshot?: UserFeatureSnapshot,
+  ): UserFeatureSnapshot | null {
+    if (!snapshot || !this.isValidVector(snapshot.profileVector, VECTOR_DIMS.profile)) {
+      return null;
+    }
+
+    return {
+      ...snapshot,
+      preferenceVector: this.isValidVector(
+        snapshot.preferenceVector,
+        VECTOR_DIMS.preference,
+      )
+        ? snapshot.preferenceVector
+        : undefined,
+      personalityVector: this.isValidVector(
+        snapshot.personalityVector,
+        VECTOR_DIMS.personality,
+      )
+        ? snapshot.personalityVector
+        : undefined,
+      behaviorVector: this.isValidVector(
+        snapshot.behaviorVector,
+        VECTOR_DIMS.behavior,
+      )
+        ? snapshot.behaviorVector
+        : undefined,
+      geoVector: this.isValidVector(snapshot.geoVector, VECTOR_DIMS.geo)
+        ? snapshot.geoVector
+        : undefined,
+    };
   }
 
   private calculateMutualPreferenceFit(
@@ -292,6 +336,13 @@ export class RevenueScorerService {
     const distance = Math.sqrt((latA - latB) ** 2 + (lngA - lngB) ** 2);
 
     return this.clamp(Math.exp(-distance * 1.5), 0, 1);
+  }
+
+  private hasPersonalityEvidence(vector?: number[]): boolean {
+    return (
+      this.isValidVector(vector, VECTOR_DIMS.personality) &&
+      vector.some((value) => value !== 0)
+    );
   }
 
   private vectorAgreement(a: number[], b: number[]): number {
@@ -356,29 +407,27 @@ export class RevenueScorerService {
   private calculateConfidence(
     user: UserFeatureSnapshot,
     candidate: UserFeatureSnapshot,
+    personalityEligible: boolean,
   ): number {
+    const personalityHasEvidence = (vector?: number[]) =>
+      this.isValidVector(vector, VECTOR_DIMS.personality) &&
+      vector.some((value) => value !== 0);
+
     const checks = [
-      [user.profileVector, candidate.profileVector],
-      [user.preferenceVector, candidate.preferenceVector],
-      [
-        user.personalityVector?.some((value) => Number.isFinite(value) && value !== 0)
-          ? user.personalityVector
-          : undefined,
-        candidate.personalityVector?.some((value) => Number.isFinite(value) && value !== 0)
-          ? candidate.personalityVector
-          : undefined,
-      ],
-      [user.behaviorVector, candidate.behaviorVector],
-      [user.geoVector, candidate.geoVector],
+      this.isValidVector(user.profileVector, VECTOR_DIMS.profile) &&
+        this.isValidVector(candidate.profileVector, VECTOR_DIMS.profile),
+      this.isValidVector(user.preferenceVector, VECTOR_DIMS.preference) &&
+        this.isValidVector(candidate.preferenceVector, VECTOR_DIMS.preference),
+      personalityEligible &&
+        personalityHasEvidence(user.personalityVector) &&
+        personalityHasEvidence(candidate.personalityVector),
+      this.isValidVector(user.behaviorVector, VECTOR_DIMS.behavior) &&
+        this.isValidVector(candidate.behaviorVector, VECTOR_DIMS.behavior),
+      this.isValidVector(user.geoVector, VECTOR_DIMS.geo) &&
+        this.isValidVector(candidate.geoVector, VECTOR_DIMS.geo),
     ];
 
-    const available = checks.filter(
-      ([a, b]) =>
-        Array.isArray(a) &&
-        Array.isArray(b) &&
-        (a as number[]).length > 0 &&
-        (b as number[]).length > 0,
-    ).length;
+    const available = checks.filter(Boolean).length;
 
     return this.clamp(0.25 + (available / checks.length) * 0.75, 0, 1);
   }

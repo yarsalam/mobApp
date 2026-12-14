@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThan, Repository } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
 import { QdrantClient } from '@qdrant/js-client-rest';
+import { QDRANT_CLIENT } from '../qdrant/qdrant.provider';
 import { UserFeatureSnapshot } from './entities/user-feature.entity';
 import { User } from '../users/entities/user.entity';
 import { PersonalityService } from '../personality/personality.service';
@@ -14,9 +15,10 @@ import { FeatureLearningReceipt } from './entities/feature-learning-receipt.enti
 import { FeatureWeightState } from './entities/feature-weight-state.entity';
 import { QDRANT_SEMANTIC_COLLECTION } from './feature-store.constan';
 import {
+  buildSemanticProfileText,
   SemanticEmbeddingService,
-  SEMANTIC_VECTOR_DIMS,
 } from './semantic-embedding.service';
+import { SEMANTIC_VECTOR_DIMS } from './feature-store.constan';
 
 import {
   CACHE_KEY_PREFIX,
@@ -61,11 +63,6 @@ export interface QdrantPayload {
 export class FeatureStoreService implements OnModuleInit {
   private readonly logger = new Logger(FeatureStoreService.name);
 
-  private readonly qdrant = new QdrantClient({
-    host: process.env.QDRANT_HOST ?? 'qdrant',
-    port: parseInt(process.env.QDRANT_PORT ?? '6333'),
-  });
-
   constructor(
     @InjectRepository(UserFeatureSnapshot)
     private readonly featureRepo: Repository<UserFeatureSnapshot>,
@@ -79,6 +76,10 @@ export class FeatureStoreService implements OnModuleInit {
     private readonly personalityService: PersonalityService,
     private readonly userMetricsService: UserMetricsService,
     private readonly dataSource: DataSource,
+
+    @Inject(QDRANT_CLIENT)
+    private readonly qdrant: QdrantClient,
+
     private readonly semanticEmbedding: SemanticEmbeddingService,
   ) {}
 
@@ -183,54 +184,88 @@ export class FeatureStoreService implements OnModuleInit {
       Number.isFinite(value) && value >= 0.1 && value <= 10 ? value : 1,
     );
 
-    const state = await this.dataSource.transaction(async (manager) => {
-      const repo = manager.getRepository(FeatureWeightState);
+    const repo = this.dataSource.getRepository(FeatureWeightState);
 
-      await manager
-        .createQueryBuilder()
-        .insert()
-        .into(FeatureWeightState)
-        .values({
+    let stored = await repo.findOne({
+      where: { key: redisKey },
+    });
+
+    // Existing weight rows are read-only here. Do not acquire a write lock
+    // merely because a profile refresh needs to read the shared weights.
+    if (!stored) {
+      try {
+        await repo.insert({
           key: redisKey,
           weights: [...safeDefaults],
-        })
-        .orIgnore()
-        .execute();
+        });
+      } catch (error: unknown) {
+        const duplicate = error as {
+          code?: string;
+          errno?: number;
+          driverError?: { code?: string; errno?: number };
+        };
+        const driverError = duplicate.driverError ?? duplicate;
 
-      const stored = await repo.findOne({
+        if (
+          driverError.code !== 'ER_DUP_ENTRY' &&
+          driverError.errno !== 1062
+        ) {
+          throw error;
+        }
+        // Another concurrent caller created the initial row.
+      }
+
+      stored = await repo.findOne({
         where: { key: redisKey },
-        lock: { mode: 'pessimistic_write' },
       });
+    }
 
-      if (!stored) {
-        throw new Error(`Could not initialize feature weights: ${redisKey}`);
-      }
+    if (!stored) {
+      throw new Error(`Could not initialize feature weights: ${redisKey}`);
+    }
 
-      if (
-        stored.weights.length !== safeDefaults.length ||
-        !stored.weights.every(
-          (value) => Number.isFinite(value) && value >= 0.1 && value <= 10,
-        )
-      ) {
-        throw new Error(`Invalid persisted feature weights: ${redisKey}`);
-      }
-
-      return stored;
-    });
+    if (
+      stored.weights.length !== safeDefaults.length ||
+      !stored.weights.every(
+        (value) => Number.isFinite(value) && value >= 0.1 && value <= 10,
+      )
+    ) {
+      throw new Error(`Invalid persisted feature weights: ${redisKey}`);
+    }
 
     // شکست Redis نباید مقدار پایدار دیتابیس را خراب کند.
     // اما خطا را پنهان نمی‌کنیم تا مشکل زیرساختی قابل مشاهده باشد.
     await this.redis.set(
       redisKey,
-      JSON.stringify(state.weights),
+      JSON.stringify(stored.weights),
       'EX',
       FEATURE_CACHE_TTL,
     );
 
-    return [...state.weights];
+    return [...stored.weights];
   }
 
   // ─── Public Read API ──────────────────────────────────────────────────────
+
+  /**
+   * Personality is optional in matching. If consent/assessment eligibility
+   * cannot be read, fail closed for that component without taking the entire
+   * feature snapshot (and therefore ordinary recommendations) offline.
+   */
+  private async getSafeBatchMatchingEligibility(
+    userIds: number[],
+  ): Promise<Map<number, boolean>> {
+    try {
+      return await this.personalityService.getBatchMatchingEligibility(userIds);
+    } catch (error: unknown) {
+      const reason =
+        error instanceof Error ? error.name : 'UnknownEligibilityError';
+      this.logger.warn(
+        `Personality matching eligibility unavailable; excluding personality features: ${reason}`,
+      );
+      return new Map<number, boolean>();
+    }
+  }
 
   async getUserFeatures(userId: number): Promise<UserFeatureSnapshot> {
     const key = this.cacheKey(userId);
@@ -276,7 +311,7 @@ export class FeatureStoreService implements OnModuleInit {
 
           if (valid) {
             const eligibility =
-              await this.personalityService.getBatchMatchingEligibility([userId]);
+              await this.getSafeBatchMatchingEligibility([userId]);
             if (!eligibility.get(userId)) {
               return {
                 ...candidate,
@@ -315,7 +350,7 @@ export class FeatureStoreService implements OnModuleInit {
     );
 
     const eligibility =
-      await this.personalityService.getBatchMatchingEligibility([userId]);
+      await this.getSafeBatchMatchingEligibility([userId]);
     if (!eligibility.get(userId)) {
       return {
         ...features,
@@ -332,7 +367,7 @@ export class FeatureStoreService implements OnModuleInit {
     const features = await this.featureRepo.find({
       where: { userId: In(userIds) },
     });
-    const eligibility = await this.personalityService.getBatchMatchingEligibility(userIds);
+    const eligibility = await this.getSafeBatchMatchingEligibility(userIds);
     const map = new Map<number, UserFeatureSnapshot>();
     features.forEach((feature) => {
       map.set(
@@ -348,9 +383,23 @@ export class FeatureStoreService implements OnModuleInit {
     return map;
   }
 
-  async getProfileVector(userId: number): Promise<number[] | null> {
+  async getProfileVector(userId: number): Promise<number[]> {
     const features = await this.getUserFeatures(userId);
-    return features?.profileVector ?? null;
+    const vector: unknown = features?.profileVector;
+
+    if (
+      !Array.isArray(vector) ||
+      vector.length !== VECTOR_DIMS.profile ||
+      !vector.every(
+        (value) => typeof value === 'number' && Number.isFinite(value),
+      )
+    ) {
+      throw new Error(
+        `Invalid profile vector for user ${userId}; expected ${VECTOR_DIMS.profile} finite dimensions`,
+      );
+    }
+
+    return vector;
   }
 
   async getPreferenceVector(userId: number): Promise<number[] | null> {
@@ -512,7 +561,8 @@ export class FeatureStoreService implements OnModuleInit {
    */
   @Cron('*/35 * * * *')
   async refreshAllFeatures(): Promise<void> {
-    const lockKey = 'lock:refresh_features';
+    const lockKey =
+      `lock:${process.env.NODE_ENV ?? 'default'}:refresh_features`;
     const locked = await this.redis.set(
       lockKey,
       '1',
@@ -547,9 +597,24 @@ export class FeatureStoreService implements OnModuleInit {
         const results = await Promise.allSettled(
           batch.map((id) => this.refreshSingle(id)),
         );
-        results.forEach((r) => {
-          if (r.status === 'fulfilled') successCount++;
-          else failCount++;
+        results.forEach((r, index) => {
+          const userId = batch[index];
+
+          if (r.status === 'fulfilled' && r.value === true) {
+            successCount++;
+          } else {
+            failCount++;
+            const reason =
+              r.status === 'rejected'
+                ? r.reason instanceof Error
+                  ? r.reason.stack ?? r.reason.message
+                  : String(r.reason)
+                : 'refreshSingle returned false';
+
+            this.logger.error(
+              `Feature refresh failed for user ${userId}: ${reason}`,
+            );
+          }
         });
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
@@ -567,7 +632,7 @@ export class FeatureStoreService implements OnModuleInit {
    * این متد از Cron و از Event-driven handler هر دو صدا زده می‌شود.
    */
 
-  async refreshSingle(userId: number): Promise<void> {
+  async refreshSingle(userId: number): Promise<boolean> {
     const user = await this.userRepo.findOne({
       where: { id: userId },
       relations: ['boost'],
@@ -575,7 +640,7 @@ export class FeatureStoreService implements OnModuleInit {
 
     if (!user) {
       this.logger.warn(`User ${userId} not found, skipping refresh`);
-      return;
+      return false;
     }
 
     const [personality, metrics, existing] = await Promise.all([
@@ -615,7 +680,7 @@ export class FeatureStoreService implements OnModuleInit {
       this.logger.warn(
         `Feature refresh skipped for user ${userId}: canonical intelligence metrics are unavailable`,
       );
-      return;
+      return false;
     }
 
     const profileVector = await this.encodeProfile(user);
@@ -715,6 +780,8 @@ export class FeatureStoreService implements OnModuleInit {
         `activeDays=${metrics.activeDays}, ` +
         `matchRate=${metrics.matchRate.toFixed(3)}`,
     );
+
+    return true;
   }
 
   // ─── Preference Learning ──────────────────────────────────────────────────
@@ -872,7 +939,10 @@ export class FeatureStoreService implements OnModuleInit {
       !Number.isSafeInteger(userId) ||
       userId <= 0 ||
       !Array.isArray(targetProfileVector) ||
-      !targetProfileVector.every(Number.isFinite) ||
+      targetProfileVector.length !== VECTOR_DIMS.preference ||
+      !targetProfileVector.every(
+        (value) => typeof value === 'number' && Number.isFinite(value),
+      ) ||
       !Number.isFinite(weight) ||
       weight < 0
     ) {
@@ -885,9 +955,7 @@ export class FeatureStoreService implements OnModuleInit {
     }
 
     const dimension = VECTOR_DIMS.preference;
-
-    const target = targetProfileVector.slice(0, dimension);
-    while (target.length < dimension) target.push(0);
+    const target = [...targetProfileVector];
 
     const result = await this.dataSource.transaction(async (manager) => {
       const featureRepo = manager.getRepository(UserFeatureSnapshot);
@@ -916,19 +984,43 @@ export class FeatureStoreService implements OnModuleInit {
         };
       }
 
-      const positive = (
+      const validateExistingVector = (
+        value: unknown,
+        field: string,
+      ): number[] => {
+        if (value == null) {
+          return new Array(dimension).fill(0);
+        }
+
+        if (
+          !Array.isArray(value) ||
+          value.length !== dimension ||
+          !value.every(
+            (item) => typeof item === 'number' && Number.isFinite(item),
+          )
+        ) {
+          throw new Error(
+            `Invalid ${field} for preference learning user ${userId}`,
+          );
+        }
+
+        return [...value];
+      };
+
+      const positiveSource =
         features.positivePreferenceVector ??
         features.preferenceVector ??
-        features.profileVector ??
-        new Array(dimension).fill(0)
-      ).slice(0, dimension);
+        features.profileVector;
 
-      const negative = (
-        features.negativePreferenceVector ?? new Array(dimension).fill(0)
-      ).slice(0, dimension);
+      const positive = validateExistingVector(
+        positiveSource,
+        'positive preference vector',
+      );
 
-      while (positive.length < dimension) positive.push(0);
-      while (negative.length < dimension) negative.push(0);
+      const negative = validateExistingVector(
+        features.negativePreferenceVector,
+        'negative preference vector',
+      );
 
       const isPositive = direction === 'positive';
 
@@ -1088,6 +1180,7 @@ export class FeatureStoreService implements OnModuleInit {
         `Failed to update preference in Qdrant for ${userId}`,
         error instanceof Error ? error.stack : String(error),
       );
+      throw error;
     }
   }
 
@@ -1170,7 +1263,7 @@ export class FeatureStoreService implements OnModuleInit {
           key: item.key,
           weights: [...item.defaults],
         })
-        .orIgnore()
+        .orUpdate(['key'], ['key'])
         .execute();
 
       // سریال‌سازی تغییرات هم‌زمان روی یک مجموعه وزن.
@@ -1395,11 +1488,13 @@ export class FeatureStoreService implements OnModuleInit {
         !config ||
         Array.isArray(config) ||
         !('size' in config) ||
-        config.size !== SEMANTIC_VECTOR_DIMS
+        config.size !== SEMANTIC_VECTOR_DIMS ||
+        config.distance !== 'Cosine'
       ) {
         this.logger.error(
-          `Semantic Qdrant collection has incompatible dimensions. ` +
-            `Expected ${SEMANTIC_VECTOR_DIMS}; refusing automatic deletion.`,
+          `Semantic Qdrant collection has incompatible vector configuration. ` +
+            `Expected ${SEMANTIC_VECTOR_DIMS} dimensions with Cosine distance; ` +
+            `refusing automatic deletion.`,
         );
       }
     } catch (error) {
@@ -1410,30 +1505,11 @@ export class FeatureStoreService implements OnModuleInit {
     }
   }
 
-  private buildSemanticProfileText(user: Partial<User>): string {
-    const parts = [
-      user.nickname ? `نام نمایشی: ${user.nickname}` : '',
-      user.aboutme ? `درباره من: ${user.aboutme}` : '',
-      user.hobbies_self
-        ? `علایق و سرگرمی‌ها: ${String(user.hobbies_self)}`
-        : '',
-      user.values_self ? `ارزش‌های شخصی: ${String(user.values_self)}` : '',
-      user.city ? `شهر: ${user.city}` : '',
-      user.education ? `تحصیلات: ${String(user.education)}` : '',
-    ];
-
-    return parts
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .join('\n')
-      .slice(0, 6000);
-  }
-
   private async upsertSemanticVector(
     userId: number,
     user: Partial<User>,
   ): Promise<void> {
-    const text = this.buildSemanticProfileText(user);
+    const text = buildSemanticProfileText(user);
 
     // پروفایل خالی نباید embedding جعلی تولید کند.
     if (!text) {
@@ -1441,7 +1517,8 @@ export class FeatureStoreService implements OnModuleInit {
       return;
     }
 
-    const vector = await this.semanticEmbedding.embedText(text);
+    const embedding = await this.semanticEmbedding.embedTextWithMetadata(text);
+    const vector = embedding.embedding;
 
     if (
       vector.length !== SEMANTIC_VECTOR_DIMS ||
@@ -1460,6 +1537,9 @@ export class FeatureStoreService implements OnModuleInit {
             userId,
             gender: user.gender ?? '',
             city: user.city ?? null,
+            model_name: embedding.modelName,
+            model_version: embedding.modelVersion,
+            dimension: embedding.dimension,
             updatedAt: new Date().toISOString(),
           },
         },

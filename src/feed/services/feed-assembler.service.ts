@@ -17,6 +17,7 @@ import { FeedPromotionService } from './feed-promotion.service';
 import { BuildFeedOptions, FeedItem, FeedUser } from '../types/feed.types';
 import { FeedPhase } from '../types/feed-phase.interface';
 import { UserImage } from '../../user_images/entities/user_image.entity';
+import { UserImageAccessService } from '../../user_images/access/user-image-access.service';
 import { getTargetGender } from '../../common/utils/gender.util';
 
 import {
@@ -42,10 +43,18 @@ export class FeedAssemblerService {
     private readonly relationService: FeedRelationService,
     private readonly promotionService: FeedPromotionService,
     private readonly phaseService: PhaseService,
+    private readonly imageAccess: UserImageAccessService,
   ) {}
 
-  private mapUserToFeed(user: any): FeedUser {
-    const images: UserImage[] = user.userImages ?? [];
+  private async mapUserToFeed(
+    user: any,
+    viewerId: number,
+  ): Promise<FeedUser> {
+    const images: UserImage[] = await this.imageAccess.filterVisibleImages(
+      user.userImages ?? [],
+      Number(user.id),
+      viewerId,
+    );
     const mainImage = images.find((image) => image.isMain) ?? images[0];
 
     const hobbies = Array.isArray(user.hobbies_self)
@@ -145,6 +154,7 @@ export class FeedAssemblerService {
 
   private async addMonetizedCandidates(
     feed: FeedItem[],
+    viewerId: number,
     userIds: number[],
     usedUserIds: Set<number>,
     source: 'boost' | 'vip' | 'credit',
@@ -181,7 +191,7 @@ export class FeedAssemblerService {
       feed.push({
         id: randomUUID(),
         type: 'user',
-        data: this.mapUserToFeed(user),
+        data: await this.mapUserToFeed(user, viewerId),
         priority,
       });
 
@@ -189,8 +199,9 @@ export class FeedAssemblerService {
     }
   }
 
-  private addSuggestionsToFeed(
+  private async addSuggestionsToFeed(
     feed: FeedItem[],
+    viewerId: number,
     suggestions: EnrichedSuggestion[],
     usedUserIds: Set<number>,
     excludeUserIds: Set<number>,
@@ -198,7 +209,18 @@ export class FeedAssemblerService {
     maximumItems: number,
     phase: FeedPhase['phase'],
     requestedCity?: string,
-  ): void {
+  ): Promise<void> {
+    const suggestionUsers = await this.candidateService.getUsersByIds(
+      suggestions.map((suggestion) => Number(suggestion.id)),
+    );
+
+    const suggestionImagesByUserId = new Map(
+      suggestionUsers.map((candidate) => [
+        Number(candidate.id),
+        candidate.userImages ?? [],
+      ]),
+    );
+
     for (const suggestion of suggestions) {
       if (feed.length >= maximumItems) break;
 
@@ -213,7 +235,13 @@ export class FeedAssemblerService {
       feed.push({
         id: randomUUID(),
         type: 'user',
-        data: this.mapUserToFeed(suggestion),
+        data: await this.mapUserToFeed(
+          {
+            ...suggestion,
+            userImages: suggestionImagesByUserId.get(userId) ?? [],
+          },
+          viewerId,
+        ),
         priority: this.scoreSuggestion(suggestion, phase),
       });
 
@@ -284,8 +312,9 @@ export class FeedAssemblerService {
     const feed: FeedItem[] = [];
     const usedUserIds = new Set<number>(excludedIds);
 
-    this.addSuggestionsToFeed(
+      await this.addSuggestionsToFeed(
       feed,
+      userId,
       suggestions as EnrichedSuggestion[],
       usedUserIds,
       excludedIds,
@@ -297,6 +326,7 @@ export class FeedAssemblerService {
 
     await this.addMonetizedCandidates(
       feed,
+      userId,
       boostedIds,
       usedUserIds,
       'boost',
@@ -308,6 +338,7 @@ export class FeedAssemblerService {
 
     await this.addMonetizedCandidates(
       feed,
+      userId,
       vipIds,
       usedUserIds,
       'vip',
@@ -319,6 +350,7 @@ export class FeedAssemblerService {
 
     await this.addMonetizedCandidates(
       feed,
+      userId,
       creditIds,
       usedUserIds,
       'credit',

@@ -18,7 +18,7 @@ import {
 } from 'src/notification/entities/notification.entity';
 import { GroupedMessageDto } from './dto/grouped-message.dto';
 import { User } from 'src/users/entities/user.entity';
-import { getUserAvatar } from 'src/helpers/user-query.helper';
+import { UserImageAccessService } from 'src/user_images/access/user-image-access.service';
 import { formatToJalali } from 'src/helpers/date.utils';
 import { UserEventService } from 'src/user-event/user-event.service';
 import { ModerationService } from 'src/moderation/moderation.service';
@@ -56,6 +56,7 @@ export class MessageService {
     private readonly featureStore: FeatureStoreService,
     private readonly relationStatus: RelationStatusService,
     private readonly personalityService: PersonalityService,
+    private readonly userImageAccessService: UserImageAccessService,
   ) {}
 
   async sendMessage(fromUserId: number, dto: CreateMessageDto) {
@@ -85,12 +86,16 @@ export class MessageService {
       throw new ForbiddenException('کاربر شما را بلاک کرده است');
     }
 
+    const { operationId, ...messageData } = dto;
+
     const moderationResult = await this.moderationService.moderateMessage(
       dto.content,
       fromUserId,
       dto.to_id,
       undefined,
       dto.acceptModerationWarning === true,
+      operationId,
+      'commit',
     );
 
     if (
@@ -156,9 +161,11 @@ export class MessageService {
     }
 
     const message = this.messageRepo.create({
-      ...dto,
+      ...messageData,
       from_id: fromUserId,
       is_free: isFree,
+      moderationStatus:
+        moderationResult.severity === 'low' ? 'approved' : 'flagged',
     });
 
     const saved = await this.messageRepo.save(message);
@@ -269,7 +276,28 @@ export class MessageService {
     });
     if (!message) throw new NotFoundException();
     message.deleted_from = true;
+    message.deleted_to = true;
     return this.messageRepo.save(message);
+  }
+
+  private async getAuthorizedAvatar(
+    owner: User,
+    ownerId: number,
+    viewerId: number,
+  ): Promise<string> {
+    const visibleImages =
+      await this.userImageAccessService.filterVisibleImages(
+        owner.userImages ?? [],
+        ownerId,
+        viewerId,
+      );
+    const avatar =
+      visibleImages.find((image) => image.isMain) ?? visibleImages[0];
+
+    return avatar?.url ??
+      (owner.gender === 'women'
+        ? '/images/defaults/avatar-woman.jpg'
+        : '/images/defaults/avatar-man.jpg');
   }
 
   async getSentGroupedByUser(userId: number): Promise<GroupedMessageDto[]> {
@@ -300,7 +328,7 @@ export class MessageService {
       const targetStatus = userStatusMap.get(toId);
 
       const flags = this.getUserFlagsSync(targetStatus);
-      const avatar = getUserAvatar(userMessages[0].to);
+      const avatar = await this.getAuthorizedAvatar(userMessages[0].to, toId, userId);
 
       if (freeMessages.length > 0 && lastFreeMessage) {
         const { date, time } = formatToJalali(lastFreeMessage.created_at);
@@ -370,7 +398,7 @@ export class MessageService {
       const targetStatus = userStatusMap.get(fromId);
 
       const flags = this.getUserFlagsSync(targetStatus);
-      const avatar = getUserAvatar(userMessages[0].from);
+      const avatar = await this.getAuthorizedAvatar(userMessages[0].from, fromId, userId);
 
       if (freeMessages.length > 0 && lastFreeMessage) {
         const { date, time } = formatToJalali(lastFreeMessage.created_at);
@@ -469,6 +497,7 @@ export class MessageService {
     userId: number,
     content: string,
     acceptModerationWarning = false,
+    operationId?: string,
   ) {
     const message = await this.messageRepo.findOne({
       where: { id: messageId, from_id: userId, read_at: IsNull() },
@@ -482,6 +511,10 @@ export class MessageService {
       content,
       message.from_id,
       message.to_id,
+      undefined,
+      acceptModerationWarning,
+      operationId,
+      'commit',
     );
 
     if (
@@ -591,7 +624,7 @@ export class MessageService {
       ),
       this.messageRepo.update(
         { from_id: userId, deleted_from: false },
-        { deleted_from: true },
+        { deleted_from: true, deleted_to: true },
       ),
     ]);
     return { success: true };
@@ -605,7 +638,7 @@ export class MessageService {
       ),
       this.messageRepo.update(
         { from_id: userId, to_id: targetUserId, deleted_from: false },
-        { deleted_from: true },
+        { deleted_from: true, deleted_to: true },
       ),
     ]);
     return { success: true };
@@ -616,7 +649,6 @@ export class MessageService {
       where: {
         id: messageId,
         from_id: userId,
-        read_at: IsNull(),
       },
     });
 
@@ -627,6 +659,7 @@ export class MessageService {
     }
 
     message.deleted_from = true;
+    message.deleted_to = true;
     await this.messageRepo.save(message);
 
     // لاگ رویداد

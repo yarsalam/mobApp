@@ -17,12 +17,7 @@ export class TelegramHelper {
       );
       return true;
     } catch (err: unknown) {
-      const detail = axios.isAxiosError(err)
-        ? JSON.stringify(err.response?.data ?? err.message)
-        : err instanceof Error
-          ? err.message
-          : String(err);
-      this.logger.error(`Telegram send failed for chatId ${chatId}: ${detail}`);
+      this.logger.error('Telegram send failed; sensitive details suppressed');
       return false;
     }
   }

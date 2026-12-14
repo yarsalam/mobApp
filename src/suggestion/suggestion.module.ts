@@ -15,6 +15,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { UserFeatureSnapshot } from 'src/feature-store/entities/user-feature.entity';
 import { RelationStatusModule } from 'src/relation-status/relation-status.module';
 import { FeatureStoreModule } from 'src/feature-store/feature-store.module';
+import { UserImageAccessModule } from 'src/user_images/access/user-image-access.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { FeatureStoreModule } from 'src/feature-store/feature-store.module';
     RedisModule,
     RelationStatusModule,
     FeatureStoreModule,
+    UserImageAccessModule,
   ],
   providers: [
     SuggestionService,

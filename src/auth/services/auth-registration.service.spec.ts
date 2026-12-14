@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, HttpException, UnauthorizedException } from '@nestjs/common';
 import { describe, expect, it, jest } from '@jest/globals';
 import { AuthRegistrationService } from './auth-registration.service';
 
@@ -17,6 +17,7 @@ function makeService() {
   const usersService = {
     findByPhone: asyncMock<typeof user>().mockResolvedValue(user),
     findById: asyncMock<typeof user>().mockResolvedValue(user),
+    create: asyncMock<typeof user>(),
     update: asyncMock<typeof updatedUser>().mockResolvedValue(updatedUser),
   };
 
@@ -25,6 +26,8 @@ function makeService() {
   };
 
   const userPhonesService = {
+    getOwnedPhoneStatus: asyncMock<{ isVerified: boolean }>()
+      .mockResolvedValue({ isVerified: false }),
     markAsVerified: asyncMock<void>().mockResolvedValue(undefined),
     markAsActived: asyncMock<void>().mockResolvedValue(undefined),
   };
@@ -80,6 +83,7 @@ function makeService() {
     userPhonesService,
     userDeviceService,
     whatsappService,
+    telegramService,
     redis,
     devicePhoneService,
     userEventService,
@@ -88,6 +92,73 @@ function makeService() {
 }
 
 describe('AuthRegistrationService acceptance tests', () => {
+  it('AUTH-005-RACE-UNIT: maps a concurrent duplicate phone insert to HTTP 409', async () => {
+    const ctx = makeService();
+    const existingOwner = {
+      id: 902,
+      phone: 'synthetic-race-phone',
+      status: 'active',
+    };
+
+    ctx.usersService.findByPhone
+      .mockImplementationOnce(async () => null as any)
+      .mockResolvedValueOnce(existingOwner);
+
+    ctx.usersService.create.mockRejectedValue({
+      driverError: { code: 'ER_DUP_ENTRY', errno: 1062 },
+    });
+
+    const req = {
+      headers: { 'user-agent': 'synthetic-test-agent' },
+      clientInfo: { platform: 'mobile' },
+    } as any;
+
+    let thrown: unknown;
+    try {
+      await ctx.service.step1(
+        { phone: 'synthetic-race-phone', platform: 'mobile' } as any,
+        req,
+      );
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(HttpException);
+    expect((thrown as HttpException).getStatus()).toBe(409);
+    expect((thrown as HttpException).getResponse()).toEqual({
+      message: 'ثبت‌نام این شماره هم‌زمان در حال انجام است. لطفاً دوباره تلاش کنید.',
+      code: 'REGISTRATION_CONFLICT',
+    });
+    expect(ctx.usersService.create).toHaveBeenCalledTimes(1);
+    expect(ctx.usersService.findByPhone).toHaveBeenCalledTimes(2);
+    expect(ctx.userDeviceService.findByClientDeviceId).not.toHaveBeenCalled();
+  });
+
+  it('AUTH-010: rejects completion when the selected WhatsApp channel is not verified', async () => {
+    const ctx = makeService();
+    ctx.whatsappService.isVerified.mockResolvedValue(false);
+    ctx.telegramService.isVerified.mockResolvedValue(false);
+
+    await expect(
+      ctx.service.completeVerification(
+        'synthetic-test-phone',
+        'whatsapp',
+        'synthetic-device-123',
+      ),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+
+    expect(ctx.whatsappService.isVerified).toHaveBeenCalledWith(
+      'synthetic-test-phone',
+    );
+    expect(ctx.telegramService.isVerified).not.toHaveBeenCalled();
+    expect(ctx.usersService.findByPhone).toHaveBeenCalledWith(
+      'synthetic-test-phone',
+    );
+    expect(ctx.userDeviceService.findByClientDeviceId).not.toHaveBeenCalled();
+    expect(ctx.userPhonesService.markAsVerified).not.toHaveBeenCalled();
+    expect(ctx.jwtService.sign).not.toHaveBeenCalled();
+  });
+
   it('AUTH-011-A: does not mark the phone verified when the device is missing', async () => {
     const ctx = makeService();
     ctx.userDeviceService.findByClientDeviceId.mockResolvedValue(null);
@@ -95,6 +166,7 @@ describe('AuthRegistrationService acceptance tests', () => {
     await expect(
       ctx.service.completeVerification(
         'synthetic-test-phone',
+        'whatsapp',
         'synthetic-device-123',
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -109,7 +181,8 @@ describe('AuthRegistrationService acceptance tests', () => {
 
     const result = await ctx.service.completeVerification(
       'synthetic-test-phone',
-      'synthetic-device-123',
+      'whatsapp',
+        'synthetic-device-123',
     );
 
     expect(ctx.userDeviceService.findByClientDeviceId).toHaveBeenCalledWith(
@@ -129,7 +202,8 @@ describe('AuthRegistrationService acceptance tests', () => {
       {
         sub: ctx.user.id,
         phone: 'synthetic-test-phone',
-        temporary: true,
+        purpose: 'registration',
+        phoneVerified: true,
       },
       { expiresIn: '30m' },
     );
@@ -163,7 +237,8 @@ describe('AuthRegistrationService acceptance tests', () => {
     const result = await ctx.service.completeProfile(dto as any, {
       sub: ctx.user.id,
       phone: ctx.user.phone,
-      temporary: true,
+      purpose: 'registration',
+      phoneVerified: true,
     });
 
     expect(ctx.usersService.update).toHaveBeenCalledWith(

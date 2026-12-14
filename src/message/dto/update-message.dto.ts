@@ -1,4 +1,4 @@
-import {IsBoolean, IsOptional, IsString, MinLength} from 'class-validator';
+import {IsBoolean, IsOptional, IsString, MinLength, MaxLength} from 'class-validator';
 
 export class UpdateMessageDto {
   @IsString()
@@ -8,4 +8,9 @@ export class UpdateMessageDto {
   @IsOptional()
   @IsBoolean()
   acceptModerationWarning?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  operationId?: string;
 }

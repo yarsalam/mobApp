@@ -1,0 +1,13 @@
+__pycache__
+*.pyc
+.env
+.git
+.vscode
+.idea
+*.log
+*.pkl
+*.h5
+*.pt
+models/
+dataset/
+test/

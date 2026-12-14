@@ -19,8 +19,9 @@ const createService = () => {
     createQueryBuilder: jest.fn(() => messageQuery),
   };
   const llm = { ask: jest.fn<(...args: any[]) => Promise<string>>() };
+  const personalityRepo = { find: jest.fn<(...args: any[]) => Promise<any[]>>() };
   const service = new PersonalityService(
-    {} as any,
+    personalityRepo as any,
     userRepo as any,
     messageRepo as any,
     {} as any,
@@ -28,44 +29,25 @@ const createService = () => {
     {} as any,
     llm as any,
   );
-  return { service, userRepo, messageRepo, messageQuery, llm };
+  return { service, userRepo, personalityRepo, messageRepo, messageQuery, llm };
 };
 
 describe('PersonalityService text consent and OCEAN safeguards', () => {
   it('only grants matching eligibility to validated questionnaire assessments with consent', async () => {
-    const { service, userRepo } = createService();
+    const { service, userRepo, personalityRepo } = createService();
+    const completeOcean = {
+      openness: 0.7,
+      conscientiousness: 0.6,
+      extraversion: 0.5,
+      agreeableness: 0.8,
+      neuroticism: 0.2,
+    };
     userRepo.find.mockResolvedValue([
-      {
-        id: 1,
-        metadata: {
-          personalityAssessment: {
-            source: 'validated_questionnaire',
-            status: 'validated',
-            consentForMatching: true,
-          },
-        },
-      },
-      {
-        id: 2,
-        metadata: {
-          personalityAssessment: {
-            source: 'text_estimate',
-            status: 'validated',
-            consentForMatching: true,
-          },
-        },
-      },
-      {
-        id: 3,
-        metadata: {
-          personalityAssessment: {
-            source: 'validated_questionnaire',
-            status: 'validated',
-            consentForMatching: false,
-          },
-        },
-      },
+      { id: 1, metadata: { personalityAssessment: { source: 'validated_questionnaire', status: 'validated' }, personalityMatchingConsent: { enabled: true, policyVersion: 'personality-matching-v1' } } },
+      { id: 2, metadata: { personalityAssessment: { source: 'text_estimate', status: 'validated' }, personalityMatchingConsent: { enabled: true, policyVersion: 'personality-matching-v1' } } },
+      { id: 3, metadata: { personalityAssessment: { source: 'validated_questionnaire', status: 'validated' }, personalityMatchingConsent: { enabled: false, policyVersion: 'personality-matching-v1' } } },
     ]);
+    personalityRepo.find.mockResolvedValue([{ userId: 1, ...completeOcean }]);
 
     const result = await service.getBatchMatchingEligibility([1, 2, 3, 4]);
 
@@ -99,6 +81,28 @@ describe('PersonalityService text consent and OCEAN safeguards', () => {
     expect(user.metadata.personalityTextAnalysis).toBeUndefined();
     expect(user.metadata.personalityTextAnalysisConsent.enabled).toBe(false);
     expect(userRepo.save).toHaveBeenCalledWith(user);
+  });
+
+  it('stores and revokes Matching consent independently without changing text consent or assessment', async () => {
+    const { service, userRepo, personalityRepo } = createService();
+    const user = {
+      id: 31,
+      metadata: {
+        personalityTextAnalysisConsent: { enabled: true, policyVersion: 'ocean-text-v1' },
+        personalityAssessment: { source: 'validated_questionnaire', status: 'validated' },
+      },
+    };
+    userRepo.findOne.mockResolvedValue(user);
+    userRepo.find.mockResolvedValue([{id: 31, metadata: user.metadata}]);
+    personalityRepo.find.mockResolvedValue([]);
+    await service.setPersonalityMatchingConsent(31, true);
+    expect(user.metadata.personalityMatchingConsent.enabled).toBe(true);
+    expect(user.metadata.personalityTextAnalysisConsent.enabled).toBe(true);
+    expect(user.metadata.personalityAssessment.status).toBe('validated');
+    await service.setPersonalityMatchingConsent(31, false);
+    expect(user.metadata.personalityMatchingConsent.enabled).toBe(false);
+    expect(user.metadata.personalityMatchingConsent.revokedAt).toBeTruthy();
+    expect(user.metadata.personalityTextAnalysisConsent.enabled).toBe(true);
   });
 
   it('does not call the language model when explicit consent is absent', async () => {

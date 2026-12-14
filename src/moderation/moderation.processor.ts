@@ -1,12 +1,11 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
-import { HttpService } from '@nestjs/axios';
-import { firstValueFrom } from 'rxjs';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ModerationLog } from './entities/moderation-log.entity';
 import { User } from '../users/entities/user.entity';
+import { ModerationService } from './moderation.service';
 
 @Processor('moderation')
 export class ModerationProcessor extends WorkerHost {
@@ -17,7 +16,7 @@ export class ModerationProcessor extends WorkerHost {
     private logRepo: Repository<ModerationLog>,
     @InjectRepository(User)
     private userRepo: Repository<User>,
-    private httpService: HttpService,
+    private readonly moderationService: ModerationService,
   ) {
     super();
   }
@@ -35,38 +34,14 @@ export class ModerationProcessor extends WorkerHost {
     }
   }
 
-  private async processLater(data: any) {
+  private async processLater(data: {
+    message: string;
+    senderId: number;
+    receiverId: number;
+    operationId: string;
+  }) {
     this.logger.log(`Processing delayed message from user ${data.senderId}`);
-
-    try {
-      const response = await firstValueFrom(
-        this.httpService.post(`${process.env.AI_MODERATION_URL}/moderate`, {
-          text: data.message,
-          sender_id: data.senderId,
-          receiver_id: data.receiverId,
-        }),
-      );
-
-      const result = response.data;
-
-      if (!result.is_safe) {
-        await this.userRepo
-          .createQueryBuilder()
-          .update(User)
-          .set({
-            trustScore: () => 'GREATEST(0, LEAST(100, "trustScore" - 20))',
-            restrictedUntil: new Date(Date.now() + 24 * 60 * 60 * 1000),
-          })
-          .where('id = :id', { id: data.senderId })
-          .execute();
-        this.logger.warn(
-          `User ${data.senderId} restricted after delayed processing`,
-        );
-      }
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Delayed processing failed: ${message}`);
-    }
+    return this.moderationService.processQueuedModeration(data);
   }
 
   private async moderateAsync(data: any) {
