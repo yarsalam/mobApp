@@ -1,8 +1,10 @@
-import json
 import logging
-from typing import List, Optional, Dict
+from typing import List, Dict
 
-from fastapi import APIRouter, HTTPException
+import os
+import secrets
+
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from core.embedding_client import EmbeddingClient
@@ -19,7 +21,9 @@ rec_service = RecommendationService(embedding_client, redis_client)
 
 class EmbedIn(BaseModel):
     text: str = Field(..., min_length=1)
-    user_id: Optional[int] = None
+
+    class Config:
+        extra = "forbid"
 
 
 class RecommendIn(BaseModel):
@@ -33,27 +37,44 @@ class PredictIn(BaseModel):
     user_b: int
 
 
-@router.post("/embed")
+async def require_ml_service_api_key(
+    supplied_key: str | None = Header(default=None, alias="X-ML-Service-API-Key"),
+):
+    expected_key = os.getenv("ML_SERVICE_API_KEY", "").strip()
+
+    if not expected_key:
+        raise HTTPException(
+            status_code=503,
+            detail="ML service authentication is not configured",
+        )
+
+    if not isinstance(supplied_key, str) or not secrets.compare_digest(
+        expected_key, supplied_key
+    ):
+        raise HTTPException(status_code=401, detail="Invalid ML service API key")
+
+
+@router.post("/embed", dependencies=[Depends(require_ml_service_api_key)])
 async def embed(payload: EmbedIn):
-    # قبلاً text و user_id به‌صورت پارامتر ساده تعریف شده بودند که FastAPI
-    # آن‌ها را query parameter در نظر می‌گیرد نه JSON body — یعنی سمت NestJS
-    # باید با ?text=... صدا می‌زد، نه با body، که با بقیه‌ی endpointها ناهماهنگ بود.
     text = payload.text.strip()
     if not text:
         raise HTTPException(400, "text required")
 
-    emb = await embedding_client.get_embedding(text)
-    if emb is None:
-        raise HTTPException(503, "Embedding service unavailable")
+    result = await embedding_client.get_embedding_with_metadata(text)
+    if result is None:
+        raise HTTPException(503, "Embedding service unavailable or contract invalid")
 
-    if payload.user_id:
-        ttl = settings.EMBEDDING_TTL_DAYS * 86400
-        await redis_client.set(f"emb:user:{payload.user_id}", json.dumps(emb), ex=ttl)
+    return {
+        "embedding": result["embedding"],
+        "model": result["model_name"],
+        "version": result["model_version"],
+        "model_name": result["model_name"],
+        "model_version": result["model_version"],
+        "dimension": result["dimension"],
+    }
 
-    return {"embedding": emb, "model": "embedded_ai", "version": "v3"}
 
-
-@router.post("/recommend")
+@router.post("/recommend", dependencies=[Depends(require_ml_service_api_key)])
 async def recommend(payload: RecommendIn):
     result = await rec_service.get_recommendations(
         user_id=payload.user_id, candidate_ids=payload.candidates, limit=payload.limit
@@ -61,7 +82,7 @@ async def recommend(payload: RecommendIn):
     return result
 
 
-@router.post("/predict")
+@router.post("/predict", dependencies=[Depends(require_ml_service_api_key)])
 async def predict_match(payload: PredictIn):
     score = await rec_service.predict_match_score(payload.user_a, payload.user_b)
     if score is None:
@@ -77,7 +98,10 @@ async def predict_match(payload: PredictIn):
     }
 
 
-@router.post("/internal/track-events")
+@router.post(
+    "/internal/track-events",
+    dependencies=[Depends(require_ml_service_api_key)],
+)
 async def track_events(payload: dict):
     try:
         await rec_service.track_events(payload)
