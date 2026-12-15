@@ -76,7 +76,7 @@ describe('FeatureStoreService personality isolation', () => {
 
 
 describe('FeatureStoreService semantic Qdrant v2 backfill', () => {
-  const createBackfillHarness = (users: any[], complete = null, cursor = null) => {
+  const createBackfillHarness = (users: any[], complete: string | null = null, cursor: string | null = null) => {
     const redis = {
       get: jest.fn(async (key: string) =>
         key === 'semantic_profile_backfill_complete_v2'
@@ -100,7 +100,7 @@ describe('FeatureStoreService semantic Qdrant v2 backfill', () => {
       warn: jest.fn(),
       error: jest.fn(),
     };
-    (service as any).upsertSemanticVector = jest.fn(async () => undefined);
+    (service as any).upsertSemanticVector = jest.fn<(...args: any[]) => Promise<void>>().mockResolvedValue(undefined);
     return {service, redis};
   };
 
