@@ -1476,12 +1476,18 @@ export class FeatureStoreService implements OnModuleInit {
 
   private buildSemanticProfileText(user: Partial<User>): string {
     const parts = [
-      user.nickname ? `نام نمایشی: ${user.nickname}` : '',
       user.aboutme ? `درباره من: ${user.aboutme}` : '',
       user.hobbies_self
-        ? `علایق و سرگرمی‌ها: ${String(user.hobbies_self)}`
+        ? `علایق و سرگرمی‌های شخصی: ${String(user.hobbies_self)}`
         : '',
       user.values_self ? `ارزش‌های شخصی: ${String(user.values_self)}` : '',
+      user.partner_about ? `انتظارات و اهداف رابطه: ${user.partner_about}` : '',
+      user.hobbies_partner
+        ? `علایق مورد انتظار از شریک: ${String(user.hobbies_partner)}`
+        : '',
+      user.values_partner
+        ? `ارزش‌های مشترک مورد انتظار: ${String(user.values_partner)}`
+        : '',
       user.city ? `شهر: ${user.city}` : '',
       user.education ? `تحصیلات: ${String(user.education)}` : '',
     ];
