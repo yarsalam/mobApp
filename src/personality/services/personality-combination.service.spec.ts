@@ -108,7 +108,7 @@ describe('PersonalityCombinationService', () => {
       confidenceCalibration: 'uncalibrated',
       evidenceRecords: [{ sourceId: 'user:7:aboutme' }],
     });
-    expect(user.metadata.personalityCombinedAssessment.latestAssessment).toEqual(
+    expect(user.metadata.personalityAuxiliaryComparison.latestAssessment).toEqual(
       result,
     );
     expect(lockedUserRepo.save).toHaveBeenCalledWith(user);
