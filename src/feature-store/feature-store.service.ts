@@ -1609,7 +1609,12 @@ export class FeatureStoreService implements OnModuleInit {
 
     // پروفایل خالی نباید embedding جعلی تولید کند.
     if (!text) {
-      this.logger.debug(`Skipping empty semantic profile for ${userId}`);
+      // Remove stale embeddings when a user clears all semantic profile fields.
+      await this.qdrant.delete(QDRANT_SEMANTIC_COLLECTION, {
+        wait: true,
+        points: [userId],
+      });
+      this.logger.debug(`Removed empty semantic profile for ${userId}`);
       return;
     }
 
