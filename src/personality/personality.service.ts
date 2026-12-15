@@ -1242,6 +1242,37 @@ export class PersonalityService {
         ? questionnaireAssessment
         : null;
 
+    const combinedAssessment =
+      metadata.personalityCombinedAssessment?.latestAssessment;
+    const currentCombinedEpochs = {
+      ...(currentQuestionnaireAssessment
+        ? {questionnaire: questionnaireConsent.grantedAt}
+        : {}),
+      ...(currentTextAssessment
+        ? {text: textConsent.grantedAt}
+        : {}),
+    };
+    const currentCombinedRefs = {
+      ...(currentQuestionnaireAssessment
+        ? {questionnaire: {
+            assessedAt: currentQuestionnaireAssessment.assessedAt ?? null,
+            instrumentVersion: currentQuestionnaireAssessment.instrumentVersion ?? null,
+          }}
+        : {}),
+      ...(currentTextAssessment
+        ? {text: {
+            assessedAt: currentTextAssessment.assessedAt ?? null,
+            sourceVersion: currentTextAssessment.sourceVersion ?? null,
+          }}
+        : {}),
+    };
+    const combinedIsCurrent =
+      combinedAssessment?.source === 'auxiliary_source_comparison' &&
+      JSON.stringify(combinedAssessment.sourceConsentEpochs ?? {}) ===
+        JSON.stringify(currentCombinedEpochs) &&
+      JSON.stringify(combinedAssessment.sourceAssessmentRefs ?? {}) ===
+        JSON.stringify(currentCombinedRefs);
+
     const eligibility = await this.getBatchMatchingEligibility([userId]);
     return {
       matching: {
@@ -1287,8 +1318,7 @@ export class PersonalityService {
       },
       combined: {
         assessmentStatus:
-          metadata.personalityCombinedAssessment?.latestAssessment?.source ===
-            'auxiliary_source_comparison'
+          combinedIsCurrent
             ? metadata.personalityCombinedAssessment.latestAssessment.status ?? null
             : null,
         assessedAt:
