@@ -28,6 +28,7 @@ type OceanAxis = (typeof OCEAN_AXES)[number];
 const MATCHING_CONSENT_POLICY_VERSION = 'personality-matching-v1';
 const QUESTIONNAIRE_SOURCE = 'validated_questionnaire';
 const TEXT_SOURCE = 'self_authored_profile_and_messages';
+const COMBINED_SOURCE = 'combined_validated_sources';
 
 const REQUIRED_DIMENSION_EVIDENCE = [
   'reliabilityReportId',
@@ -255,6 +256,20 @@ export class PersonalityService {
       sources.push(TEXT_SOURCE);
     }
 
+    const combinedAssessment = metadata?.personalityCombinedAssessment?.latestAssessment;
+    if (
+      sources.includes(QUESTIONNAIRE_SOURCE) &&
+      sources.includes(TEXT_SOURCE) &&
+      combinedAssessment?.source === COMBINED_SOURCE &&
+      combinedAssessment?.status === 'validated' &&
+      hasTierCValidation(combinedAssessment) &&
+      OCEAN_AXES.every((axis) =>
+        isFiniteOceanScore(combinedAssessment?.scores?.[axis]?.score),
+      )
+    ) {
+      sources.push(COMBINED_SOURCE);
+    }
+
     return sources;
   }
 
@@ -265,7 +280,9 @@ export class PersonalityService {
           metadata?.personalityAssessment
         : source === TEXT_SOURCE
           ? metadata?.personalityTextAnalysis?.latestAssessment
-          : null;
+          : source === COMBINED_SOURCE
+            ? metadata?.personalityCombinedAssessment?.latestAssessment
+            : null;
     const validationId = assessment?.validation?.validationId;
     return typeof validationId === 'string' && validationId.trim()
       ? validationId
@@ -285,7 +302,9 @@ export class PersonalityService {
 
     return questionnaireScoresComplete
       ? sources
-      : sources.filter((source) => source !== QUESTIONNAIRE_SOURCE);
+      : sources.filter(
+          (source) => source !== QUESTIONNAIRE_SOURCE && source !== COMBINED_SOURCE,
+        );
   }
 
   async getBatchMatchingEligibility(userIds: number[]): Promise<Map<number, boolean>> {
@@ -323,12 +342,17 @@ export class PersonalityService {
           consent?.validationId === currentValidationId;
         const row = personalityByUser.get(user.id);
         const questionnaireScoresComplete =
-          selectedSource !== QUESTIONNAIRE_SOURCE ||
+          selectedSource !== QUESTIONNAIRE_SOURCE && selectedSource !== COMBINED_SOURCE ||
           OCEAN_AXES.every((axis) => isFiniteOceanScore((row as any)?.[axis] ?? row?.ocean?.[axis]));
+        const combinedAssessment = user.metadata?.personalityCombinedAssessment?.latestAssessment;
+        const combinedScoresComplete =
+          selectedSource !== COMBINED_SOURCE ||
+          OCEAN_AXES.every((axis) => isFiniteOceanScore(combinedAssessment?.scores?.[axis]?.score));
         const eligible =
           user.status === 'active' &&
           sourceIsCurrent &&
-          questionnaireScoresComplete;
+          questionnaireScoresComplete &&
+          combinedScoresComplete;
         return [user.id, eligible];
       }),
     );
@@ -1251,6 +1275,16 @@ export class PersonalityService {
     if (matchingEligible && selectedSource === QUESTIONNAIRE_SOURCE && personality) {
       for (const axis of OCEAN_AXES) {
         const value = (personality as any)[axis] ?? personality.ocean?.[axis];
+        if (isFiniteOceanScore(value)) ocean[axis] = value;
+      }
+    } else if (
+      matchingEligible &&
+      selectedSource === COMBINED_SOURCE &&
+      user?.metadata?.personalityCombinedAssessment?.latestAssessment?.scores
+    ) {
+      const combinedScores = user.metadata.personalityCombinedAssessment.latestAssessment.scores;
+      for (const axis of OCEAN_AXES) {
+        const value = combinedScores[axis]?.score ?? combinedScores[axis];
         if (isFiniteOceanScore(value)) ocean[axis] = value;
       }
     } else if (
