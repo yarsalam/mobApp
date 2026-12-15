@@ -1530,6 +1530,12 @@ export class FeatureStoreService implements OnModuleInit {
         this.logger.log(
           `Created ${QDRANT_SEMANTIC_COLLECTION} (${SEMANTIC_VECTOR_DIMS}D)`,
         );
+        // A newly created collection is empty; invalidate any completion marker
+        // left by a previous collection instance so the idempotent backfill runs.
+        await this.redis.del(
+          'semantic_profile_backfill_cursor_v2',
+          'semantic_profile_backfill_complete_v2',
+        );
         await this.ensureSemanticPayloadIndexes();
         return;
       }
