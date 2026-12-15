@@ -702,7 +702,7 @@ export class PersonalityService {
       'اگر شواهد کافی نیست score را null بگذار و evidence را خالی کن.',
       'هیچ نقل‌قول یا واقعیتی نساز. quote باید دقیقاً از ورودی انتخاب شود.',
       'فقط JSON معتبر و بدون Markdown با این ساختار برگردان:',
-      '{"scores":{"openness":{"score":null,"confidence":0,"evidence":[]},"conscientiousness":{"score":null,"confidence":0,"evidence":[]},"extraversion":{"score":null,"confidence":0,"evidence":[]},"agreeableness":{"score":null,"confidence":0,"evidence":[]},"neuroticism":{"score":null,"confidence":0,"evidence":[]}},"limitations":[]}',
+      '{"scores":{"openness":{"score":null,"confidence":0,"evidence":[{"sourceIndex":0,"quote":"نقل‌قول دقیق از متن"}]},"conscientiousness":{"score":null,"confidence":0,"evidence":[]},"extraversion":{"score":null,"confidence":0,"evidence":[]},"agreeableness":{"score":null,"confidence":0,"evidence":[]},"neuroticism":{"score":null,"confidence":0,"evidence":[]}},"limitations":[]}',
     ].join('\n');
 
     const response = await this.llm.ask({
