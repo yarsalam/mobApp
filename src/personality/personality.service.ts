@@ -1309,6 +1309,8 @@ export class PersonalityService {
     const matchingEligible = eligibility.get(userId) === true;
     const matchingConsent = user?.metadata?.personalityMatchingConsent;
     const selectedSource = matchingEligible ? matchingConsent?.source : null;
+    const combinedAssessment =
+      user?.metadata?.personalityCombinedAssessment?.latestAssessment;
 
     const ocean: Partial<Record<OceanAxis, number>> = {};
     if (matchingEligible && selectedSource === QUESTIONNAIRE_SOURCE && personality) {
@@ -1319,9 +1321,9 @@ export class PersonalityService {
     } else if (
       matchingEligible &&
       selectedSource === COMBINED_SOURCE &&
-      user?.metadata?.personalityCombinedAssessment?.latestAssessment?.scores
+      combinedAssessment?.scores
     ) {
-      const combinedScores = user.metadata.personalityCombinedAssessment.latestAssessment.scores;
+      const combinedScores = combinedAssessment.scores;
       for (const axis of OCEAN_AXES) {
         const value = combinedScores[axis]?.score ?? combinedScores[axis];
         if (isFiniteOceanScore(value)) ocean[axis] = value;
@@ -1369,7 +1371,10 @@ export class PersonalityService {
         ? selectedSource
         : latestTextEstimate?.source ??
           (Object.keys(ocean).length ? 'legacy_unknown' : null),
-      oceanAssessment: latestTextEstimate ?? null,
+      oceanAssessment:
+        matchingEligible && selectedSource === COMBINED_SOURCE
+          ? combinedAssessment ?? null
+          : latestTextEstimate ?? null,
       matchingEligible,
       calibrated: matchingEligible,
       sentiment: personality?.sentiment || 'neutral',
