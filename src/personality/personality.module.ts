@@ -17,6 +17,7 @@ import { PersonalityAIClient } from './services/personality-ai-client.service';
 import { PersonalityWeightService } from './services/personality-weight.service';
 import { PersonalityLearningService } from './services/personality-learning.service';
 import { PersonalityEvidenceService } from './services/personality-evidence.service';
+import { PersonalityCombinationService } from './services/personality-combination.service';
 
 @Module({
   imports: [
@@ -31,8 +32,9 @@ import { PersonalityEvidenceService } from './services/personality-evidence.serv
     PersonalityWeightService,
     PersonalityLearningService,
     PersonalityEvidenceService,
+    PersonalityCombinationService,
     OpenRouterClientService,
   ],
-  exports: [PersonalityService],
+  exports: [PersonalityService, PersonalityCombinationService],
 })
 export class PersonalityModule {}
