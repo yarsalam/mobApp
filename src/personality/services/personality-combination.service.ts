@@ -153,6 +153,7 @@ export class PersonalityCombinationService {
                 instrumentId: current.questionnaire.instrumentId ?? 'bfi-29-fa',
                 instrumentVersion: current.questionnaire.instrumentVersion ?? null,
                 itemSetStatus: current.questionnaire.itemSetStatus ?? 'unknown',
+                status: current.questionnaire.status ?? null,
                 assessedAt: current.questionnaire.assessedAt ?? null,
                 consentGrantedAt: current.epochs.questionnaire,
               },
@@ -163,6 +164,7 @@ export class PersonalityCombinationService {
               text: {
                 source: current.text.source ?? 'self_authored_profile_and_messages',
                 sourceVersion: current.text.sourceVersion ?? null,
+                status: current.text.status ?? null,
                 sourceTypes: current.text.sourceTypes ?? [],
                 input: current.text.input ?? {},
                 assessedAt: current.text.assessedAt ?? null,
@@ -178,6 +180,20 @@ export class PersonalityCombinationService {
         status: 'auxiliary_source_comparison',
         assessedAt: new Date().toISOString(),
         sourceConsentEpochs: current.epochs,
+        sourceAssessmentRefs: {
+          ...(current.questionnaire
+            ? {questionnaire: {
+                assessedAt: current.questionnaire.assessedAt ?? null,
+                instrumentVersion: current.questionnaire.instrumentVersion ?? null,
+              }}
+            : {}),
+          ...(current.text
+            ? {text: {
+                assessedAt: current.text.assessedAt ?? null,
+                sourceVersion: current.text.sourceVersion ?? null,
+              }}
+            : {}),
+        },
         sourceAssessments,
         dimensions: this.createDimensions(current.questionnaire, current.text),
         calibrated: false,
@@ -223,10 +239,25 @@ export class PersonalityCombinationService {
 
     const current = this.currentSources(user.metadata ?? {});
     const stored = user.metadata?.personalityCombinedAssessment?.latestAssessment;
+    const currentAssessmentRefs = {
+      ...(current.questionnaire
+        ? {questionnaire: {
+            assessedAt: current.questionnaire.assessedAt ?? null,
+            instrumentVersion: current.questionnaire.instrumentVersion ?? null,
+          }}
+        : {}),
+      ...(current.text
+        ? {text: {
+            assessedAt: current.text.assessedAt ?? null,
+            sourceVersion: current.text.sourceVersion ?? null,
+          }}
+        : {}),
+    };
     if (
       !stored ||
       stored.source !== 'auxiliary_source_comparison' ||
-      JSON.stringify(stored.sourceConsentEpochs ?? {}) !== JSON.stringify(current.epochs)
+      JSON.stringify(stored.sourceConsentEpochs ?? {}) !== JSON.stringify(current.epochs) ||
+      JSON.stringify(stored.sourceAssessmentRefs ?? {}) !== JSON.stringify(currentAssessmentRefs)
     ) {
       return { enabled: true, assessment: null };
     }
