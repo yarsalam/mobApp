@@ -141,7 +141,7 @@ describe('FeatureStoreService semantic Qdrant v2 backfill', () => {
     ];
     const {service, redis} = createBackfillHarness(users, null, '250');
     (service as any).upsertSemanticVector = jest
-      .fn()
+      .fn<(...args: any[]) => Promise<void>>()
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(new Error('embedding unavailable'));
 
