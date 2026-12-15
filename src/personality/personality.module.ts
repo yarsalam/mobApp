@@ -5,6 +5,8 @@ import { Personality } from './entities/personality.entity';
 import { Payment } from '../payments/entities/payment.entity';
 import { User } from '../users/entities/user.entity';
 import { Message } from '../message/entities/message.entity';
+import { SupportTicket } from '../ai-support/entities/ticket.entity';
+import { TicketMessage } from '../ai-support/entities/ticket-message.entity';
 import { OpenRouterClientService } from '../ai-assistant/llm/openrouter-client.service';
 import { RedisModule } from '../redis/redis.module';
 import { PersonalityController } from './personality.controller';
@@ -12,10 +14,11 @@ import { PersonalityService } from './personality.service';
 import { PersonalityAIClient } from './services/personality-ai-client.service';
 import { PersonalityWeightService } from './services/personality-weight.service';
 import { PersonalityLearningService } from './services/personality-learning.service';
+import { PersonalityEvidenceService } from './services/personality-evidence.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Personality, Payment, User, Message]),
+    TypeOrmModule.forFeature([Personality, Payment, User, Message, SupportTicket, TicketMessage]),
     HttpModule.register({ timeout: 5000 }),
     RedisModule,
   ],
@@ -25,6 +28,7 @@ import { PersonalityLearningService } from './services/personality-learning.serv
     PersonalityAIClient,
     PersonalityWeightService,
     PersonalityLearningService,
+    PersonalityEvidenceService,
     OpenRouterClientService,
   ],
   exports: [PersonalityService],
