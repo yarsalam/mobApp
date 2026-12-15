@@ -596,7 +596,10 @@ export class PersonalityService {
       };
       if (!enabled || sourcesChanged) {
         const matchingConsent = user.metadata?.personalityMatchingConsent;
-        if (matchingConsent?.source === TEXT_SOURCE && matchingConsent.enabled === true) {
+        if (
+          matchingConsent?.enabled === true &&
+          [TEXT_SOURCE, COMBINED_SOURCE].includes(matchingConsent?.source)
+        ) {
           user.metadata = {
             ...(user.metadata ?? {}),
             personalityMatchingConsent: {
@@ -1052,6 +1055,24 @@ export class PersonalityService {
               revokedAt: now,
             },
       };
+      if (!enabled) {
+        const matchingConsent = user.metadata?.personalityMatchingConsent;
+        if (
+          matchingConsent?.enabled === true &&
+          [QUESTIONNAIRE_SOURCE, COMBINED_SOURCE].includes(matchingConsent?.source)
+        ) {
+          user.metadata = {
+            ...(user.metadata ?? {}),
+            personalityMatchingConsent: {
+              ...matchingConsent,
+              enabled: false,
+              source: null,
+              revokedAt: now,
+              updatedAt: now,
+            },
+          };
+        }
+      }
       await repository.save(user);
     });
     return this.getQuestionnaireConsent(userId);
