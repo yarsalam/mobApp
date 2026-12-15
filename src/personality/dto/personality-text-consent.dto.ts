@@ -1,6 +1,6 @@
 import { ArrayUnique, IsArray, IsBoolean, IsIn, IsOptional } from 'class-validator';
 
-const TEXT_SOURCE_SCOPES = ['profile', 'messages', 'support_tickets'] as const;
+const TEXT_SOURCE_SCOPES = ['profile', 'messages', 'support_tickets', 'assistant_prompts'] as const;
 
 export class PersonalityTextConsentDto {
   @IsBoolean()
