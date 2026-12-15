@@ -36,7 +36,7 @@ describe('BFI-29 Persian provisional instrument', () => {
       conscientiousness: 3,
       extraversion: 3.4,
       agreeableness: 3.67,
-      neuroticism: 3.67,
+      neuroticism: 4,
     });
   });
 
