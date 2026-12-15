@@ -627,7 +627,11 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     llm.ask.mockResolvedValue(
       JSON.stringify({
         scores: {
-          openness: { score: 0.8, confidence: 0.9, evidence: [quote] },
+          openness: {
+            score: 0.8,
+            confidence: 0.9,
+            evidence: [{ sourceIndex: 0, quote }],
+          },
           conscientiousness: {
             score: 0.7,
             confidence: 0.9,
