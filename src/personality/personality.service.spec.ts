@@ -158,7 +158,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
           personalityTextAnalysis: {
             latestAssessment: {
               source: 'self_authored_profile_and_messages',
-              status: 'text_estimate_uncalibrated',
+              status: 'validated',
               consentGrantedAt: '2026-12-01T00:00:00.000Z',
               validation: tierCValidation,
               scores: textScores,
