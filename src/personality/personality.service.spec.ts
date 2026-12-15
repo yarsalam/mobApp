@@ -74,6 +74,9 @@ const createService = () => {
   const eventEmitter = {
     emitAsync: jest.fn<(...args: any[]) => Promise<any[]>>().mockResolvedValue([]),
   };
+  const evidenceService = {
+    collect: jest.fn<(...args: any[]) => Promise<any[]>>().mockResolvedValue([]),
+  };
   const service = new PersonalityService(
     personalityRepo as any,
     userRepo as any,
@@ -83,6 +86,7 @@ const createService = () => {
     {} as any,
     llm as any,
     eventEmitter as any,
+    evidenceService as any,
   );
   return {
     service,
@@ -93,6 +97,7 @@ const createService = () => {
     aiClient,
     llm,
     eventEmitter,
+    evidenceService,
   };
 };
 
@@ -127,7 +132,12 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
           personalityAssessment: {
             source: 'validated_questionnaire',
             status: 'validated',
+            consentGrantedAt: '2026-12-01T00:00:00.000Z',
             validation: tierCValidation,
+          },
+          personalityQuestionnaireConsent: {
+            enabled: true,
+            grantedAt: '2026-12-01T00:00:00.000Z',
           },
           personalityMatchingConsent: {
             enabled: true,
@@ -258,10 +268,15 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
         personalityAssessment: {
           source: 'validated_questionnaire',
           status: 'validated',
+          consentGrantedAt: '2026-12-01T00:00:00.000Z',
           validation: {
             ...tierCValidation,
             validationId: 'independent-study-2026-002',
           },
+        },
+        personalityQuestionnaireConsent: {
+          enabled: true,
+          grantedAt: '2026-12-01T00:00:00.000Z',
         },
         personalityMatchingConsent: {
           enabled: true,
@@ -339,7 +354,12 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
         personalityAssessment: {
           source: 'validated_questionnaire',
           status: 'validated',
+          consentGrantedAt: '2026-12-01T00:00:00.000Z',
           validation: tierCValidation,
+        },
+        personalityQuestionnaireConsent: {
+          enabled: true,
+          grantedAt: '2026-12-01T00:00:00.000Z',
         },
       },
     });
@@ -576,7 +596,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
   });
 
   it('rejects invented evidence quotes and never marks a new text estimate matching-eligible', async () => {
-    const { service, userRepo, llm } = createService();
+    const { service, userRepo, llm, evidenceService } = createService();
     const quote = 'این یک شاهد واقعی برای آزمایش است';
     const user = {
       id: 11,
@@ -594,6 +614,16 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       },
     };
     userRepo.findOne.mockResolvedValue(user);
+    evidenceService.collect.mockResolvedValue([
+      {
+        sourceType: 'self_introduction',
+        sourceId: 'user:11:aboutme',
+        sourceCreatedAt: '2026-12-10T10:00:00.000Z',
+        sourceTimeKind: 'updated_at',
+        extractedAt: '2026-12-10T10:01:00.000Z',
+        text: `${quote} ${'متن معرفی تکمیلی برای آزمون شواهد معتبر. '.repeat(10)}`,
+      },
+    ]);
     llm.ask.mockResolvedValue(
       JSON.stringify({
         scores: {
@@ -618,7 +648,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
   });
 
   it('rejects a text assessment when consent is revoked and re-granted during AI processing', async () => {
-    const { service, userRepo, llm, messageQuery } = createService();
+    const { service, userRepo, llm, messageQuery, evidenceService } = createService();
     const firstEpoch = '2026-12-10T10:00:00.000Z';
     const secondEpoch = '2026-12-10T10:02:00.000Z';
     const user = {
@@ -636,6 +666,16 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       },
     };
     userRepo.findOne.mockResolvedValue(user);
+    evidenceService.collect.mockResolvedValue([
+      {
+        sourceType: 'self_introduction',
+        sourceId: 'user:45:aboutme',
+        sourceCreatedAt: '2026-12-10T10:00:00.000Z',
+        sourceTimeKind: 'updated_at',
+        extractedAt: '2026-12-10T10:01:00.000Z',
+        text: 'متن خوداظهاری کافی برای اجرای آزمون دوره رضایت. '.repeat(12),
+      },
+    ]);
     messageQuery.getMany.mockResolvedValue([]);
     llm.ask.mockImplementation(async () => {
       // Simulate revoke followed by a fresh grant while the model is running.
@@ -728,11 +768,11 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     );
     expect(aiClient.analyzeSentiment).toHaveBeenCalledWith(
       expect.any(Array),
-      `42:${grantedAt}`,
+      `42:${grantedAt}:messages,profile`,
     );
     expect(aiClient.analyzeEmotion).toHaveBeenCalledWith(
       expect.any(Array),
-      `42:${grantedAt}`,
+      `42:${grantedAt}:messages,profile`,
     );
     expect(personalityRepo.upsert).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 42 }),
