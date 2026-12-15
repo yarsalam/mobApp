@@ -5,7 +5,6 @@ import { User } from '../../users/entities/user.entity';
 import { Message } from '../../message/entities/message.entity';
 import { SupportTicket, TicketCategory } from '../../ai-support/entities/ticket.entity';
 import { TicketMessage, MessageType } from '../../ai-support/entities/ticket-message.entity';
-import { AssistantConversation } from '../../ai-assistant/entities/assistant-conversation.entity';
 import { AssistantMessage } from '../../ai-assistant/entities/assistant-message.entity';
 
 export type PersonalityTextSourceScope = 'profile' | 'messages' | 'support_tickets' | 'assistant_prompts';
@@ -41,8 +40,6 @@ export class PersonalityEvidenceService {
     private readonly ticketRepo: Repository<SupportTicket>,
     @InjectRepository(TicketMessage)
     private readonly ticketMessageRepo: Repository<TicketMessage>,
-    @InjectRepository(AssistantConversation)
-    private readonly assistantConversationRepo: Repository<AssistantConversation>,
     @InjectRepository(AssistantMessage)
     private readonly assistantMessageRepo: Repository<AssistantMessage>,
   ) {}
@@ -138,7 +135,8 @@ export class PersonalityEvidenceService {
       const prompts = await this.assistantMessageRepo
         .createQueryBuilder('assistantMessage')
         .innerJoin('assistantMessage.conversation', 'conversation')
-        .where('conversation.user_id = :userId', { userId })
+        .innerJoin('conversation.user', 'owner')
+        .where('owner.id = :userId', { userId })
         .andWhere('assistantMessage.sender = :sender', { sender: 'user' })
         .orderBy('assistantMessage.createdAt', 'DESC')
         .take(40)
