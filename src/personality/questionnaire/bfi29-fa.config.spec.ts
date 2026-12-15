@@ -13,7 +13,7 @@ describe('BFI-29 Persian provisional instrument', () => {
     const ids = BFI29_FA_ITEMS.map((item) => item.id);
     expect(BFI29_FA_ITEMS).toHaveLength(29);
     expect(new Set(ids).size).toBe(29);
-    expect(BFI29_FA_INSTRUMENT.itemSetStatus).toBe('provisional_item_set');
+    expect(BFI29_FA_INSTRUMENT.itemSetStatus).toBe('source_matched_item_set');
     expect(BFI29_FA_INSTRUMENT.scoring.matchingEligible).toBe(false);
   });
 
