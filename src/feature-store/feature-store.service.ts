@@ -527,11 +527,11 @@ export class FeatureStoreService implements OnModuleInit {
     try {
       if ((await this.redis.get(completeKey)) === '2') return;
       const cursorValue = await this.redis.get(cursorKey);
-      let skip = Number(cursorValue ?? 0);
-      if (!Number.isSafeInteger(skip) || skip < 0) skip = 0;
+      let lastId = Number(cursorValue ?? 0);
+      if (!Number.isSafeInteger(lastId) || lastId < 0) lastId = 0;
 
       const users = await this.userRepo.find({
-        where: { status: 'active', isCompleted: true },
+        where: { status: 'active', isCompleted: true, id: MoreThan(lastId) },
         select: [
           'id',
           'gender',
@@ -546,7 +546,6 @@ export class FeatureStoreService implements OnModuleInit {
         ],
         order: { id: 'ASC' },
         take: batchSize,
-        skip,
       });
 
       if (users.length === 0) {
@@ -568,23 +567,23 @@ export class FeatureStoreService implements OnModuleInit {
       if (failures > 0) {
         // Keep the cursor on this batch; idempotent Qdrant upserts retry it next run.
         this.logger.warn(
-          `Semantic profile v2 backfill batch at offset ${skip} has ${failures} failures; batch will retry`,
+          `Semantic profile v2 backfill batch after user ${lastId} has ${failures} failures; batch will retry`,
         );
-        await this.redis.set(cursorKey, String(skip), 'EX', 30 * 24 * 60 * 60);
+        await this.redis.set(cursorKey, String(lastId), 'EX', 30 * 24 * 60 * 60);
         return;
       }
 
-      const nextSkip = skip + users.length;
+      const nextLastId = users[users.length - 1].id;
       if (users.length < batchSize) {
         await this.redis.del(cursorKey);
         await this.redis.set(completeKey, '2');
         this.logger.log(
-          `Semantic profile v2 backfill completed: ${nextSkip} active profiles processed`,
+          `Semantic profile v2 backfill completed through user ${nextLastId}`,
         );
       } else {
-        await this.redis.set(cursorKey, String(nextSkip), 'EX', 30 * 24 * 60 * 60);
+        await this.redis.set(cursorKey, String(nextLastId), 'EX', 30 * 24 * 60 * 60);
         this.logger.log(
-          `Semantic profile v2 backfill progress: ${nextSkip} active profiles processed`,
+          `Semantic profile v2 backfill progress through user ${nextLastId}`,
         );
       }
     } catch (error) {
