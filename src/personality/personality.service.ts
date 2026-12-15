@@ -1125,6 +1125,88 @@ export class PersonalityService {
     return assessment;
   }
 
+  async getAdminPersonalityStatus(userId: number) {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'status', 'isCompleted', 'metadata'],
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const metadata = user.metadata ?? {};
+    const matchingConsent = metadata.personalityMatchingConsent ?? {};
+    const textConsent = metadata.personalityTextAnalysisConsent ?? {};
+    const textAssessment = metadata.personalityTextAnalysis?.latestAssessment;
+    const questionnaireConsent = metadata.personalityQuestionnaireConsent ?? {};
+    const questionnaireAssessment =
+      metadata.personalityQuestionnaire?.latestAssessment;
+
+    const activeTextConsent =
+      user.status === 'active' &&
+      user.isCompleted === true &&
+      textConsent.enabled === true &&
+      typeof textConsent.grantedAt === 'string' &&
+      textConsent.grantedAt.trim().length > 0;
+    const currentTextAssessment =
+      activeTextConsent &&
+      textAssessment?.consentGrantedAt === textConsent.grantedAt
+        ? textAssessment
+        : null;
+
+    const activeQuestionnaireConsent =
+      user.status === 'active' &&
+      user.isCompleted === true &&
+      questionnaireConsent.enabled === true &&
+      typeof questionnaireConsent.grantedAt === 'string' &&
+      questionnaireConsent.grantedAt.trim().length > 0;
+    const currentQuestionnaireAssessment =
+      activeQuestionnaireConsent &&
+      questionnaireAssessment?.consentGrantedAt === questionnaireConsent.grantedAt
+        ? questionnaireAssessment
+        : null;
+
+    const eligibility = await this.getBatchMatchingEligibility([userId]);
+    return {
+      matching: {
+        consentEnabled: matchingConsent.enabled === true,
+        assessmentStatus:
+          matchingConsent.source === QUESTIONNAIRE_SOURCE
+            ? metadata.personalityAssessment?.status ?? null
+            : matchingConsent.source === TEXT_SOURCE
+              ? currentTextAssessment?.status ?? null
+              : metadata.personalityAssessment?.status ?? currentTextAssessment?.status ?? null,
+        assessmentSource: matchingConsent.source ?? null,
+        eligible: eligibility.get(userId) === true,
+        consentPolicyVersion: matchingConsent.policyVersion ?? null,
+        consentGrantedAt: matchingConsent.grantedAt ?? null,
+        consentRevokedAt: matchingConsent.revokedAt ?? null,
+      },
+      textAnalysis: {
+        consentEnabled: activeTextConsent,
+        assessmentStatus: currentTextAssessment?.status ?? null,
+        assessedAt: currentTextAssessment?.assessedAt ?? null,
+        calibrated: currentTextAssessment?.calibrated === true,
+        matchingEligible: false,
+        consentPolicyVersion: textConsent.policyVersion ?? null,
+        consentGrantedAt: textConsent.grantedAt ?? null,
+        consentRevokedAt: textConsent.revokedAt ?? null,
+        sourceScopes: Array.isArray(textConsent.sources)
+          ? textConsent.sources
+          : ['profile', 'messages'],
+      },
+      questionnaire: {
+        consentEnabled: activeQuestionnaireConsent,
+        assessmentStatus: currentQuestionnaireAssessment?.status ?? null,
+        assessedAt: currentQuestionnaireAssessment?.assessedAt ?? null,
+        instrumentVersion: currentQuestionnaireAssessment?.instrumentVersion ?? null,
+        itemSetStatus: currentQuestionnaireAssessment?.itemSetStatus ?? null,
+        matchingEligible: false,
+        consentPolicyVersion: questionnaireConsent.policyVersion ?? null,
+        consentGrantedAt: questionnaireConsent.grantedAt ?? null,
+        consentRevokedAt: questionnaireConsent.revokedAt ?? null,
+      },
+    };
+  }
+
   async analyzePersonality(userId: number) {
     const [personality, user] = await Promise.all([
       this.repo.findOne({ where: { userId } }),
