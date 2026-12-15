@@ -248,6 +248,7 @@ export class PersonalityService {
     if (
       hasCurrentTextConsentEpoch &&
       textAssessment?.source === TEXT_SOURCE &&
+      textAssessment?.status === 'validated' &&
       hasTierCValidation(textAssessment) &&
       OCEAN_AXES.every((axis) =>
         isFiniteOceanScore(textAssessment?.scores?.[axis]?.score),
