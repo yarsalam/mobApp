@@ -115,4 +115,6 @@ export const GEO_LNG = {
   max: 64,
 };
 
-export const QDRANT_SEMANTIC_COLLECTION = 'user_semantic_vectors_384';
+// Versioned collection: v2 adds relationship goals and partner-value preferences.
+// The legacy collection is intentionally retained for rollback.
+export const QDRANT_SEMANTIC_COLLECTION = 'user_semantic_vectors_384_v2';
