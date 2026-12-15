@@ -178,3 +178,18 @@ Verification:
 **Evidence boundary:** MySQL integration invokes the production service against a real isolated MySQL instance, but uses a limited `EntitySchema` projection rather than the complete production User entity, relations, and migrations. This is bounded integration evidence, not full production-schema verification. No production DB or real user data was used.
 
 **Disposition:** Package 2 has bounded Unit/Mock, HTTP, and MySQL integration evidence recorded. AI-004 remains OPEN; this does not establish production readiness or release approval.
+
+<!-- AI-004-PERSONALITY-UNIT-24-2026-12-15 -->
+### AI-004 Package — Personality service bounded verification — 2026-12-15
+
+- Backend work branch: `ai-004/text-evidence-engine`.
+- Test-fix commit: `7272f20` (`test(personality): use source-indexed evidence quote fixture`).
+- Local verification reported by the developer after pulling that commit:
+  - `personality.service.spec.ts`: PASS.
+  - `bfi29-fa.config.spec.ts`: PASS.
+  - `feature-store.service.spec.ts`: PASS.
+  - Aggregate: **3 suites, 24/24 tests PASS**.
+  - `npm run build` (`nest build`): PASS.
+- The final failing fixture was corrected to provide evidence in the required `{ sourceIndex, quote }` shape. The production evidence validation was not weakened.
+
+**Evidence boundary:** This is the reported bounded unit-test and build result. It does not establish HTTP/E2E behavior, live DB/Redis/Qdrant operation, scientific Tier-C validation, or production readiness. BFI-29 remains provisional and `matchingEligible: false` until independent Tier-C validation is completed. AI-004 remains OPEN; no release approval is implied.
