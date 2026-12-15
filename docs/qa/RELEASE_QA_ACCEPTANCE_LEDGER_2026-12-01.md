@@ -2399,3 +2399,27 @@ Approval are not implied.
 **Not verified:** Cache/Redis/Qdrant invalidation and stale vector behavior; sentiment/emotion read-path privacy; account resignation/suspension access; deployed HTTP/JWT or mobile behavior; production database/runtime behavior; complete AI-004 acceptance.
 
 **Disposition:** Package 1 implementation and bounded checks recorded. **AI-004 remains OPEN.** This entry does not claim full Matching correctness, production readiness, or release approval.
+
+<!-- AI-004-PACKAGE-2-ACCOUNT-ACCESS-2026-12-15 -->
+## 2026-12-15 — AI-004 Package 2: Account Access
+
+**Implementation commits**
+- `7e537f2d73316edd9fe6d3b0927d2abb5f80fcb0` — `fix(ai): enforce account access eligibility`
+- `75766a8dd5154658607265f9f56ac61f6a39e7d6` — `fix(account): enforce completed profile filtering`
+- `ea1c1dfc6d49f4c87f9f78bebad66fa4336483e4` — `fix(account): enforce strict registration state`
+
+**Latest commit verification:** local HEAD and `origin/ai-004/personality-matching` both reported `ea1c1dfc6d49f4c87f9f78bebad66fa4336483e4`.
+
+**Latest registration test**
+- File: `src/auth/services/auth-registration.account-access.qa-01.spec.ts`
+- Result: 1 suite passed; 18 tests passed.
+- Coverage includes invalid/null/undefined completion states, non-null and unknown account statuses, HTTP 409 for already-completed registration, and rejection before temporary-token issuance for invalid verification state.
+
+**Other recorded Package 2 verification**
+- Earlier focused/bundled run: 6 suites / 59 tests passed.
+- After completed-profile filtering: 7 suites / 67 tests passed.
+- TypeScript build check: PASS.
+- `git diff --check`: PASS.
+
+**Limitations / outstanding acceptance**
+All above Jest results are Unit/Mock evidence. No real HTTP acceptance run or MySQL integration run is recorded for Package 2. Temporary-token HTTP route isolation, DB persistence and atomic completion transition remain open. No claim of full Package 2 closure or AI-004 closure is made.

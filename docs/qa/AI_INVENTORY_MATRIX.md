@@ -137,3 +137,27 @@
 - **Evidence:** targeted PersonalityService Jest suite 17/17 PASS; backend TypeScript build check PASS; `git diff --check` PASS.
 - **Boundary:** targeted Unit/Mock and build evidence only. Cache/Qdrant invalidation, sentiment/emotion read-path privacy, account-access behavior, deployed HTTP and production runtime are outside this package.
 - **Disposition:** AI-004 remains OPEN. This progress note does not establish full AI-004 acceptance or release readiness.
+
+<!-- AI-004-PACKAGE-2-ACCOUNT-ACCESS-2026-12-15 -->
+## AI-004 — Package 2: Account Access — 2026-12-15
+
+**Package status: implementation and Unit/Mock evidence recorded; HTTP/DB verification remains open. AI-004 overall status remains OPEN.**
+
+Scope recorded:
+- Ordinary user access requires `status === 'active'` and `isCompleted === true`.
+- `admin_blocked`, `suspended`, `resigned`, null, unknown, and invalid account states are ineligible for ordinary login, Feed, discovery, and Matching.
+- Incomplete registration continuation is restricted to the temporary registration flow; existing incomplete accounts must have `status === null` and `isCompleted === false`.
+- Successful profile completion is the transition that activates the account.
+- Admin access remains separate and subject to admin route, role, and permission controls.
+
+Evidence commits:
+- `7e537f2` — account access eligibility.
+- `75766a8` — completed profile filtering and registration conflict handling.
+- `ea1c1df` — strict registration state guards and registration Unit/Mock tests.
+
+Verification:
+- Registration account-access spec: 18/18 PASS.
+- TypeScript build check: PASS.
+- `git diff --check`: PASS.
+
+**Not yet verified:** real HTTP behavior, real database persistence/atomicity, temporary-token route isolation in an HTTP environment, and production DB entity/migration behavior.

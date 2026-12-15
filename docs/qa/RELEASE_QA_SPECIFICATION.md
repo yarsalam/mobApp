@@ -1470,3 +1470,20 @@ Retain the passing evidence above. Do not repeat unchanged PASS tests or runtime
 **Evidence boundary:** Jest evidence is targeted Unit/Mock coverage. TypeScript validation establishes build-time type correctness only. This package does not establish deployed HTTP/JWT behavior, mobile integration, production database behavior, Cache/Redis/Qdrant invalidation, sentiment/emotion read-path privacy, account resignation/suspension access controls, or full Matching/runtime correctness.
 
 **Disposition:** This package's bounded implementation and checks are recorded. AI-004 remains OPEN pending its separately scoped remaining packages and acceptance evidence. No release approval is implied.
+
+<!-- AI-004-PACKAGE-2-ACCOUNT-ACCESS-2026-12-15 -->
+## AI-004 Package 2 — Account Access acceptance criteria — 2026-12-15
+
+Ordinary user access must require both `status === 'active'` and `isCompleted === true`. Null, unknown, invalid, `admin_blocked`, `suspended`, and `resigned` states must not gain ordinary-user access.
+
+Registration continuation is a separate temporary flow:
+- Existing incomplete account continuation is allowed only for `status === null` and `isCompleted === false`.
+- `isCompleted === true` at registration step 1 returns HTTP 409 Conflict.
+- Any other invalid completion state or non-null/unknown account status is rejected.
+- Verification must reject invalid account state before OTP completion side effects or temporary-token issuance.
+- Successful profile completion must atomically transition the account to `active` and `isCompleted === true`.
+- Temporary credentials must not authorize ordinary API access; admin access is separately controlled.
+
+Evidence recorded on 2026-12-15: registration Unit/Mock suite 18/18 PASS; TypeScript build check and `git diff --check` PASS. These results do not establish HTTP or real DB acceptance.
+
+**Acceptance remains open pending HTTP and isolated MySQL integration evidence.**

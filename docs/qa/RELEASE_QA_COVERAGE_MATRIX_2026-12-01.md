@@ -894,3 +894,19 @@ Implementation boundary:
 **Boundary:** Unit/Mock and build evidence only. Cache/Qdrant invalidation, sentiment/emotion read paths, account access, deployed HTTP/mobile and production runtime are not covered by this package.
 
 **Overall status:** AI-004 remains OPEN. This supplemental entry does not close or upgrade the overall ID.
+
+<!-- AI-004-PACKAGE-2-ACCOUNT-ACCESS-2026-12-15 -->
+## AI-004 Package 2 — Account Access evidence update — 2026-12-15
+
+**Overall AI-004: OPEN. Package 2: implementation + Unit/Mock evidence; HTTP/DB pending.**
+
+| Area | Evidence | Status | Boundary |
+|---|---|---|---|
+| Account access core | Commit `7e537f2`; related unit suites, including 59 tests across 6 suites in the recorded run | PASS (Unit/Mock) | No HTTP/DB proof |
+| Completed-profile filtering | Commit `75766a8`; 7 suites / 67 tests in the recorded run | PASS (Unit/Mock) | No HTTP/DB proof |
+| Strict registration state | Commit `ea1c1df`; `auth-registration.account-access.qa-01.spec.ts` 18/18 | PASS (Unit/Mock) | No HTTP/DB proof |
+| TypeScript and whitespace validation | Build check and `git diff --check` after strict registration changes | PASS | Static/build checks only |
+| HTTP registration and temporary-token boundaries | Not yet executed | OPEN | Required |
+| MySQL registration/profile-completion integration | Not yet executed | OPEN | Required |
+
+The earlier suite totals are separate recorded runs and must not be added to the 18-test registration suite as one aggregate.
