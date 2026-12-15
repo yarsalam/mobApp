@@ -218,7 +218,15 @@ export class PersonalityService {
 
   private getTierCMatchingSources(metadata: any): string[] {
     const sources: string[] = [];
-    const questionnaire = metadata?.personalityAssessment;
+    const questionnaire =
+      metadata?.personalityQuestionnaire?.latestAssessment ??
+      metadata?.personalityAssessment;
+    const questionnaireConsent = metadata?.personalityQuestionnaireConsent;
+    const hasCurrentQuestionnaireConsentEpoch =
+      questionnaireConsent?.enabled === true &&
+      typeof questionnaireConsent?.grantedAt === 'string' &&
+      questionnaireConsent.grantedAt.trim().length > 0 &&
+      questionnaire?.consentGrantedAt === questionnaireConsent.grantedAt;
     const textAssessment = metadata?.personalityTextAnalysis?.latestAssessment;
     const textConsent = metadata?.personalityTextAnalysisConsent;
     const hasCurrentTextConsentEpoch =
@@ -228,6 +236,7 @@ export class PersonalityService {
       textAssessment?.consentGrantedAt === textConsent.grantedAt;
 
     if (
+      hasCurrentQuestionnaireConsentEpoch &&
       questionnaire?.source === QUESTIONNAIRE_SOURCE &&
       questionnaire?.status === 'validated' &&
       hasTierCValidation(questionnaire)
@@ -252,7 +261,8 @@ export class PersonalityService {
   private getValidationIdForSource(metadata: any, source: string): string | null {
     const assessment =
       source === QUESTIONNAIRE_SOURCE
-        ? metadata?.personalityAssessment
+        ? metadata?.personalityQuestionnaire?.latestAssessment ??
+          metadata?.personalityAssessment
         : source === TEXT_SOURCE
           ? metadata?.personalityTextAnalysis?.latestAssessment
           : null;
