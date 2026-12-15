@@ -162,19 +162,9 @@ export class MessageService {
     });
 
     const saved = await this.messageRepo.save(message);
-    // 📊 آپدیت Personality
-    void this.messageRepo
-      .find({
-        where: { from_id: fromUserId },
-        order: { created_at: 'DESC' },
-        take: 20,
-      })
-      .then((recentMessages) => {
-        const texts = recentMessages.map((m) => m.content);
-        this.personalityService
-          .updateFromMessages(fromUserId, texts)
-          .catch(() => {});
-      });
+    // تحلیل اختیاری پیام‌ها فقط در صورت رضایت فعال انجام می‌شود.
+    // خود PersonalityService پیام‌های متعلق به فرستنده و حذف‌نشده را می‌خواند.
+    void this.personalityService.updateFromMessages(fromUserId).catch(() => {});
     // Room name normalized
     const room = ChatGateway.getRoomName(saved.from_id, saved.to_id);
     this.chatGateway.emitNewMessage(room, saved);

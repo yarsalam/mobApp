@@ -14,6 +14,7 @@ export interface RevenueScore {
     mutualPreferenceFit: number;
     profileFit: number;
     personalityFit: number;
+    personalityIncluded: boolean;
     behaviorFit: number;
     geoFit: number;
     trustFit: number;
@@ -153,10 +154,18 @@ export class RevenueScorerService {
           candidate.profileVector ?? [],
         );
 
-        const personalityFit = this.vectorAgreement(
-          userFeatures.personalityVector ?? [],
-          candidate.personalityVector ?? [],
-        );
+        const userPersonality = userFeatures.personalityVector ?? [];
+        const candidatePersonality = candidate.personalityVector ?? [];
+        const personalityIncluded =
+          userFeatures.personalityMatchingEligible === true &&
+          candidate.personalityMatchingEligible === true &&
+          userPersonality.length === 5 &&
+          candidatePersonality.length === 5 &&
+          userPersonality.every(Number.isFinite) &&
+          candidatePersonality.every(Number.isFinite);
+        const personalityFit = personalityIncluded
+          ? this.vectorAgreement(userPersonality, candidatePersonality)
+          : 0;
 
         const behaviorFit = this.cosine01(
           userFeatures.behaviorVector ?? [],
@@ -194,18 +203,84 @@ export class RevenueScorerService {
 
         const phaseFit = this.clamp(phaseMultiplier / 1.05, 0, 1);
 
-        const compatibilityScore = this.clamp(
-          mutualPreferenceFit * 0.35 +
-            profileFit * 0.15 +
-            personalityFit * 0.15 +
-            behaviorFit * 0.1 +
-            geoFit * 0.1 +
-            trustFit * 0.05 +
-            probabilityFit * 0.07 +
-            phaseFit * 0.03,
+        // One shared scorer is used for every pair. Personality contributes
+        // only when BOTH users have current tier-C validation and independent
+        // Matching consent; otherwise its 0.15 weight is removed and the
+        // remaining weights are normalized back to 1.0.
+        const userPreference = userFeatures.preferenceVector?.length
+          ? userFeatures.preferenceVector
+          : (userFeatures.profileVector ?? []);
+        const candidatePreference = candidate.preferenceVector?.length
+          ? candidate.preferenceVector
+          : (candidate.profileVector ?? []);
+        const mutualPreferenceAvailable =
+          this.hasUsableVector(userPreference, 10) &&
+          this.hasUsableVector(candidatePreference, 10) &&
+          this.hasUsableVector(userFeatures.profileVector ?? [], 10) &&
+          this.hasUsableVector(candidate.profileVector ?? [], 10);
+        const profileAvailable =
+          this.hasUsableVector(userFeatures.profileVector ?? [], 10) &&
+          this.hasUsableVector(candidate.profileVector ?? [], 10);
+        const behaviorAvailable =
+          this.hasUsableVector(userFeatures.behaviorVector ?? [], 5) &&
+          this.hasUsableVector(candidate.behaviorVector ?? [], 5);
+        const geoAvailable =
+          this.hasUsableVector(userFeatures.geoVector ?? [], 2) &&
+          this.hasUsableVector(candidate.geoVector ?? [], 2);
+        const trustAvailable =
+          featuresMap.has(candidateId) &&
+          typeof candidate.trustScore === 'number' &&
+          Number.isFinite(candidate.trustScore) &&
+          candidate.trustScore >= 0 &&
+          candidate.trustScore <= 100;
+        const probabilityAvailable =
+          featuresMap.has(candidateId) &&
+          this.isProbability(candidate.matchProbability) &&
+          this.isProbability(candidate.responseProbability);
+        const phaseAvailable =
+          featuresMap.has(safeUserId) &&
+          featuresMap.has(candidateId) &&
+          ['cold', 'warm', 'hot'].includes(userPhase) &&
+          ['cold', 'warm', 'hot'].includes(candidatePhase);
+
+        // Only evidence-backed components participate. When personality is
+        // unavailable for either side, it is omitted and all remaining
+        // available components are renormalized over their actual total weight.
+        const activeWeights = {
+          ...(mutualPreferenceAvailable ? { mutualPreferenceFit: 0.35 } : {}),
+          ...(profileAvailable ? { profileFit: 0.15 } : {}),
+          ...(personalityIncluded ? { personalityFit: 0.15 } : {}),
+          ...(behaviorAvailable ? { behaviorFit: 0.1 } : {}),
+          ...(geoAvailable ? { geoFit: 0.1 } : {}),
+          ...(trustAvailable ? { trustFit: 0.05 } : {}),
+          ...(probabilityAvailable ? { probabilityFit: 0.07 } : {}),
+          ...(phaseAvailable ? { phaseFit: 0.03 } : {}),
+        };
+        const activeWeightTotal = Object.values(activeWeights).reduce(
+          (sum, weight) => sum + weight,
           0,
-          1,
         );
+        const weightedScore =
+          (mutualPreferenceAvailable
+            ? mutualPreferenceFit * (activeWeights.mutualPreferenceFit ?? 0)
+            : 0) +
+          (profileAvailable ? profileFit * (activeWeights.profileFit ?? 0) : 0) +
+          (personalityIncluded
+            ? personalityFit * (activeWeights.personalityFit ?? 0)
+            : 0) +
+          (behaviorAvailable
+            ? behaviorFit * (activeWeights.behaviorFit ?? 0)
+            : 0) +
+          (geoAvailable ? geoFit * (activeWeights.geoFit ?? 0) : 0) +
+          (trustAvailable ? trustFit * (activeWeights.trustFit ?? 0) : 0) +
+          (probabilityAvailable
+            ? probabilityFit * (activeWeights.probabilityFit ?? 0)
+            : 0) +
+          (phaseAvailable ? phaseFit * (activeWeights.phaseFit ?? 0) : 0);
+        const compatibilityScore =
+          activeWeightTotal > 0
+            ? this.clamp(weightedScore / activeWeightTotal, 0, 1)
+            : 0;
 
         const ltv = Math.max(0, this.safeNumber(candidate.avgLTV, 0));
 
@@ -237,6 +312,7 @@ export class RevenueScorerService {
             mutualPreferenceFit,
             profileFit,
             personalityFit,
+            personalityIncluded,
             behaviorFit,
             geoFit,
             trustFit,
@@ -252,6 +328,24 @@ export class RevenueScorerService {
     );
 
     return scores.sort((a, b) => b.decisionScore - a.decisionScore);
+  }
+
+  private hasUsableVector(vector: number[], expectedLength: number): boolean {
+    return (
+      Array.isArray(vector) &&
+      vector.length === expectedLength &&
+      vector.every(Number.isFinite) &&
+      vector.some((value) => value !== 0)
+    );
+  }
+
+  private isProbability(value: unknown): value is number {
+    return (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      value >= 0 &&
+      value <= 1
+    );
   }
 
   private calculateMutualPreferenceFit(
@@ -295,17 +389,16 @@ export class RevenueScorerService {
   }
 
   private vectorAgreement(a: number[], b: number[]): number {
-    if (!a.length || !b.length) return 0.5;
+    if (
+      a.length !== 5 ||
+      b.length !== 5 ||
+      !a.every(Number.isFinite) ||
+      !b.every(Number.isFinite)
+    ) {
+      return 0;
+    }
 
-    // All-zero personality segment means no validated questionnaire evidence.
-    // Treat the missing comparison neutrally instead of rewarding two unknowns.
-    const hasUsableValues = (vector: number[]) =>
-      vector.some((value) => Number.isFinite(value) && value !== 0);
-    if (!hasUsableValues(a) || !hasUsableValues(b)) return 0.5;
-
-    const length = Math.min(a.length, b.length);
-
-    if (length === 0) return 0.5;
+    const length = 5;
 
     let totalDifference = 0;
 
@@ -344,43 +437,39 @@ export class RevenueScorerService {
   }
 
   private probability(value: unknown, fallback: number): number {
-    const parsed = Number(value);
-
-    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
-      return fallback;
-    }
-
-    return parsed;
+    return this.isProbability(value) ? value : fallback;
   }
 
   private calculateConfidence(
     user: UserFeatureSnapshot,
     candidate: UserFeatureSnapshot,
   ): number {
-    const checks = [
-      [user.profileVector, candidate.profileVector],
-      [user.preferenceVector, candidate.preferenceVector],
-      [
-        user.personalityVector?.some((value) => Number.isFinite(value) && value !== 0)
-          ? user.personalityVector
-          : undefined,
-        candidate.personalityVector?.some((value) => Number.isFinite(value) && value !== 0)
-          ? candidate.personalityVector
-          : undefined,
-      ],
-      [user.behaviorVector, candidate.behaviorVector],
-      [user.geoVector, candidate.geoVector],
-    ];
+    const available = [
+      this.hasUsableVector(user.profileVector ?? [], 10) &&
+        this.hasUsableVector(candidate.profileVector ?? [], 10),
+      this.hasUsableVector(
+        user.preferenceVector?.length ? user.preferenceVector : user.profileVector ?? [],
+        10,
+      ) &&
+        this.hasUsableVector(
+          candidate.preferenceVector?.length
+            ? candidate.preferenceVector
+            : candidate.profileVector ?? [],
+          10,
+        ),
+      user.personalityMatchingEligible === true &&
+        candidate.personalityMatchingEligible === true &&
+        user.personalityVector?.length === 5 &&
+        candidate.personalityVector?.length === 5 &&
+        user.personalityVector.every(Number.isFinite) &&
+        candidate.personalityVector.every(Number.isFinite),
+      this.hasUsableVector(user.behaviorVector ?? [], 5) &&
+        this.hasUsableVector(candidate.behaviorVector ?? [], 5),
+      this.hasUsableVector(user.geoVector ?? [], 2) &&
+        this.hasUsableVector(candidate.geoVector ?? [], 2),
+    ].filter(Boolean).length;
 
-    const available = checks.filter(
-      ([a, b]) =>
-        Array.isArray(a) &&
-        Array.isArray(b) &&
-        (a as number[]).length > 0 &&
-        (b as number[]).length > 0,
-    ).length;
-
-    return this.clamp(0.25 + (available / checks.length) * 0.75, 0, 1);
+    return this.clamp(available / 5, 0, 1);
   }
 
   private async getPhaseMultiplier(

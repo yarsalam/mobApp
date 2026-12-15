@@ -38,10 +38,15 @@ export class UserDiscoveryService {
     if (requestingUserId !== null) {
       // ← مستقیم از repo می‌خونیم، نه از UsersService
       const currentUser = await this.userRepository.findOne({
-        where: { id: requestingUserId },
-        select: ['id', 'gender'],
+        where: {
+          id: requestingUserId,
+          status: 'active',
+          isCompleted: true,
+        },
+        select: ['id', 'gender', 'status', 'isCompleted'],
       });
-      const targetGender = getTargetGender(currentUser?.gender);
+      if (!currentUser) return [];
+      const targetGender = getTargetGender(currentUser.gender);
       query.andWhere('user.gender = :gender', { gender: targetGender });
       query.andWhere('user.id != :id', { id: requestingUserId });
     }
@@ -60,10 +65,15 @@ export class UserDiscoveryService {
 
     if (requestingUserId !== null) {
       const currentUser = await this.userRepository.findOne({
-        where: { id: requestingUserId },
-        select: ['id', 'gender'],
+        where: {
+          id: requestingUserId,
+          status: 'active',
+          isCompleted: true,
+        },
+        select: ['id', 'gender', 'status', 'isCompleted'],
       });
-      const targetGender = getTargetGender(currentUser?.gender);
+      if (!currentUser) return [];
+      const targetGender = getTargetGender(currentUser.gender);
       query.andWhere('user.gender = :gender', { gender: targetGender });
       query.andWhere('user.id != :id', { id: requestingUserId });
     }
@@ -108,9 +118,8 @@ export class UserDiscoveryService {
       );
     }
 
-    if (options.onlyCompleted) {
-      query.andWhere('user.isCompleted = true');
-    }
+    // Discovery candidates must always have a completed profile.
+    query.andWhere('user.isCompleted = true');
 
     // فقط آنلاین‌ها
     if (options.onlyOnline) {

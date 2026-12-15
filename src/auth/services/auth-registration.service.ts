@@ -7,6 +7,7 @@ import {
   InternalServerErrorException,
   Logger,
   ForbiddenException,
+  ConflictException,
 } from '@nestjs/common';
 import { performance } from 'perf_hooks';
 import { Request } from 'express';
@@ -32,6 +33,7 @@ import { EventType } from 'src/user-event/type/event-type.enum';
 type InternalUpdateData = Partial<UpdateUserDto> & {
   password?: string;
   isCompleted?: boolean;
+  status?: 'active' | 'suspended' | 'resigned' | 'admin_blocked';
 };
 @Injectable()
 export class AuthRegistrationService {
@@ -68,15 +70,17 @@ export class AuthRegistrationService {
       );
       t = mark('findByPhone', t);
 
-      if (existingUser?.status === 'admin_blocked') {
-        throw new ForbiddenException('حساب شما مسدود شده است');
+      if (existingUser && existingUser.status !== null) {
+        throw new ForbiddenException('وضعیت حساب اجازه ادامه ثبت‌نام را نمی‌دهد');
       }
-
-      if (existingUser?.isCompleted) {
+      if (existingUser?.isCompleted === true) {
         throw new HttpException(
           { message: 'این شماره قبلاً ثبت‌نام کرده.', code: 'EXISTING_USER' },
           HttpStatus.CONFLICT,
         );
+      }
+      if (existingUser && existingUser.isCompleted !== false) {
+        throw new ForbiddenException('حساب در وضعیت مجاز برای ادامه ثبت‌نام نیست');
       }
 
       // ── ۲) create یا update user ─────────────────────────────────────
@@ -196,6 +200,12 @@ export class AuthRegistrationService {
     if (!user) {
       throw new UnauthorizedException('کاربر در مرحله ۱ ثبت نشده است');
     }
+    if (user.status !== null) {
+      throw new ForbiddenException('وضعیت حساب اجازه ادامه ثبت‌نام را نمی‌دهد');
+    }
+    if (user.isCompleted !== false) {
+      throw new ForbiddenException('حساب در وضعیت مجاز برای تأیید ثبت‌نام نیست');
+    }
 
     await this.userPhonesService.markAsVerified(user.id, phone);
 
@@ -242,8 +252,18 @@ export class AuthRegistrationService {
 
       const user = await this.usersService.findById(userId);
       if (!user) throw new UnauthorizedException('کاربر یافت نشد');
-      if (user?.status === 'admin_blocked') {
-        throw new ForbiddenException('حساب شما مسدود شده است');
+      if (user.status !== null || user.isCompleted !== false) {
+        throw new ForbiddenException(
+          'حساب در وضعیت مجاز برای تکمیل ثبت‌نام نیست',
+        );
+      }
+      if (
+        user.status !== null && user.status !== undefined
+      ) {
+        throw new ForbiddenException('وضعیت حساب اجازه تکمیل پروفایل را نمی‌دهد');
+      }
+      if (user.isCompleted) {
+        throw new ForbiddenException('پروفایل قبلاً تکمیل شده است');
       }
       const changedFields: string[] = [];
       if (dto.nickname !== undefined) changedFields.push('nickname');
@@ -290,6 +310,7 @@ export class AuthRegistrationService {
         values_partner: dto.values_partner,
         hobbies_partner: dto.hobbies_partner,
         isCompleted: true,
+        status: 'active',
       };
 
       if (dto.password?.trim()) {
@@ -302,9 +323,9 @@ export class AuthRegistrationService {
         changedFields.push('acquisitionSource');
       }
 
-      const updatedUser = await this.usersService.update(userId, updateData);
+      const updatedUser = await this.usersService.completeRegistrationProfile(userId, updateData);
       if (!updatedUser)
-        throw new InternalServerErrorException('به‌روزرسانی ناموفق');
+        throw new ConflictException('وضعیت حساب تغییر کرده یا ثبت‌نام قبلاً تکمیل شده است');
 
       const events: Promise<any>[] = [
         this.phaseService.learnFromFeedback(userId, 'profile_completed'),

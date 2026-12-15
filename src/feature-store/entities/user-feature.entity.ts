@@ -2,6 +2,9 @@ import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 
 @Entity('user_feature_snapshots')
 export class UserFeatureSnapshot {
+  /** Runtime-only pairwise eligibility; derived from current consent + Tier-C validation. */
+  personalityMatchingEligible?: boolean;
+
   @PrimaryColumn()
   userId: number;
 
