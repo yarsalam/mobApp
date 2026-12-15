@@ -208,7 +208,7 @@ export class PersonalityCombinationService {
         ],
       };
 
-      const previous = metadata.personalityCombinedAssessment ?? {};
+      const previous = metadata.personalityAuxiliaryComparison ?? {};
       const history = Array.isArray(previous.assessmentHistory)
         ? [...previous.assessmentHistory]
         : [];
@@ -216,7 +216,7 @@ export class PersonalityCombinationService {
 
       user.metadata = {
         ...metadata,
-        personalityCombinedAssessment: {
+        personalityAuxiliaryComparison: {
           ...previous,
           assessmentHistory: [...history, assessment].slice(-10, -1),
           latestAssessment: assessment,
@@ -238,7 +238,7 @@ export class PersonalityCombinationService {
     }
 
     const current = this.currentSources(user.metadata ?? {});
-    const stored = user.metadata?.personalityCombinedAssessment?.latestAssessment;
+    const stored = user.metadata?.personalityAuxiliaryComparison?.latestAssessment;
     const currentAssessmentRefs = {
       ...(current.questionnaire
         ? {questionnaire: {
