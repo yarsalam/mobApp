@@ -171,7 +171,7 @@ export class RevenueScorerService {
           : 0;
         const semanticScore = semanticScores.get(candidateId);
         const semanticIncluded = this.isProbability(semanticScore);
-        const semanticFit = semanticIncluded ? semanticScore : 0;
+        const semanticFit = semanticIncluded ? (semanticScore as number) : 0;
 
         const behaviorFit = this.cosine01(
           userFeatures.behaviorVector ?? [],
@@ -481,7 +481,7 @@ export class RevenueScorerService {
       semanticAvailable,
     ].filter(Boolean).length;
 
-    return this.clamp(available / 5, 0, 1);
+    return this.clamp(available / 6, 0, 1);
   }
 
   private async getPhaseMultiplier(
