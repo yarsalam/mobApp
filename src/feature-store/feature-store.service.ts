@@ -515,6 +515,80 @@ export class FeatureStoreService implements OnModuleInit {
    * TODO: وقتی کاربران > 10K شدند، Cron را حذف کن
    *       و به جای آن از refreshSingle (event-driven) استفاده کن.
    */
+  @Cron('*/5 * * * *')
+  async backfillSemanticProfilesV2(): Promise<void> {
+    const lockKey = 'lock:semantic_profile_backfill_v2';
+    const cursorKey = 'semantic_profile_backfill_cursor_v2';
+    const batchSize = 250;
+    const locked = await this.redis.set(lockKey, '1', 'EX', 600, 'NX');
+    if (!locked) return;
+
+    try {
+      const cursorValue = await this.redis.get(cursorKey);
+      let skip = Number(cursorValue ?? 0);
+      if (!Number.isSafeInteger(skip) || skip < 0) skip = 0;
+
+      const users = await this.userRepo.find({
+        where: { status: 'active' },
+        select: [
+          'id',
+          'gender',
+          'aboutme',
+          'hobbies_self',
+          'values_self',
+          'partner_about',
+          'hobbies_partner',
+          'values_partner',
+          'city',
+          'education',
+        ],
+        order: { id: 'ASC' },
+        take: batchSize,
+        skip,
+      });
+
+      if (users.length === 0) {
+        await this.redis.del(cursorKey);
+        this.logger.log('Semantic profile v2 backfill completed; cursor reset');
+        return;
+      }
+
+      const results = await Promise.allSettled(
+        users.map((user) => this.upsertSemanticVector(user.id, user)),
+      );
+      const failures = results.filter((result) => result.status === 'rejected').length;
+
+      if (failures > 0) {
+        // Keep the cursor on this batch; idempotent Qdrant upserts retry it next run.
+        this.logger.warn(
+          `Semantic profile v2 backfill batch at offset ${skip} has ${failures} failures; batch will retry`,
+        );
+        await this.redis.set(cursorKey, String(skip), 'EX', 30 * 24 * 60 * 60);
+        return;
+      }
+
+      const nextSkip = skip + users.length;
+      if (users.length < batchSize) {
+        await this.redis.del(cursorKey);
+        this.logger.log(
+          `Semantic profile v2 backfill completed: ${nextSkip} active profiles processed`,
+        );
+      } else {
+        await this.redis.set(cursorKey, String(nextSkip), 'EX', 30 * 24 * 60 * 60);
+        this.logger.log(
+          `Semantic profile v2 backfill progress: ${nextSkip} active profiles processed`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        'Semantic profile v2 backfill failed',
+        error instanceof Error ? error.stack : String(error),
+      );
+    } finally {
+      await this.redis.del(lockKey);
+    }
+  }
+
   @Cron('*/35 * * * *')
   async refreshAllFeatures(): Promise<void> {
     const lockKey = 'lock:refresh_features';
@@ -1530,6 +1604,7 @@ export class FeatureStoreService implements OnModuleInit {
             userId,
             gender: user.gender ?? '',
             city: user.city ?? null,
+            semanticProfileVersion: 2,
             updatedAt: new Date().toISOString(),
           },
         },
