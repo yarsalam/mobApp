@@ -553,10 +553,14 @@ export class FeatureStoreService implements OnModuleInit {
         return;
       }
 
-      const results = await Promise.allSettled(
-        users.map((user) => this.upsertSemanticVector(user.id, user)),
-      );
-      const failures = results.filter((result) => result.status === 'rejected').length;
+      let failures = 0;
+      for (let offset = 0; offset < users.length; offset += REFRESH_CONCURRENCY) {
+        const batch = users.slice(offset, offset + REFRESH_CONCURRENCY);
+        const results = await Promise.allSettled(
+          batch.map((user) => this.upsertSemanticVector(user.id, user)),
+        );
+        failures += results.filter((result) => result.status === 'rejected').length;
+      }
 
       if (failures > 0) {
         // Keep the cursor on this batch; idempotent Qdrant upserts retry it next run.
