@@ -186,7 +186,7 @@ export class SafetyUserDetailController {
   // ── Personality ───────────────────────────────────────────────────
   @Get(':id/personality')
   getPersonality(@Param('id', ParseIntPipe) id: number) {
-    return this.personalityService.analyzePersonality(id);
+    return this.personalityService.getAdminPersonalityStatus(id);
   }
 
   @Get(':id/personality/match-debug')
