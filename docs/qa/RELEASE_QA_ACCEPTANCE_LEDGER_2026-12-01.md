@@ -2461,3 +2461,19 @@ All above Jest results are Unit/Mock evidence. No real HTTP acceptance run or My
 The HTTP suite uses a NestJS/Supertest test module with mocked repository/service dependencies; it is not deployed HTTP or production DB end-to-end evidence. The MySQL suite invokes the production service against real isolated MySQL but uses a limited `EntitySchema` projection, not the complete production User entity, relations, or migration chain. No production database or real user data was accessed.
 
 **Disposition:** Package 2 now has bounded Unit/Mock, HTTP, and real-MySQL integration evidence. It does not prove full production-schema behavior, deployment configuration, or production runtime. **AI-004 remains OPEN** pending its other scoped packages and acceptance criteria. No release approval is implied.
+
+<!-- AI-004-PERSONALITY-UNIT-24-2026-12-15 -->
+## AI-004 — Personality service bounded verification — 2026-12-15
+
+**Code/test reference:** `yarsalam/mobApp`, work branch `ai-004/text-evidence-engine`, test-fix commit `7272f20`.
+
+**Developer-reported execution result:**
+- `src/personality/personality.service.spec.ts` — PASS.
+- `src/personality/questionnaire/bfi29-fa.config.spec.ts` — PASS.
+- `src/feature-store/feature-store.service.spec.ts` — PASS.
+- Jest aggregate: **3 suites passed, 24 tests passed, 0 failed**.
+- `npm run build` (`nest build`) — PASS.
+
+**Correction:** The invalid-evidence test fixture now returns source-indexed evidence objects containing `sourceIndex` and `quote`. The production quote-substring/source-index verification was preserved; no relaxation of consent checks or Tier-C requirements was made.
+
+**Acceptance boundary:** Unit/Mock coverage and compilation only. No live HTTP/E2E, full production-schema DB, Redis, Qdrant migration/backfill, scientific validation dataset, independent psychometric assessment, or production Matching comparison is evidenced by this run. BFI-29 remains provisional and `matchingEligible: false` pending independent Tier-C validation. AI-004 remains OPEN; this ledger entry is not release approval.
