@@ -73,3 +73,107 @@ describe('FeatureStoreService personality isolation', () => {
     expect((service as any).refreshSingle).toHaveBeenCalledWith(42);
   });
 });
+
+
+describe('FeatureStoreService semantic Qdrant v2 backfill', () => {
+  const createBackfillHarness = (users: any[], complete = null, cursor = null) => {
+    const redis = {
+      get: jest.fn(async (key: string) =>
+        key === 'semantic_profile_backfill_complete_v2'
+          ? complete
+          : key === 'semantic_profile_backfill_cursor_v2'
+            ? cursor
+            : null,
+      ),
+      set: jest.fn(async () => 'OK'),
+      del: jest.fn(async () => 1),
+    };
+    const service = Object.create(
+      FeatureStoreService.prototype,
+    ) as FeatureStoreService;
+    (service as any).redis = redis;
+    (service as any).userRepo = {
+      find: jest.fn(async () => users),
+    };
+    (service as any).logger = {
+      log: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+    };
+    (service as any).upsertSemanticVector = jest.fn(async () => undefined);
+    return {service, redis};
+  };
+
+  it('creates semantic vectors for an active batch and marks the final batch complete', async () => {
+    const users = [
+      {id: 101, aboutme: 'متن پروفایل اول', gender: 'female'},
+      {id: 102, aboutme: 'متن پروفایل دوم', gender: 'male'},
+    ];
+    const {service, redis} = createBackfillHarness(users);
+
+    await service.backfillSemanticProfilesV2();
+
+    expect((service as any).userRepo.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {status: 'active', isCompleted: true},
+        order: {id: 'ASC'},
+        take: 250,
+        skip: 0,
+      }),
+    );
+    expect((service as any).upsertSemanticVector).toHaveBeenCalledTimes(2);
+    expect((service as any).upsertSemanticVector).toHaveBeenCalledWith(101, users[0]);
+    expect(redis.set).toHaveBeenCalledWith(
+      'semantic_profile_backfill_complete_v2',
+      '2',
+    );
+    expect(redis.del).toHaveBeenCalledWith('semantic_profile_backfill_cursor_v2');
+    expect(redis.del).toHaveBeenCalledWith('lock:semantic_profile_backfill_v2');
+  });
+
+  it('keeps the cursor on the same batch when any vector upsert fails', async () => {
+    const users = [
+      {id: 201, aboutme: 'متن پروفایل اول'},
+      {id: 202, aboutme: 'متن پروفایل دوم'},
+    ];
+    const {service, redis} = createBackfillHarness(users, null, '250');
+    (service as any).upsertSemanticVector = jest
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('embedding unavailable'));
+
+    await service.backfillSemanticProfilesV2();
+
+    expect(redis.set).toHaveBeenCalledWith(
+      'semantic_profile_backfill_cursor_v2',
+      '250',
+      'EX',
+      30 * 24 * 60 * 60,
+    );
+    expect(redis.set).not.toHaveBeenCalledWith(
+      'semantic_profile_backfill_complete_v2',
+      '2',
+    );
+    expect(redis.del).toHaveBeenCalledWith('lock:semantic_profile_backfill_v2');
+  });
+
+  it('does not rescan after the versioned backfill completion marker is present', async () => {
+    const {service, redis} = createBackfillHarness([], '2');
+
+    await service.backfillSemanticProfilesV2();
+
+    expect((service as any).userRepo.find).not.toHaveBeenCalled();
+    expect((service as any).upsertSemanticVector).not.toHaveBeenCalled();
+    expect(redis.del).toHaveBeenCalledWith('lock:semantic_profile_backfill_v2');
+  });
+
+  it('does not run a concurrent backfill when the Redis lock is unavailable', async () => {
+    const {service, redis} = createBackfillHarness([]);
+    redis.set.mockResolvedValueOnce(null as any);
+
+    await service.backfillSemanticProfilesV2();
+
+    expect(redis.get).not.toHaveBeenCalled();
+    expect((service as any).userRepo.find).not.toHaveBeenCalled();
+  });
+});
