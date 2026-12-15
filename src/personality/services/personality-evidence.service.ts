@@ -20,6 +20,7 @@ export interface PersonalityEvidenceDocument {
     | 'assistant_prompt';
   sourceId: string;
   sourceCreatedAt: string | null;
+  sourceTimeKind: 'created_at' | 'updated_at';
   extractedAt: string;
   text: string;
 }
@@ -91,6 +92,7 @@ export class PersonalityEvidenceService {
             sourceType,
             sourceId: `user:${userId}:${field}`,
             sourceCreatedAt: profileDate,
+            sourceTimeKind: 'updated_at',
             extractedAt,
             text,
           });
@@ -125,6 +127,7 @@ export class PersonalityEvidenceService {
           sourceType: 'chat_message',
           sourceId: `message:${message.id}`,
           sourceCreatedAt: this.toIso(message.created_at),
+          sourceTimeKind: 'created_at',
           extractedAt,
           text,
         });
@@ -149,6 +152,7 @@ export class PersonalityEvidenceService {
           sourceType: 'assistant_prompt',
           sourceId: `assistant-message:${prompt.id}`,
           sourceCreatedAt: this.toIso(prompt.createdAt),
+          sourceTimeKind: 'created_at',
           extractedAt,
           text,
         });
@@ -173,6 +177,7 @@ export class PersonalityEvidenceService {
           sourceType: 'support_ticket_description',
           sourceId: `support-ticket:${ticket.id}`,
           sourceCreatedAt: this.toIso(ticket.createdAt),
+          sourceTimeKind: 'created_at',
           extractedAt,
           text,
         });
@@ -199,6 +204,7 @@ export class PersonalityEvidenceService {
           sourceType: 'support_ticket_message',
           sourceId: `ticket-message:${message.id}`,
           sourceCreatedAt: this.toIso(message.createdAt),
+          sourceTimeKind: 'created_at',
           extractedAt,
           text,
         });
