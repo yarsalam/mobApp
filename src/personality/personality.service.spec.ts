@@ -820,4 +820,143 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     expect(personalityRepo.upsert).not.toHaveBeenCalled();
   });
 
+  it('exposes only privacy-safe personality governance status to admins', async () => {
+    const {service, userRepo, personalityRepo} = createService();
+    const user = {
+      id: 91,
+      status: 'active',
+      isCompleted: true,
+      metadata: {
+        personalityQuestionnaireConsent: {
+          enabled: true,
+          grantedAt: '2026-12-10T10:00:00.000Z',
+        },
+        personalityQuestionnaire: {
+          latestAssessment: {
+            status: 'auxiliary_only_unvalidated',
+            instrumentVersion: 'bfi29-fa-minaei-hassani-1401-v1',
+            itemSetStatus: 'source_matched_item_set',
+            assessedAt: '2026-12-10T10:05:00.000Z',
+            consentGrantedAt: '2026-12-10T10:00:00.000Z',
+            answers: {2: 5},
+            scores: {openness: 4.2},
+          },
+        },
+        personalityTextAnalysisConsent: {
+          enabled: true,
+          grantedAt: '2026-12-11T10:00:00.000Z',
+        },
+        personalityTextAnalysis: {
+          latestAssessment: {
+            source: 'self_authored_profile_and_messages',
+            sourceVersion: 'text-evidence-v2',
+            status: 'text_estimate_uncalibrated',
+            assessedAt: '2026-12-11T10:05:00.000Z',
+            consentGrantedAt: '2026-12-11T10:00:00.000Z',
+            scores: {openness: {score: 0.7}},
+          },
+        },
+        personalityAuxiliaryComparison: {
+          latestAssessment: {
+            source: 'auxiliary_source_comparison',
+            status: 'auxiliary_source_comparison',
+            assessedAt: '2026-12-11T10:10:00.000Z',
+            sourceConsentEpochs: {
+              questionnaire: '2026-12-10T10:00:00.000Z',
+              text: '2026-12-11T10:00:00.000Z',
+            },
+            sourceAssessmentRefs: {
+              questionnaire: {
+                assessedAt: '2026-12-10T10:05:00.000Z',
+                instrumentVersion: 'bfi29-fa-minaei-hassani-1401-v1',
+              },
+              text: {
+                assessedAt: '2026-12-11T10:05:00.000Z',
+                sourceVersion: 'text-evidence-v2',
+              },
+            },
+            sourceAssessments: {questionnaire: {}, text: {}},
+            dimensions: {
+              openness: {
+                observations: [
+                  {score: 4.2, evidenceRecords: [{quote: 'محرمانه'}]},
+                ],
+              },
+            },
+          },
+        },
+      },
+    };
+    userRepo.findOne.mockResolvedValue(user);
+    userRepo.find.mockResolvedValue([user]);
+    personalityRepo.find.mockResolvedValue([]);
+
+    const result = await service.getAdminPersonalityStatus(91);
+
+    expect(result.questionnaire).toMatchObject({
+      assessmentStatus: 'auxiliary_only_unvalidated',
+      instrumentVersion: 'bfi29-fa-minaei-hassani-1401-v1',
+      itemSetStatus: 'source_matched_item_set',
+      matchingEligible: false,
+    });
+    expect(result.combined).toMatchObject({
+      assessmentStatus: 'auxiliary_source_comparison',
+      sourceTypes: ['questionnaire', 'text'],
+      calibrated: false,
+      matchingEligible: false,
+    });
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain('answers');
+    expect(serialized).not.toContain('scores');
+    expect(serialized).not.toContain('evidenceRecords');
+    expect(serialized).not.toContain('محرمانه');
+  });
+
+  it('does not expose a stale auxiliary comparison after a source assessment changes', async () => {
+    const {service, userRepo, personalityRepo} = createService();
+    const user = {
+      id: 92,
+      status: 'active',
+      isCompleted: true,
+      metadata: {
+        personalityQuestionnaireConsent: {
+          enabled: true,
+          grantedAt: '2026-12-10T10:00:00.000Z',
+        },
+        personalityQuestionnaire: {
+          latestAssessment: {
+            assessedAt: '2026-12-12T10:00:00.000Z',
+            instrumentVersion: 'bfi29-fa-minaei-hassani-1401-v1',
+            consentGrantedAt: '2026-12-10T10:00:00.000Z',
+          },
+        },
+        personalityAuxiliaryComparison: {
+          latestAssessment: {
+            source: 'auxiliary_source_comparison',
+            status: 'auxiliary_source_comparison',
+            assessedAt: '2026-12-11T10:10:00.000Z',
+            sourceConsentEpochs: {
+              questionnaire: '2026-12-10T10:00:00.000Z',
+            },
+            sourceAssessmentRefs: {
+              questionnaire: {
+                assessedAt: '2026-12-11T10:00:00.000Z',
+                instrumentVersion: 'bfi29-fa-minaei-hassani-1401-v1',
+              },
+            },
+            sourceAssessments: {questionnaire: {}},
+          },
+        },
+      },
+    };
+    userRepo.findOne.mockResolvedValue(user);
+    userRepo.find.mockResolvedValue([user]);
+    personalityRepo.find.mockResolvedValue([]);
+
+    const result = await service.getAdminPersonalityStatus(92);
+
+    expect(result.combined.assessmentStatus).toBeNull();
+    expect(result.combined.sourceTypes).toEqual([]);
+  });
+
 });
