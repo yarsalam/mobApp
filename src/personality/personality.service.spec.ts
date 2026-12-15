@@ -137,11 +137,15 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       {
         id: 2,
         metadata: {
-          personalityTextAnalysisConsent: { enabled: true },
+          personalityTextAnalysisConsent: {
+            enabled: true,
+            grantedAt: '2026-12-01T00:00:00.000Z',
+          },
           personalityTextAnalysis: {
             latestAssessment: {
               source: 'self_authored_profile_and_messages',
               status: 'text_estimate_uncalibrated',
+              consentGrantedAt: '2026-12-01T00:00:00.000Z',
               validation: tierCValidation,
               scores: textScores,
             },
@@ -385,7 +389,17 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const user = {
       id: 25,
       metadata: {
-        personalityTextAnalysisConsent: { enabled: true },
+        personalityTextAnalysisConsent: {
+          enabled: true,
+          grantedAt: '2026-12-10T10:00:00.000Z',
+        },
+        personalityTextAnalysis: {
+          latestAssessment: {
+            status: 'previous_assessment',
+            consentGrantedAt: '2026-12-01T10:00:00.000Z',
+          },
+          assessmentHistory: [],
+        },
         personalityMatchingConsent: {
           enabled: true,
           source: 'self_authored_profile_and_messages',
@@ -395,11 +409,24 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     };
     userRepo.findOne.mockResolvedValue(user);
 
-    await (service as any).saveTextAssessment(25, {
-      status: 'text_estimate_uncalibrated',
-      source: 'self_authored_profile_and_messages',
-    });
+    await (service as any).saveTextAssessment(
+      25,
+      {
+        status: 'text_estimate_uncalibrated',
+        source: 'self_authored_profile_and_messages',
+      },
+      '2026-12-10T10:00:00.000Z',
+    );
 
+    expect(user.metadata.personalityTextAnalysis.assessmentHistory).toEqual([
+      {
+        status: 'previous_assessment',
+        consentGrantedAt: '2026-12-01T10:00:00.000Z',
+      },
+    ]);
+    expect(
+      user.metadata.personalityTextAnalysis.latestAssessment.consentGrantedAt,
+    ).toBe('2026-12-10T10:00:00.000Z');
     expect(user.metadata.personalityMatchingConsent.enabled).toBe(false);
     expect(user.metadata.personalityMatchingConsent.source).toBeNull();
     expect(eventEmitter.emitAsync).toHaveBeenCalledWith(
@@ -418,9 +445,11 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     });
 
     await expect(
-      (service as any).saveTextAssessment(26, {
-        status: 'text_estimate_uncalibrated',
-      }),
+      (service as any).saveTextAssessment(
+        26,
+        { status: 'text_estimate_uncalibrated' },
+        '2026-12-10T10:00:00.000Z',
+      ),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(userRepo.save).not.toHaveBeenCalled();
   });
@@ -456,13 +485,24 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     userRepo.findOne.mockResolvedValueOnce({
       id: 12,
       metadata: {
-        personalityTextAnalysisConsent: { enabled: true },
-        personalityTextAnalysis: { latestAssessment: assessment },
+        personalityTextAnalysisConsent: {
+          enabled: true,
+          grantedAt: '2026-12-10T10:00:00.000Z',
+        },
+        personalityTextAnalysis: {
+          latestAssessment: {
+            ...assessment,
+            consentGrantedAt: '2026-12-10T10:00:00.000Z',
+          },
+        },
       },
     });
     await expect(service.getTextPersonalityEstimate(12)).resolves.toEqual({
       enabled: true,
-      assessment,
+      assessment: {
+        ...assessment,
+        consentGrantedAt: '2026-12-10T10:00:00.000Z',
+      },
     });
 
     userRepo.findOne.mockResolvedValueOnce({
@@ -474,6 +514,33 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     });
     await expect(service.getTextPersonalityEstimate(12)).resolves.toEqual({
       enabled: false,
+      assessment: null,
+    });
+  });
+
+  it('hides an assessment from a previous consent epoch after re-grant', async () => {
+    const { service, userRepo } = createService();
+    const oldAssessment = {
+      status: 'text_estimate_uncalibrated',
+      consentGrantedAt: '2026-12-01T10:00:00.000Z',
+      scores: { openness: { score: 0.8 } },
+    };
+    const user = {
+      id: 44,
+      metadata: {
+        personalityTextAnalysisConsent: {
+          enabled: true,
+          grantedAt: '2026-12-10T10:00:00.000Z',
+        },
+        personalityTextAnalysis: {
+          latestAssessment: oldAssessment,
+        },
+      },
+    };
+    userRepo.findOne.mockResolvedValue(user);
+
+    await expect(service.getTextPersonalityEstimate(44)).resolves.toEqual({
+      enabled: true,
       assessment: null,
     });
   });
@@ -490,6 +557,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
         personalityTextAnalysisConsent: {
           enabled: true,
           policyVersion: 'ocean-text-v1',
+          grantedAt: '2026-12-10T10:00:00.000Z',
         },
       },
     };
@@ -515,6 +583,43 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     expect((result.scores as Record<string, any>).openness).not.toBeNull();
     expect((result.scores as Record<string, any>).openness.confidence).toBeLessThanOrEqual(0.5);
     expect((result.scores as Record<string, any>).conscientiousness).toBeNull();
+  });
+
+  it('rejects a text assessment when consent is revoked and re-granted during AI processing', async () => {
+    const { service, userRepo, llm, messageQuery } = createService();
+    const firstEpoch = '2026-12-10T10:00:00.000Z';
+    const secondEpoch = '2026-12-10T10:02:00.000Z';
+    const user = {
+      id: 45,
+      aboutme: 'متن خوداظهاری کافی برای اجرای آزمون دوره رضایت. '.repeat(12),
+      hobbies_self: [],
+      values_self: [],
+      metadata: {
+        personalityTextAnalysisConsent: {
+          enabled: true,
+          grantedAt: firstEpoch,
+        },
+      },
+    };
+    userRepo.findOne.mockResolvedValue(user);
+    messageQuery.getMany.mockResolvedValue([]);
+    llm.ask.mockImplementation(async () => {
+      // Simulate revoke followed by a fresh grant while the model is running.
+      user.metadata.personalityTextAnalysisConsent = {
+        enabled: true,
+        grantedAt: secondEpoch,
+      };
+      return JSON.stringify({ scores: {}, limitations: [] });
+    });
+
+    await expect(service.analyzeTextPersonality(45)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+
+    expect(userRepo.save).not.toHaveBeenCalled();
+    expect(user.metadata.personalityTextAnalysisConsent.grantedAt).toBe(
+      secondEpoch,
+    );
   });
 
   it('starts a fresh consent epoch when text-analysis consent is granted again', async () => {

@@ -205,6 +205,12 @@ export class PersonalityService {
     const sources: string[] = [];
     const questionnaire = metadata?.personalityAssessment;
     const textAssessment = metadata?.personalityTextAnalysis?.latestAssessment;
+    const textConsent = metadata?.personalityTextAnalysisConsent;
+    const hasCurrentTextConsentEpoch =
+      textConsent?.enabled === true &&
+      typeof textConsent?.grantedAt === 'string' &&
+      textConsent.grantedAt.trim().length > 0 &&
+      textAssessment?.consentGrantedAt === textConsent.grantedAt;
 
     if (
       questionnaire?.source === QUESTIONNAIRE_SOURCE &&
@@ -215,7 +221,7 @@ export class PersonalityService {
     }
 
     if (
-      metadata?.personalityTextAnalysisConsent?.enabled === true &&
+      hasCurrentTextConsentEpoch &&
       textAssessment?.source === TEXT_SOURCE &&
       hasTierCValidation(textAssessment) &&
       OCEAN_AXES.every((axis) =>
@@ -423,12 +429,33 @@ export class PersonalityService {
     if (!user) throw new NotFoundException('User not found');
 
     const consent = user.metadata?.personalityTextAnalysisConsent;
+    const hasValidEpoch =
+      typeof consent?.grantedAt === 'string' &&
+      consent.grantedAt.trim().length > 0;
+
     return {
-      enabled: consent?.enabled === true,
+      enabled: consent?.enabled === true && hasValidEpoch,
       policyVersion: consent?.policyVersion ?? null,
-      grantedAt: consent?.grantedAt ?? null,
+      grantedAt: hasValidEpoch ? consent.grantedAt : null,
       revokedAt: consent?.revokedAt ?? null,
     };
+  }
+
+  private nextTextConsentEpoch(previous: any, now: Date): string {
+    if (
+      previous?.enabled === true &&
+      typeof previous.grantedAt === 'string' &&
+      previous.grantedAt.trim()
+    ) {
+      return previous.grantedAt;
+    }
+
+    const previousTime = Date.parse(previous?.grantedAt ?? '');
+    const nextTime = Number.isFinite(previousTime)
+      ? Math.max(now.getTime(), previousTime + 1)
+      : now.getTime();
+
+    return new Date(nextTime).toISOString();
   }
 
   async setTextAnalysisConsent(userId: number, enabled: boolean) {
@@ -437,7 +464,8 @@ export class PersonalityService {
     }
 
     await this.withLockedUser(userId, async (user, repository) => {
-      const now = new Date().toISOString();
+      const nowDate = new Date();
+      const now = nowDate.toISOString();
       const metadata = user.metadata ?? {};
       const previous = metadata.personalityTextAnalysisConsent ?? {};
       user.metadata = {
@@ -446,11 +474,8 @@ export class PersonalityService {
           ? {
               enabled: true,
               policyVersion: 'ocean-text-v1',
-              // Re-granting after revocation creates a new consent epoch.
-              grantedAt:
-                previous.enabled === true
-                  ? previous.grantedAt ?? now
-                  : now,
+              // Re-granting after revocation creates a unique consent epoch.
+              grantedAt: this.nextTextConsentEpoch(previous, nowDate),
               updatedAt: now,
               revokedAt: null,
             }
@@ -504,14 +529,23 @@ export class PersonalityService {
     if (!user) throw new NotFoundException('User not found');
 
     const consent = user.metadata?.personalityTextAnalysisConsent;
-    if (consent?.enabled !== true) {
+    const assessment =
+      user.metadata?.personalityTextAnalysis?.latestAssessment ?? null;
+    const hasCurrentEpoch =
+      consent?.enabled === true &&
+      typeof consent?.grantedAt === 'string' &&
+      consent.grantedAt.trim().length > 0 &&
+      assessment?.consentGrantedAt === consent.grantedAt;
+
+    if (consent?.enabled !== true ||
+        typeof consent?.grantedAt !== 'string' ||
+        !consent.grantedAt.trim()) {
       return { enabled: false, assessment: null };
     }
 
     return {
       enabled: true,
-      assessment:
-        user.metadata?.personalityTextAnalysis?.latestAssessment ?? null,
+      assessment: hasCurrentEpoch ? assessment : null,
     };
   }
 
@@ -521,11 +555,16 @@ export class PersonalityService {
       this.getTextAnalysisConsent(userId),
     ]);
     if (!user) throw new NotFoundException('User not found');
-    if (!consent.enabled) {
+    if (
+      !consent.enabled ||
+      typeof consent.grantedAt !== 'string' ||
+      !consent.grantedAt.trim()
+    ) {
       throw new ForbiddenException(
-        'برای تحلیل شخصیت از متن، رضایت جداگانه کاربر لازم است.',
+        'برای تحلیل شخصیت از متن، رضایت فعال و معتبر کاربر لازم است.',
       );
     }
+    const expectedGrantedAt = consent.grantedAt;
 
     const profileText = [
       user.aboutme,
@@ -563,6 +602,7 @@ export class PersonalityService {
     const totalCharacters = normalizedCorpus.length;
 
     const insufficient = {
+      consentGrantedAt: expectedGrantedAt,
       status: 'insufficient_data',
       source: 'self_authored_profile_and_messages',
       matchingEligible: false,
@@ -584,7 +624,7 @@ export class PersonalityService {
       totalCharacters < 240 ||
       (profileCharacters < 100 && cleanMessages.length < 3)
     ) {
-      await this.saveTextAssessment(userId, insufficient);
+      await this.saveTextAssessment(userId, insufficient, expectedGrantedAt);
       return insufficient;
     }
 
@@ -621,7 +661,7 @@ export class PersonalityService {
         status: 'model_response_invalid',
         limitations: [...insufficient.limitations, 'پاسخ مدل ساختار قابل اعتبارسنجی نداشت.'],
       };
-      await this.saveTextAssessment(userId, failed);
+      await this.saveTextAssessment(userId, failed, expectedGrantedAt);
       return failed;
     }
 
@@ -644,7 +684,7 @@ export class PersonalityService {
         status: 'model_response_invalid',
         limitations: [...insufficient.limitations, 'پاسخ مدل JSON معتبر نبود.'],
       };
-      await this.saveTextAssessment(userId, failed);
+      await this.saveTextAssessment(userId, failed, expectedGrantedAt);
       return failed;
     }
 
@@ -696,6 +736,7 @@ export class PersonalityService {
 
     const validAxes = OCEAN_AXES.filter((axis) => scores[axis] !== null).length;
     const result = {
+      consentGrantedAt: expectedGrantedAt,
       status: validAxes >= 3 ? 'text_estimate_uncalibrated' : 'insufficient_evidence',
       source: 'self_authored_profile_and_messages',
       assessedAt: new Date().toISOString(),
@@ -719,25 +760,53 @@ export class PersonalityService {
       ],
     };
 
-    await this.saveTextAssessment(userId, result);
+    await this.saveTextAssessment(userId, result, expectedGrantedAt);
     return result;
   }
 
   private async saveTextAssessment(
     userId: number,
     assessment: Record<string, unknown>,
+    expectedGrantedAt: string,
   ) {
+    if (
+      typeof expectedGrantedAt !== 'string' ||
+      !expectedGrantedAt.trim()
+    ) {
+      throw new ForbiddenException(
+        'دوره معتبر رضایت برای ذخیره ارزیابی مشخص نیست.',
+      );
+    }
     let revokeTextMatchingConsent = false;
     await this.withLockedUser(userId, async (user, repository) => {
       // Re-check at write time under the same row lock used by consent changes.
       // A late model response cannot restore data after the user revokes consent.
-      if (user.metadata?.personalityTextAnalysisConsent?.enabled !== true) {
+      const currentConsent =
+        user.metadata?.personalityTextAnalysisConsent;
+      if (
+        currentConsent?.enabled !== true ||
+        currentConsent?.grantedAt !== expectedGrantedAt
+      ) {
         throw new ForbiddenException(
-          'رضایت تحلیل متن پیش از ذخیره نتیجه لغو شده است.',
+          'دوره رضایت تحلیل متن پیش از ذخیره نتیجه تغییر کرده است.',
         );
       }
 
       const previous = user.metadata?.personalityTextAnalysis ?? {};
+      const previousAssessment = previous.latestAssessment;
+      const assessmentHistory = Array.isArray(previous.assessmentHistory)
+        ? [...previous.assessmentHistory]
+        : [];
+      if (
+        previousAssessment &&
+        typeof previousAssessment === 'object'
+      ) {
+        assessmentHistory.push(previousAssessment);
+      }
+      const assessmentForEpoch = {
+        ...assessment,
+        consentGrantedAt: expectedGrantedAt,
+      };
       const matchingConsent = user.metadata?.personalityMatchingConsent;
       revokeTextMatchingConsent =
         matchingConsent?.enabled === true &&
@@ -747,7 +816,8 @@ export class PersonalityService {
         ...(user.metadata ?? {}),
         personalityTextAnalysis: {
           ...previous,
-          latestAssessment: assessment,
+          assessmentHistory,
+          latestAssessment: assessmentForEpoch,
         },
         ...(revokeTextMatchingConsent
           ? {
@@ -789,9 +859,14 @@ export class PersonalityService {
     ]);
 
     const consent = user?.metadata?.personalityTextAnalysisConsent;
+    const storedTextEstimate =
+      user?.metadata?.personalityTextAnalysis?.latestAssessment;
     const latestTextEstimate =
-      consent?.enabled === true
-        ? user?.metadata?.personalityTextAnalysis?.latestAssessment
+      consent?.enabled === true &&
+      typeof consent?.grantedAt === 'string' &&
+      consent.grantedAt.trim().length > 0 &&
+      storedTextEstimate?.consentGrantedAt === consent.grantedAt
+        ? storedTextEstimate
         : undefined;
     const eligibility = await this.getBatchMatchingEligibility([userId]);
     const matchingEligible = eligibility.get(userId) === true;
