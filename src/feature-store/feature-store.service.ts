@@ -1527,6 +1527,7 @@ export class FeatureStoreService implements OnModuleInit {
         this.logger.log(
           `Created ${QDRANT_SEMANTIC_COLLECTION} (${SEMANTIC_VECTOR_DIMS}D)`,
         );
+        await this.ensureSemanticPayloadIndexes();
         return;
       }
 
@@ -1543,12 +1544,35 @@ export class FeatureStoreService implements OnModuleInit {
           `Semantic Qdrant collection has incompatible dimensions. ` +
             `Expected ${SEMANTIC_VECTOR_DIMS}; refusing automatic deletion.`,
         );
+        return;
       }
+      await this.ensureSemanticPayloadIndexes();
     } catch (error) {
       this.logger.error(
         'Semantic Qdrant initialization failed',
         error instanceof Error ? error.stack : String(error),
       );
+    }
+  }
+
+  private async ensureSemanticPayloadIndexes(): Promise<void> {
+    const fields = [
+      { name: 'userId', schema_type: 'integer' as const },
+      { name: 'gender', schema_type: 'keyword' as const },
+      { name: 'semanticProfileVersion', schema_type: 'integer' as const },
+    ];
+    for (const field of fields) {
+      try {
+        await this.qdrant.createPayloadIndex(QDRANT_SEMANTIC_COLLECTION, {
+          field_name: field.name,
+          field_schema: field.schema_type,
+          wait: true,
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Could not create/verify semantic payload index "${field.name}": ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
   }
 
