@@ -1321,18 +1321,12 @@ export class PersonalityService {
           combinedIsCurrent
             ? metadata.personalityAuxiliaryComparison.latestAssessment.status ?? null
             : null,
-        assessedAt:
-          metadata.personalityAuxiliaryComparison?.latestAssessment?.source ===
-            'auxiliary_source_comparison'
-            ? metadata.personalityAuxiliaryComparison.latestAssessment.assessedAt ?? null
-            : null,
-        sourceTypes:
-          metadata.personalityAuxiliaryComparison?.latestAssessment?.source ===
-            'auxiliary_source_comparison'
-            ? Object.keys(
-                metadata.personalityAuxiliaryComparison.latestAssessment.sourceAssessments ?? {},
-              )
-            : [],
+        assessedAt: combinedIsCurrent
+          ? combinedAssessment.assessedAt ?? null
+          : null,
+        sourceTypes: combinedIsCurrent
+          ? Object.keys(combinedAssessment.sourceAssessments ?? {})
+          : [],
         calibrated: false,
         matchingEligible: false,
       },
