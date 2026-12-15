@@ -929,3 +929,18 @@ Source test commit: `87fb339` (`test(account): add HTTP and MySQL acceptance cov
 **Boundary:** The MySQL suite uses the production UserCrudService with a limited EntitySchema, not the complete production User entity, relations, or migration chain. No production DB/data was used. This supplemental evidence does not establish production deployment or release readiness.
 
 **Disposition:** Package 2 bounded HTTP and MySQL evidence recorded; AI-004 remains OPEN.
+
+<!-- AI-004-PERSONALITY-UNIT-24-2026-12-15 -->
+### AI-004 — Personality service bounded coverage — 2026-12-15
+
+| Coverage area | Evidence | Result | Boundary |
+|---|---|---|---|
+| Personality service consent, source evidence, and eligibility behavior | `personality.service.spec.ts` | PASS | Unit tests only |
+| Persian BFI-29 configuration/scoring fixture | `bfi29-fa.config.spec.ts` | PASS | Configuration/unit coverage; not psychometric validation |
+| Feature store behavior | `feature-store.service.spec.ts` | PASS | Unit tests only |
+| Aggregate test execution | Commit `7272f20` | **3 suites, 24/24 PASS** | Local developer-reported run |
+| Backend build | `npm run build` | PASS | Nest build; no deployed runtime claim |
+
+The evidence fixture was corrected to the required source-indexed structure (`sourceIndex`, `quote`); production quote checks and consent/Tier-C controls were not weakened.
+
+**Disposition:** This closes only the named unit/build verification batch. It does not validate scientific reliability/construct validity/calibration/fairness, live HTTP/DB/Redis/Qdrant operation, or production Matching. BFI-29 remains provisional and `matchingEligible: false`; AI-004 remains OPEN.
