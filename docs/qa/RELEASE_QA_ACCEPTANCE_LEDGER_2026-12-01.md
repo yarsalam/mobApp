@@ -2368,3 +2368,34 @@ Approval are not implied.
 **Not verified:** Deployed HTTP/Passport authorization, live Admin Panel-to-Backend flow, production migration/schema, production runtime and credentials.
 
 **Disposition:** COM-015 remains PARTIAL pending HTTP/deployed integration evidence. This record supplements the existing QA-02 evidence and does not change the recorded QA-02 closure decision.
+
+<!-- AI-004 PACKAGE 1 — CONSENT EPOCH — 2026-12-15 -->
+## AI-004 — Package 1: Text-analysis consent epoch and OCEAN — 2026-12-15
+
+- **Repository:** `yarsalam/mobApp`
+- **Branch:** `ai-004/personality-matching`
+- **Commit:** `9d70d6c4ead05fb63829bf5b815fb7372862c2fd`
+- **Commit message:** `fix(ai): enforce personality consent epochs`
+- **Changed files:**
+  - `src/personality/personality.service.ts`
+  - `src/personality/personality.service.spec.ts`
+
+**Implementation recorded**
+- OCEAN text assessments carry the `consentGrantedAt` epoch associated with their analysis.
+- `saveTextAssessment` validates the expected epoch under the user-row lock before persisting.
+- A previous latest assessment is appended to assessment history when replaced; historical records are retained.
+- An assessment from an earlier consent epoch is not exposed as the current text estimate and is not accepted as a current text-source Matching input.
+- Re-grant after revocation creates a distinct monotonically increasing consent epoch.
+- Tests cover revocation while analysis is in flight and revocation followed by re-grant before the analysis completes.
+
+**Executed checks**
+- `npx jest src/personality/personality.service.spec.ts --runInBand` — **PASS**, 1 suite, 17/17 tests.
+- `npx tsc -p tsconfig.build.json --noEmit --incremental false --tsBuildInfoFile /tmp/ai004-package1-tsbuildinfo` — **PASS**.
+- `git diff --check` — **PASS**.
+- Commit and push completed. Local HEAD and remote branch SHA were both `9d70d6c4ead05fb63829bf5b815fb7372862c2fd`.
+
+**What this enables:** A user who revokes text-analysis consent cannot have an in-flight assessment silently persisted into a later consent period. Re-grant does not reactivate an assessment from the earlier period as current. Replaced assessments remain preserved as history.
+
+**Not verified:** Cache/Redis/Qdrant invalidation and stale vector behavior; sentiment/emotion read-path privacy; account resignation/suspension access; deployed HTTP/JWT or mobile behavior; production database/runtime behavior; complete AI-004 acceptance.
+
+**Disposition:** Package 1 implementation and bounded checks recorded. **AI-004 remains OPEN.** This entry does not claim full Matching correctness, production readiness, or release approval.

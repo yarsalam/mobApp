@@ -125,3 +125,15 @@
 - تاریخچه append-only شواهد: `RELEASE_QA_ACCEPTANCE_LEDGER_2026-12-01.md`
 
 ---
+
+<!-- AI-004 PACKAGE 1 — CONSENT EPOCH — 2026-12-15 -->
+## AI-004 package progress — 2026-12-15
+
+- **Package:** 1 — Text-analysis consent epoch and OCEAN assessment lifecycle.
+- **Backend source:** `yarsalam/mobApp`, branch `ai-004/personality-matching`.
+- **Verified commit:** `9d70d6c4ead05fb63829bf5b815fb7372862c2fd`.
+- **Changed scope:** `src/personality/personality.service.ts` and `src/personality/personality.service.spec.ts`.
+- **Implemented:** assessments are bound to `consentGrantedAt`; persistence checks the expected epoch under the user-row lock; replacing the latest assessment preserves the previous assessment in history; stale-epoch assessments are not exposed as current or eligible for text-source Matching; re-grant creates a distinct monotonically increasing epoch.
+- **Evidence:** targeted PersonalityService Jest suite 17/17 PASS; backend TypeScript build check PASS; `git diff --check` PASS.
+- **Boundary:** targeted Unit/Mock and build evidence only. Cache/Qdrant invalidation, sentiment/emotion read-path privacy, account-access behavior, deployed HTTP and production runtime are outside this package.
+- **Disposition:** AI-004 remains OPEN. This progress note does not establish full AI-004 acceptance or release readiness.

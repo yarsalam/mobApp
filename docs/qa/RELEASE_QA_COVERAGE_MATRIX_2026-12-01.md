@@ -875,3 +875,22 @@ Implementation boundary:
 - The test verifies rejection with `BadRequestException` when the repository returns no phone for that owner.
 - No real HTTP/JWT/DB integration, concurrent verification, or end-to-end OTP delivery was tested.
 - This is a bounded ownership regression check, not full phone-verification acceptance or Release Approval.
+
+<!-- AI-004 PACKAGE 1 — CONSENT EPOCH — 2026-12-15 -->
+## AI-004 supplemental coverage — 2026-12-15
+
+| Scope | Result | Evidence |
+|---|---|---|
+| Consent epoch attached to text OCEAN assessment | PASS — targeted Unit/Mock coverage | `src/personality/personality.service.spec.ts` |
+| Persistence rejects a result from a revoked/replaced consent epoch | PASS — targeted Unit/Mock coverage | revoke-in-flight and revoke/re-grant-in-flight tests |
+| Prior assessment preserved when replaced | PASS — implementation and targeted tests | `src/personality/personality.service.ts` |
+| Old-epoch estimate excluded from current exposure and text-source Matching | PASS — targeted Unit/Mock coverage | stale-epoch eligibility/read tests |
+| Re-grant creates a distinct monotonic epoch | PASS — targeted Unit/Mock coverage | fresh consent epoch test |
+
+**Execution:** 17/17 targeted Jest tests PASS; TypeScript build check PASS; `git diff --check` PASS.
+
+**Source:** `yarsalam/mobApp`, branch `ai-004/personality-matching`, commit `9d70d6c4ead05fb63829bf5b815fb7372862c2fd`.
+
+**Boundary:** Unit/Mock and build evidence only. Cache/Qdrant invalidation, sentiment/emotion read paths, account access, deployed HTTP/mobile and production runtime are not covered by this package.
+
+**Overall status:** AI-004 remains OPEN. This supplemental entry does not close or upgrade the overall ID.

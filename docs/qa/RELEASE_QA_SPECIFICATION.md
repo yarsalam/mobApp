@@ -1449,3 +1449,24 @@ Retain the passing evidence above. Do not repeat unchanged PASS tests or runtime
 **Evidence boundary:** This is isolated MySQL integration evidence for the service transaction and persistence behavior. It does not establish deployed HTTP/Passport behavior, live Admin Panel-to-Backend integration, production schema migration, production credentials/configuration, or production runtime behavior.
 
 **Disposition:** COM-015 remains PARTIAL. The real-MySQL transaction and idempotency gap covered by these scenarios is now verified; HTTP and deployed integration remain unverified. This supplemental evidence does not reopen or change the previously recorded QA-02 closure decision.
+
+<!-- AI-004 PACKAGE 1 — CONSENT EPOCH — 2026-12-15 -->
+## AI-004 — Consent epoch package evidence — 2026-12-15
+
+**Acceptance scope covered by this package**
+- A text OCEAN assessment must be associated with the exact consent epoch under which analysis began.
+- Persistence must compare the captured epoch with current consent while holding the user row lock.
+- Revocation followed by re-grant must not make an older assessment current or Matching-eligible.
+- Replacing the current assessment must preserve the prior assessment in history.
+- Re-grant must establish a distinct epoch.
+
+**Recorded implementation reference:** `yarsalam/mobApp`, branch `ai-004/personality-matching`, commit `9d70d6c4ead05fb63829bf5b815fb7372862c2fd`.
+
+**Executed evidence**
+- `npx jest src/personality/personality.service.spec.ts --runInBand` — PASS, 1 suite, 17/17 tests.
+- `npx tsc -p tsconfig.build.json --noEmit --incremental false --tsBuildInfoFile /tmp/ai004-package1-tsbuildinfo` — PASS.
+- `git diff --check` — PASS.
+
+**Evidence boundary:** Jest evidence is targeted Unit/Mock coverage. TypeScript validation establishes build-time type correctness only. This package does not establish deployed HTTP/JWT behavior, mobile integration, production database behavior, Cache/Redis/Qdrant invalidation, sentiment/emotion read-path privacy, account resignation/suspension access controls, or full Matching/runtime correctness.
+
+**Disposition:** This package's bounded implementation and checks are recorded. AI-004 remains OPEN pending its separately scoped remaining packages and acceptance evidence. No release approval is implied.
