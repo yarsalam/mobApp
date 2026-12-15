@@ -236,4 +236,72 @@ describe('FeatureStoreService semantic collection initialization', () => {
   });
 });
 
+
+describe('FeatureStoreService semantic vector writes', () => {
+  it('embeds permitted profile fields and upserts the versioned semantic point', async () => {
+    const service = Object.create(
+      FeatureStoreService.prototype,
+    ) as FeatureStoreService;
+    const qdrant = {upsert: jest.fn(async () => ({})), delete: jest.fn()};
+    const vector = new Array(384).fill(0.125);
+    const semanticEmbedding = {
+      embedText: jest.fn(async () => vector),
+    };
+    (service as any).qdrant = qdrant;
+    (service as any).semanticEmbedding = semanticEmbedding;
+    (service as any).logger = {debug: jest.fn(), warn: jest.fn(), error: jest.fn()};
+
+    await (service as any).upsertSemanticVector(303, {
+      aboutme: 'به یادگیری و همکاری گروهی علاقه دارم.',
+      hobbies_self: ['مطالعه'],
+      values_self: ['صداقت'],
+      partner_about: 'به دنبال رابطه مبتنی بر احترام هستم.',
+      city: 'تهران',
+      education: 'دانشگاه',
+      gender: 'female',
+    });
+
+    expect(semanticEmbedding.embedText).toHaveBeenCalledWith(
+      expect.stringContaining('به یادگیری و همکاری گروهی علاقه دارم.'),
+    );
+    expect(qdrant.upsert).toHaveBeenCalledWith(
+      'user_semantic_vectors_384_v2',
+      expect.objectContaining({
+        wait: true,
+        points: [
+          expect.objectContaining({
+            id: 303,
+            vector,
+            payload: expect.objectContaining({
+              userId: 303,
+              gender: 'female',
+              semanticProfileVersion: 2,
+            }),
+          }),
+        ],
+      }),
+    );
+  });
+
+  it('deletes a stale semantic vector instead of embedding an empty profile', async () => {
+    const service = Object.create(
+      FeatureStoreService.prototype,
+    ) as FeatureStoreService;
+    const qdrant = {upsert: jest.fn(), delete: jest.fn(async () => ({}))};
+    const semanticEmbedding = {embedText: jest.fn()};
+    (service as any).qdrant = qdrant;
+    (service as any).semanticEmbedding = semanticEmbedding;
+    (service as any).logger = {debug: jest.fn(), warn: jest.fn(), error: jest.fn()};
+
+    await (service as any).upsertSemanticVector(304, {});
+
+    expect(qdrant.delete).toHaveBeenCalledWith(
+      'user_semantic_vectors_384_v2',
+      {wait: true, points: [304]},
+    );
+    expect(semanticEmbedding.embedText).not.toHaveBeenCalled();
+    expect(qdrant.upsert).not.toHaveBeenCalled();
+  });
+});
+
 });
