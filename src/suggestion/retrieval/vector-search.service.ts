@@ -425,6 +425,86 @@ export class VectorSearchService {
     ];
   }
 
+  async getSemanticScores(
+    userId: number,
+    candidateIds: number[],
+  ): Promise<Map<number, number>> {
+    const safeCandidateIds = [
+      ...new Set(
+        (candidateIds ?? []).filter(
+          (id) => Number.isSafeInteger(id) && id > 0 && id !== userId,
+        ),
+      ),
+    ].slice(0, 500);
+    if (!Number.isSafeInteger(userId) || userId <= 0 || safeCandidateIds.length === 0) {
+      return new Map();
+    }
+
+    try {
+      const user = await this.userRepo.findOne({
+        where: { id: userId, status: 'active' },
+        select: [
+          'id',
+          'aboutme',
+          'hobbies_self',
+          'values_self',
+          'partner_about',
+          'hobbies_partner',
+          'values_partner',
+          'city',
+          'education',
+        ],
+      });
+      if (!user) return new Map();
+
+      const text = [
+        user.aboutme ? `درباره من: ${user.aboutme}` : '',
+        user.hobbies_self ? `علایق شخصی: ${String(user.hobbies_self)}` : '',
+        user.values_self ? `ارزش‌های شخصی: ${String(user.values_self)}` : '',
+        user.partner_about ? `انتظارات و اهداف رابطه: ${user.partner_about}` : '',
+        user.hobbies_partner ? `علایق مورد انتظار از شریک: ${String(user.hobbies_partner)}` : '',
+        user.values_partner ? `ارزش‌های مشترک مورد انتظار: ${String(user.values_partner)}` : '',
+        user.city ? `شهر: ${user.city}` : '',
+        user.education ? `تحصیلات: ${String(user.education)}` : '',
+      ].filter(Boolean).join('\\n').slice(0, 6000);
+      if (!text.trim()) return new Map();
+
+      const vector = await this.semanticEmbedding.embedText(text);
+      if (!Array.isArray(vector) || vector.length === 0 || !vector.every(Number.isFinite)) {
+        return new Map();
+      }
+
+      const result = await this.qdrant.query(QDRANT_SEMANTIC_COLLECTION, {
+        query: vector,
+        limit: safeCandidateIds.length,
+        filter: {
+          must: [{
+            key: 'userId',
+            match: { any: safeCandidateIds },
+          }],
+        },
+        with_payload: false,
+      });
+
+      const scores = new Map<number, number>();
+      for (const point of result.points ?? []) {
+        const candidateId = Number(point.id);
+        const rawScore = Number(point.score);
+        if (
+          !safeCandidateIds.includes(candidateId) ||
+          !Number.isFinite(rawScore)
+        ) continue;
+        scores.set(candidateId, Math.max(0, Math.min(1, (rawScore + 1) / 2)));
+      }
+      return scores;
+    } catch (error) {
+      this.logger.warn(
+        `Semantic pairwise scoring unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return new Map();
+    }
+  }
+
   private async findSemanticUsers(
     userId: number,
     limit: number,
@@ -439,6 +519,9 @@ export class VectorSearchService {
           'aboutme',
           'hobbies_self',
           'values_self',
+          'partner_about',
+          'hobbies_partner',
+          'values_partner',
           'city',
           'education',
         ],
@@ -449,8 +532,11 @@ export class VectorSearchService {
       const text = [
         user.nickname ? `نام نمایشی: ${user.nickname}` : '',
         user.aboutme ? `درباره من: ${user.aboutme}` : '',
-        user.hobbies_self ? `علایق: ${String(user.hobbies_self)}` : '',
-        user.values_self ? `ارزش‌ها: ${String(user.values_self)}` : '',
+        user.hobbies_self ? `علایق شخصی: ${String(user.hobbies_self)}` : '',
+        user.values_self ? `ارزش‌های شخصی: ${String(user.values_self)}` : '',
+        user.partner_about ? `انتظارات و اهداف رابطه: ${user.partner_about}` : '',
+        user.hobbies_partner ? `علایق مورد انتظار از شریک: ${String(user.hobbies_partner)}` : '',
+        user.values_partner ? `ارزش‌های مشترک مورد انتظار: ${String(user.values_partner)}` : '',
         user.city ? `شهر: ${user.city}` : '',
         user.education ? `تحصیلات: ${String(user.education)}` : '',
       ]
