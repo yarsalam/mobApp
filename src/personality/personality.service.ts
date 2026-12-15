@@ -426,15 +426,25 @@ export class PersonalityService {
         );
       }
 
+      const validationId = enabled
+        ? this.getValidationIdForSource(user.metadata, source!)
+        : null;
+      const sameConsentEpoch =
+        previous.enabled === true &&
+        previous.source === source &&
+        previous.validationId === validationId &&
+        typeof previous.grantedAt === 'string' &&
+        previous.grantedAt.trim().length > 0;
+
       user.metadata = {
         ...(user.metadata ?? {}),
         personalityMatchingConsent: enabled
           ? {
               enabled: true,
               source,
-              validationId: this.getValidationIdForSource(user.metadata, source!),
+              validationId,
               policyVersion: MATCHING_CONSENT_POLICY_VERSION,
-              grantedAt: previous.grantedAt ?? now,
+              grantedAt: sameConsentEpoch ? previous.grantedAt : now,
               updatedAt: now,
               revokedAt: null,
             }
