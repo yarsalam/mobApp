@@ -6,10 +6,14 @@ import { PersonalityMatchingConsentDto } from './dto/personality-matching-consen
 import { PersonalityQuestionnaireConsentDto } from './dto/personality-questionnaire-consent.dto';
 import { SubmitBfi29QuestionnaireDto } from './dto/submit-bfi29-questionnaire.dto';
 import { PersonalityService } from './personality.service';
+import { PersonalityCombinationService } from './services/personality-combination.service';
 
 @Controller('personality')
 export class PersonalityController {
-  constructor(private readonly personalityService: PersonalityService) {}
+  constructor(
+    private readonly personalityService: PersonalityService,
+    private readonly personalityCombinationService: PersonalityCombinationService,
+  ) {}
 
   @Get('text-analysis-consent')
   @UseGuards(JwtAuthGuard)
@@ -85,6 +89,18 @@ export class PersonalityController {
   @UseGuards(JwtAuthGuard)
   analyzeTextPersonality(@GetUser('id') userId: number) {
     return this.personalityService.analyzeTextPersonality(userId);
+  }
+
+  @Get('ocean/combined-estimate')
+  @UseGuards(JwtAuthGuard)
+  getCombinedPersonalityEstimate(@GetUser('id') userId: number) {
+    return this.personalityCombinationService.getCurrent(userId);
+  }
+
+  @Post('ocean/combined-estimate')
+  @UseGuards(JwtAuthGuard)
+  buildCombinedPersonalityEstimate(@GetUser('id') userId: number) {
+    return this.personalityCombinationService.buildAndPersist(userId);
   }
 
   @Post('sentiment')
