@@ -1487,3 +1487,21 @@ Registration continuation is a separate temporary flow:
 Evidence recorded on 2026-12-15: registration Unit/Mock suite 18/18 PASS; TypeScript build check and `git diff --check` PASS. These results do not establish HTTP or real DB acceptance.
 
 **Acceptance remains open pending HTTP and isolated MySQL integration evidence.**
+
+
+<!-- AI-004-PACKAGE-2-HTTP-MYSQL-2026-12-15 -->
+### AI-004 Package 2 — Account Access: supplemental acceptance evidence (2026-12-15)
+
+The Package 2 acceptance record is supplemented by:
+- HTTP acceptance suite: `account-access.http.qa-01.acceptance.spec.ts` — 12/12 PASS.
+- Isolated MySQL integration suite: `user-crud.account-access.mysql.qa-01.integration.spec.ts` — 4/4 PASS.
+- TypeScript build check and `git diff --check` — PASS.
+- Source commit: `87fb339`.
+
+HTTP scenarios verify that ordinary JWTs cannot use the temporary registration completion endpoint, temporary JWTs cannot use ordinary endpoints, and ordinary access is rejected after account state changes to suspended, resigned, admin-blocked, unknown, null-status, or incomplete states. The temporary registration token is accepted only for the null-status/incomplete registration flow and rejected after activation.
+
+MySQL scenarios verify activation of a valid incomplete registration, rejection of invalid account states without DB mutation, filtering of caller-controlled protected fields, and single-winner behavior for concurrent completion attempts.
+
+**Qualification:** The MySQL test uses a restricted EntitySchema projection against a disposable MySQL 8.0.46 database. It does not validate the full production User entity/relations, production migrations, deployed credentials/configuration, or production runtime. HTTP dependencies are exercised in a NestJS/Supertest test module; this is not deployed-environment end-to-end verification.
+
+**Disposition:** Package 2 bounded HTTP and MySQL evidence is recorded. AI-004 remains OPEN pending the other scoped packages and their acceptance evidence. No release approval is implied.

@@ -910,3 +910,22 @@ Implementation boundary:
 | MySQL registration/profile-completion integration | Not yet executed | OPEN | Required |
 
 The earlier suite totals are separate recorded runs and must not be added to the 18-test registration suite as one aggregate.
+
+
+<!-- AI-004-PACKAGE-2-HTTP-MYSQL-2026-12-15 -->
+### AI-004 Package 2 — Account Access supplemental coverage — 2026-12-15
+
+| Area | Evidence | Result | Boundary |
+|---|---|---|---|
+| Ordinary/temporary JWT route isolation | `account-access.http.qa-01.acceptance.spec.ts` | PASS — 12/12 | NestJS/Supertest acceptance module; not deployed E2E |
+| Account state revalidation on HTTP requests | Same HTTP suite | PASS — included in 12/12 | Mocked user repository state changes |
+| Registration activation and invalid-state rejection | `user-crud.account-access.mysql.qa-01.integration.spec.ts` | PASS — 4/4 suite total | Real isolated MySQL; limited EntitySchema |
+| Protected-field filtering | Same MySQL suite | PASS | Limited EntitySchema projection |
+| Concurrent profile completion | Same MySQL suite | PASS | Real isolated MySQL; exactly one completion succeeds |
+| TypeScript build and whitespace checks | Final package validation | PASS | Static/build checks |
+
+Source test commit: `87fb339` (`test(account): add HTTP and MySQL acceptance coverage`).
+
+**Boundary:** The MySQL suite uses the production UserCrudService with a limited EntitySchema, not the complete production User entity, relations, or migration chain. No production DB/data was used. This supplemental evidence does not establish production deployment or release readiness.
+
+**Disposition:** Package 2 bounded HTTP and MySQL evidence recorded; AI-004 remains OPEN.

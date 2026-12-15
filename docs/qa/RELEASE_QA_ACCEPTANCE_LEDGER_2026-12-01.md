@@ -2423,3 +2423,41 @@ Approval are not implied.
 
 **Limitations / outstanding acceptance**
 All above Jest results are Unit/Mock evidence. No real HTTP acceptance run or MySQL integration run is recorded for Package 2. Temporary-token HTTP route isolation, DB persistence and atomic completion transition remain open. No claim of full Package 2 closure or AI-004 closure is made.
+
+
+<!-- AI-004-PACKAGE-2-HTTP-MYSQL-2026-12-15 -->
+## 2026-12-15 — AI-004 Package 2: HTTP and MySQL acceptance evidence
+
+**Repository:** `yarsalam/mobApp`
+**Branch:** `ai-004/personality-matching`
+**Test commit:** `87fb339` — `test(account): add HTTP and MySQL acceptance coverage`
+
+### HTTP acceptance
+- File: `src/auth/account-access.http.qa-01.acceptance.spec.ts`
+- Result: **PASS — 1 suite, 12/12 tests.**
+- Verified ordinary active/completed account access.
+- Temporary registration token is rejected on ordinary endpoints.
+- Ordinary token is rejected on the registration-completion endpoint.
+- Ordinary token is rejected after the DB-backed test subject changes to suspended, resigned, admin-blocked, unknown, null-status, or incomplete state.
+- Null-status/incomplete account is accepted only through the temporary registration completion flow.
+- No-token and invalid token/route combinations are rejected.
+- Successful POST registration completion returns HTTP 201, the expected NestJS default.
+
+### Isolated MySQL integration
+- File: `src/users/crud/user-crud.account-access.mysql.qa-01.integration.spec.ts`
+- Database: disposable MySQL **8.0.46**, database `ai004_account_access`, host port `33317`.
+- Result: **PASS — 1 suite, 4/4 tests.**
+- Valid null-status/incomplete account transitions to active/completed.
+- Invalid states are rejected and remain unchanged in the database.
+- Caller-supplied protected fields cannot override server-owned state.
+- Two concurrent completion attempts result in exactly one successful activation.
+
+### Additional checks
+- Backend TypeScript build check: **PASS**.
+- `git diff --check`: **PASS**.
+- Test files committed and pushed in `87fb339`.
+
+### Evidence boundary
+The HTTP suite uses a NestJS/Supertest test module with mocked repository/service dependencies; it is not deployed HTTP or production DB end-to-end evidence. The MySQL suite invokes the production service against real isolated MySQL but uses a limited `EntitySchema` projection, not the complete production User entity, relations, or migration chain. No production database or real user data was accessed.
+
+**Disposition:** Package 2 now has bounded Unit/Mock, HTTP, and real-MySQL integration evidence. It does not prove full production-schema behavior, deployment configuration, or production runtime. **AI-004 remains OPEN** pending its other scoped packages and acceptance criteria. No release approval is implied.

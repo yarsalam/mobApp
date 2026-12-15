@@ -161,3 +161,20 @@ Verification:
 - `git diff --check`: PASS.
 
 **Not yet verified:** real HTTP behavior, real database persistence/atomicity, temporary-token route isolation in an HTTP environment, and production DB entity/migration behavior.
+
+
+<!-- AI-004-PACKAGE-2-HTTP-MYSQL-2026-12-15 -->
+### AI-004 Package 2 — Account Access: HTTP and MySQL evidence
+
+- Backend repository: `yarsalam/mobApp`
+- Branch: `ai-004/personality-matching`
+- Acceptance-test commit: `87fb339` (`test(account): add HTTP and MySQL acceptance coverage`)
+- HTTP acceptance: `src/auth/account-access.http.qa-01.acceptance.spec.ts` — 1 suite, 12/12 PASS.
+- MySQL integration: `src/users/crud/user-crud.account-access.mysql.qa-01.integration.spec.ts` — 1 suite, 4/4 PASS against isolated MySQL 8.0.46.
+- HTTP coverage includes ordinary versus temporary JWT route isolation, active/completed eligibility, rejection of incomplete/null/invalid/non-active account states, and state changes observed on subsequent requests.
+- MySQL coverage includes atomic activation of a null-status incomplete account, rejection of invalid states, protection of server-owned fields, and concurrent completion where exactly one attempt succeeds.
+- TypeScript build check and `git diff --check`: PASS.
+
+**Evidence boundary:** MySQL integration invokes the production service against a real isolated MySQL instance, but uses a limited `EntitySchema` projection rather than the complete production User entity, relations, and migrations. This is bounded integration evidence, not full production-schema verification. No production DB or real user data was used.
+
+**Disposition:** Package 2 has bounded Unit/Mock, HTTP, and MySQL integration evidence recorded. AI-004 remains OPEN; this does not establish production readiness or release approval.
