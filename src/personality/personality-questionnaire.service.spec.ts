@@ -6,7 +6,7 @@ import { BFI29_FA_ITEMS } from './questionnaire/bfi29-fa.config';
 const makeAnswers = () =>
   Object.fromEntries(BFI29_FA_ITEMS.map((item) => [item.id, 3])) as Record<string, number>;
 
-const makeUser = () => ({
+const makeUser = (): any => ({
   id: 71,
   status: 'active',
   isCompleted: true,
