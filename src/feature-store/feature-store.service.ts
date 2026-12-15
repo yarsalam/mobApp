@@ -519,11 +519,13 @@ export class FeatureStoreService implements OnModuleInit {
   async backfillSemanticProfilesV2(): Promise<void> {
     const lockKey = 'lock:semantic_profile_backfill_v2';
     const cursorKey = 'semantic_profile_backfill_cursor_v2';
+    const completeKey = 'semantic_profile_backfill_complete_v2';
     const batchSize = 250;
     const locked = await this.redis.set(lockKey, '1', 'EX', 600, 'NX');
     if (!locked) return;
 
     try {
+      if ((await this.redis.get(completeKey)) === '2') return;
       const cursorValue = await this.redis.get(cursorKey);
       let skip = Number(cursorValue ?? 0);
       if (!Number.isSafeInteger(skip) || skip < 0) skip = 0;
@@ -549,6 +551,7 @@ export class FeatureStoreService implements OnModuleInit {
 
       if (users.length === 0) {
         await this.redis.del(cursorKey);
+        await this.redis.set(completeKey, '2');
         this.logger.log('Semantic profile v2 backfill completed; cursor reset');
         return;
       }
@@ -574,6 +577,7 @@ export class FeatureStoreService implements OnModuleInit {
       const nextSkip = skip + users.length;
       if (users.length < batchSize) {
         await this.redis.del(cursorKey);
+        await this.redis.set(completeKey, '2');
         this.logger.log(
           `Semantic profile v2 backfill completed: ${nextSkip} active profiles processed`,
         );
