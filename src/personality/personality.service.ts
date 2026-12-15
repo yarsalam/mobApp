@@ -799,6 +799,7 @@ export class PersonalityService {
         sourceType: string;
         sourceId: string;
         sourceCreatedAt: string | null;
+        sourceTimeKind: 'created_at' | 'updated_at';
         extractedAt: string;
         quote: string;
         confidence: number;
