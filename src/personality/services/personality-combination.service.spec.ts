@@ -91,10 +91,10 @@ describe('PersonalityCombinationService', () => {
     expect(result.matchingEligible).toBe(false);
     expect(result.calibrated).toBe(false);
     expect(result.compositeScores).toBeNull();
-    expect(result.sourceAssessments.questionnaire.instrumentVersion).toBe(
+    expect(result.sourceAssessments.questionnaire?.instrumentVersion).toBe(
       'bfi29-fa-derived-v1',
     );
-    expect(result.sourceAssessments.text.sourceVersion).toBe('text-evidence-v2');
+    expect(result.sourceAssessments.text?.sourceVersion).toBe('text-evidence-v2');
     expect(result.dimensions.openness.observations).toHaveLength(2);
     expect(result.dimensions.openness.observations[0]).toMatchObject({
       source: 'bfi-29-fa',
