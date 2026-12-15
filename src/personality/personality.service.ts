@@ -13,6 +13,7 @@ import { User } from '../users/entities/user.entity';
 import { Message } from '../message/entities/message.entity';
 import { OpenRouterClientService } from '../ai-assistant/llm/openrouter-client.service';
 import { PersonalityEvidenceService, PersonalityTextSourceScope } from './services/personality-evidence.service';
+import { BFI29_FA_FACTOR_LABELS, BFI29_FA_INSTRUMENT, BFI29_FA_ITEMS, scoreBfi29Fa } from './questionnaire/bfi29-fa.config';
 
 const OCEAN_AXES = [
   'openness',
@@ -942,6 +943,186 @@ export class PersonalityService {
         );
       }
     }
+  }
+
+  async getQuestionnaireConsent(userId: number) {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'status', 'isCompleted', 'metadata'],
+    });
+    if (!user) throw new NotFoundException('User not found');
+    const consent = user.metadata?.personalityQuestionnaireConsent;
+    const validEpoch =
+      typeof consent?.grantedAt === 'string' && consent.grantedAt.trim().length > 0;
+    return {
+      enabled:
+        user.status === 'active' &&
+        user.isCompleted === true &&
+        consent?.enabled === true &&
+        validEpoch,
+      policyVersion: consent?.policyVersion ?? null,
+      grantedAt: validEpoch ? consent.grantedAt : null,
+      revokedAt: consent?.revokedAt ?? null,
+    };
+  }
+
+  async setQuestionnaireConsent(userId: number, enabled: boolean) {
+    if (typeof enabled !== 'boolean') {
+      throw new BadRequestException('enabled must be boolean');
+    }
+    await this.withLockedUser(userId, async (user, repository) => {
+      if (enabled && (user.status !== 'active' || user.isCompleted !== true)) {
+        throw new ForbiddenException('حساب کاربری فعال و تکمیل‌شده نیست.');
+      }
+      const previous = user.metadata?.personalityQuestionnaireConsent ?? {};
+      const nowDate = new Date();
+      const now = nowDate.toISOString();
+      const previousTime = Date.parse(previous.grantedAt ?? '');
+      const grantedAt =
+        previous.enabled === true &&
+        typeof previous.grantedAt === 'string' &&
+        previous.grantedAt.trim()
+          ? previous.grantedAt
+          : new Date(
+              Number.isFinite(previousTime)
+                ? Math.max(nowDate.getTime(), previousTime + 1)
+                : nowDate.getTime(),
+            ).toISOString();
+
+      user.metadata = {
+        ...(user.metadata ?? {}),
+        personalityQuestionnaireConsent: enabled
+          ? {
+              enabled: true,
+              policyVersion: 'bfi29-fa-consent-v1',
+              grantedAt,
+              updatedAt: now,
+              revokedAt: null,
+            }
+          : {
+              enabled: false,
+              policyVersion: 'bfi29-fa-consent-v1',
+              grantedAt: previous.grantedAt ?? null,
+              updatedAt: now,
+              revokedAt: now,
+            },
+      };
+      await repository.save(user);
+    });
+    return this.getQuestionnaireConsent(userId);
+  }
+
+  async getBfi29Questionnaire(userId: number) {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'status', 'isCompleted', 'metadata'],
+    });
+    if (!user) throw new NotFoundException('User not found');
+    const consent = user.metadata?.personalityQuestionnaireConsent;
+    const enabled =
+      user.status === 'active' &&
+      user.isCompleted === true &&
+      consent?.enabled === true &&
+      typeof consent?.grantedAt === 'string' &&
+      consent.grantedAt.trim().length > 0;
+    const stored = user.metadata?.personalityQuestionnaire?.latestAssessment;
+    const assessment =
+      enabled && stored?.consentGrantedAt === consent.grantedAt ? stored : null;
+
+    return {
+      enabled,
+      consent: {
+        policyVersion: consent?.policyVersion ?? null,
+        grantedAt: enabled ? consent.grantedAt : null,
+        revokedAt: consent?.revokedAt ?? null,
+      },
+      instrument: {
+        ...BFI29_FA_INSTRUMENT,
+        factorLabels: BFI29_FA_FACTOR_LABELS,
+        items: BFI29_FA_ITEMS,
+      },
+      assessment,
+    };
+  }
+
+  async submitBfi29Questionnaire(
+    userId: number,
+    answers: Record<string, number>,
+  ) {
+    const consent = await this.getQuestionnaireConsent(userId);
+    if (
+      !consent.enabled ||
+      typeof consent.grantedAt !== 'string' ||
+      !consent.grantedAt.trim()
+    ) {
+      throw new ForbiddenException(
+        'برای تکمیل پرسش‌نامه، رضایت مستقل و فعال لازم است.',
+      );
+    }
+
+    let normalizedAnswers: Record<number, number>;
+    let scores: Record<string, number>;
+    try {
+      normalizedAnswers = Object.fromEntries(
+        Object.entries(answers ?? {}).map(([key, value]) => [Number(key), value]),
+      ) as Record<number, number>;
+      scores = scoreBfi29Fa(normalizedAnswers) as Record<string, number>;
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'پاسخ‌های پرسش‌نامه معتبر نیستند.',
+      );
+    }
+
+    const assessedAt = new Date().toISOString();
+    const assessment = {
+      instrumentId: BFI29_FA_INSTRUMENT.instrumentId,
+      instrumentVersion: BFI29_FA_INSTRUMENT.version,
+      itemSetStatus: BFI29_FA_INSTRUMENT.itemSetStatus,
+      source: 'bfi-29-fa',
+      status: 'auxiliary_only_unvalidated',
+      consentGrantedAt: consent.grantedAt,
+      assessedAt,
+      answers: normalizedAnswers,
+      scores,
+      matchingEligible: false,
+      calibrated: false,
+      limitations: [
+        BFI29_FA_INSTRUMENT.itemSetNote,
+        BFI29_FA_INSTRUMENT.source.limitation,
+        'نمره‌ها فقط برای آگاهی کمکی خود کاربر هستند و در Matching یا رتبه‌بندی استفاده نمی‌شوند.',
+        'برای استفاده پژوهشی یا Matching، نسخه گویه‌ها و کلید نمره‌گذاری باید مستقل تأیید و کالیبره شوند.',
+      ],
+    };
+
+    await this.withLockedUser(userId, async (user, repository) => {
+      const currentConsent = user.metadata?.personalityQuestionnaireConsent;
+      if (
+        currentConsent?.enabled !== true ||
+        currentConsent?.grantedAt !== consent.grantedAt
+      ) {
+        throw new ForbiddenException(
+          'دوره رضایت پرسش‌نامه پیش از ذخیره نتیجه تغییر کرده است.',
+        );
+      }
+      const previous = user.metadata?.personalityQuestionnaire ?? {};
+      const history = Array.isArray(previous.assessmentHistory)
+        ? [...previous.assessmentHistory]
+        : [];
+      if (previous.latestAssessment) {
+        history.push(previous.latestAssessment);
+      }
+      user.metadata = {
+        ...(user.metadata ?? {}),
+        personalityQuestionnaire: {
+          ...previous,
+          assessmentHistory: history.slice(-10),
+          latestAssessment: assessment,
+        },
+      };
+      await repository.save(user);
+    });
+
+    return assessment;
   }
 
   async analyzePersonality(userId: number) {
