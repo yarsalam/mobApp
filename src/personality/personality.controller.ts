@@ -56,12 +56,14 @@ export class PersonalityController {
   }
 
   @Post('sentiment')
-  async sentiment(@Body() body: { messages: string[] }) {
-    return this.personalityService.analyzeSentiment(body.messages);
+  @UseGuards(JwtAuthGuard)
+  sentiment(@GetUser('id') userId: number) {
+    return this.personalityService.analyzeSentiment(userId);
   }
 
   @Post('emotion')
-  async emotion(@Body() body: { messages: string[] }) {
-    return this.personalityService.analyzeEmotion(body.messages);
+  @UseGuards(JwtAuthGuard)
+  emotion(@GetUser('id') userId: number) {
+    return this.personalityService.analyzeEmotion(userId);
   }
 }

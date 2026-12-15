@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { Personality } from './entities/personality.entity';
 import { PersonalityAIClient } from './services/personality-ai-client.service';
 import {
@@ -101,6 +101,7 @@ export class PersonalityService {
     operation: (
       user: User,
       repository: Repository<User>,
+      manager: EntityManager,
     ) => Promise<T>,
   ): Promise<T> {
     return this.userRepo.manager.transaction(async (manager) => {
@@ -110,16 +111,94 @@ export class PersonalityService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!user) throw new NotFoundException('User not found');
-      return operation(user, repository);
+      return operation(user, repository, manager);
     });
   }
 
-  async analyzeSentiment(messages: string[]): Promise<any> {
-    return this.aiClient.analyzeSentiment(messages);
+  private async getTextAnalysisContext(userId: number) {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'metadata'],
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const consent = user.metadata?.personalityTextAnalysisConsent;
+    if (
+      consent?.enabled !== true ||
+      typeof consent?.grantedAt !== 'string' ||
+      !consent.grantedAt.trim()
+    ) {
+      throw new ForbiddenException(
+        'برای تحلیل احساسات و هیجان متن، رضایت فعال و معتبر کاربر لازم است.',
+      );
+    }
+
+    return {
+      grantedAt: consent.grantedAt,
+      cacheScope: `${userId}:${consent.grantedAt}`,
+    };
   }
 
-  async analyzeEmotion(messages: string[]): Promise<any> {
-    return this.aiClient.analyzeEmotion(messages);
+  private async assertTextAnalysisConsentEpoch(
+    userId: number,
+    expectedGrantedAt: string,
+  ): Promise<void> {
+    const current = await this.getTextAnalysisContext(userId);
+    if (current.grantedAt !== expectedGrantedAt) {
+      throw new ForbiddenException(
+        'دوره رضایت تحلیل متن در حین پردازش تغییر کرده است.',
+      );
+    }
+  }
+
+  private async getOwnMessageTextsForAnalysis(userId: number): Promise<string[]> {
+    const messages = await this.messageRepo
+      .createQueryBuilder('message')
+      .where('message.from_id = :userId', { userId })
+      .andWhere('message.deleted_from = false')
+      .orderBy('message.created_at', 'DESC')
+      .take(30)
+      .getMany();
+
+    const cleanText = (value: string) =>
+      value
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}/gi, '[ایمیل حذف شد]')
+        .replace(/https?:[/][/][^ ]+/gi, '[پیوند حذف شد]')
+        .replace(/[+0-9۰-۹٠-٩][+0-9۰-۹٠-٩(). -]{7,}[0-9۰-۹٠-٩]/g, '[شماره حذف شد]')
+        .slice(0, 700);
+
+    return messages
+      .map((message) =>
+        typeof message.content === 'string' ? cleanText(message.content) : '',
+      )
+      .filter((text) => text.length >= 12)
+      .reverse();
+  }
+
+  async analyzeSentiment(userId: number): Promise<any> {
+    const consent = await this.getTextAnalysisContext(userId);
+    const messages = await this.getOwnMessageTextsForAnalysis(userId);
+    if (messages.length < 3) return [];
+
+    const result = await this.aiClient.analyzeSentiment(
+      messages,
+      consent.cacheScope,
+    );
+    await this.assertTextAnalysisConsentEpoch(userId, consent.grantedAt);
+    return result;
+  }
+
+  async analyzeEmotion(userId: number): Promise<any> {
+    const consent = await this.getTextAnalysisContext(userId);
+    const messages = await this.getOwnMessageTextsForAnalysis(userId);
+    if (messages.length < 3) return [];
+
+    const result = await this.aiClient.analyzeEmotion(
+      messages,
+      consent.cacheScope,
+    );
+    await this.assertTextAnalysisConsentEpoch(userId, consent.grantedAt);
+    return result;
   }
 
   private getTierCMatchingSources(metadata: any): string[] {
@@ -359,19 +438,21 @@ export class PersonalityService {
 
     await this.withLockedUser(userId, async (user, repository) => {
       const now = new Date().toISOString();
-      const previous = user.metadata?.personalityTextAnalysisConsent ?? {};
-      const {
-        personalityTextAnalysis: _discardedTextAssessment,
-        ...metadataWithoutTextAssessment
-      } = user.metadata ?? {};
+      const metadata = user.metadata ?? {};
+      const previous = metadata.personalityTextAnalysisConsent ?? {};
       user.metadata = {
-        ...metadataWithoutTextAssessment,
+        ...metadata,
         personalityTextAnalysisConsent: enabled
           ? {
               enabled: true,
               policyVersion: 'ocean-text-v1',
-              grantedAt: previous.grantedAt ?? now,
+              // Re-granting after revocation creates a new consent epoch.
+              grantedAt:
+                previous.enabled === true
+                  ? previous.grantedAt ?? now
+                  : now,
               updatedAt: now,
+              revokedAt: null,
             }
           : {
               enabled: false,
@@ -782,13 +863,20 @@ export class PersonalityService {
     return;
   }
 
-  async updateFromMessages(userId: number, messages: string[]): Promise<void> {
-    if (messages.length < 3) return;
-
+  async updateFromMessages(userId: number): Promise<void> {
     try {
+      // Fail closed before reading message content or invoking the AI service.
+      const consent = await this.getTextAnalysisContext(userId);
+      const messages = await this.getOwnMessageTextsForAnalysis(userId);
+      if (messages.length < 3) return;
+
       const [sentimentResults, emotionResults] = await Promise.all([
-        this.aiClient.analyzeSentiment(messages).catch(() => null),
-        this.aiClient.analyzeEmotion(messages).catch(() => null),
+        this.aiClient
+          .analyzeSentiment(messages, consent.cacheScope)
+          .catch(() => null),
+        this.aiClient
+          .analyzeEmotion(messages, consent.cacheScope)
+          .catch(() => null),
       ]);
 
       if (!sentimentResults && !emotionResults) return;
@@ -796,9 +884,24 @@ export class PersonalityService {
       const sentiment = this.aggregateSentiment(sentimentResults);
       const emotion = this.aggregateEmotion(emotionResults);
 
-      await this.repo.upsert({ userId, sentiment, emotion }, ['userId']);
+      // Hold the user row lock through the consent-epoch check and upsert.
+      // A revoke/re-grant cannot allow an old in-flight result to be persisted.
+      await this.withLockedUser(userId, async (user, _repository, manager) => {
+        const currentConsent =
+          user.metadata?.personalityTextAnalysisConsent;
+        if (
+          currentConsent?.enabled !== true ||
+          currentConsent?.grantedAt !== consent.grantedAt
+        ) {
+          return;
+        }
+
+        await manager
+          .getRepository(Personality)
+          .upsert({ userId, sentiment, emotion }, ['userId']);
+      });
     } catch {
-      // بدون throw — personality نباید flow اصلی رو بلاک کنه
+      // تحلیل اختیاری است و هرگز نباید ارسال پیام را متوقف کند.
     }
   }
 
