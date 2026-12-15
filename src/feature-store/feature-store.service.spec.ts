@@ -115,7 +115,6 @@ describe('FeatureStoreService semantic Qdrant v2 backfill', () => {
 
     expect((service as any).userRepo.find).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: {status: 'active', isCompleted: true},
         order: {id: 'ASC'},
         take: 250,
         where: expect.objectContaining({
