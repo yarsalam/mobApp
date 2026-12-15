@@ -7,6 +7,7 @@ import {
   InternalServerErrorException,
   Logger,
   ForbiddenException,
+  ConflictException,
 } from '@nestjs/common';
 import { performance } from 'perf_hooks';
 import { Request } from 'express';
@@ -323,7 +324,7 @@ export class AuthRegistrationService {
 
       const updatedUser = await this.usersService.completeRegistrationProfile(userId, updateData);
       if (!updatedUser)
-        throw new InternalServerErrorException('به‌روزرسانی ناموفق');
+        throw new ConflictException('وضعیت حساب تغییر کرده یا ثبت‌نام قبلاً تکمیل شده است');
 
       const events: Promise<any>[] = [
         this.phaseService.learnFromFeedback(userId, 'profile_completed'),

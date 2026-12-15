@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../entities/user.entity';
@@ -27,13 +27,16 @@ export class UserFilterService {
     if (!currentUser) {
       throw new NotFoundException('کاربر یافت نشد');
     }
+    if (currentUser.status !== 'active' || currentUser.isCompleted !== true) {
+      throw new ForbiddenException('حساب کاربری برای جست‌وجوی کاربران فعال نیست');
+    }
     const oppositeGender = currentUser.gender === 'women' ? 'men' : 'women';
 
     const query = createUserWithMainImageQuery(this.userRepo)
       .andWhere('user.gender = :oppositeGender', { oppositeGender })
       .andWhere('user.status = :status', { status: 'active' })
+      .andWhere('user.isCompleted = :completed', { completed: true })
       .andWhere('user.id != :myId', { myId: currentUserId });
-    console.log('getQueryAndParameters:', query.getQueryAndParameters());
     // فقط ستون‌هایی که واقعاً روی entity وجود دارن
     const arrayFields = [
       'marital',
@@ -115,11 +118,15 @@ export class UserFilterService {
     if (!currentUser) {
       throw new NotFoundException('کاربر یافت نشد');
     }
+    if (currentUser.status !== 'active' || currentUser.isCompleted !== true) {
+      throw new ForbiddenException('حساب کاربری برای جست‌وجوی کاربران فعال نیست');
+    }
     const oppositeGender = currentUser.gender === 'women' ? 'men' : 'women';
 
     const query = createUserWithMainImageQuery(this.userRepo)
       .andWhere('user.gender = :oppositeGender', { oppositeGender })
       .andWhere('user.status = :status', { status: 'active' })
+      .andWhere('user.isCompleted = :completed', { completed: true })
       .andWhere('user.id != :myId', { myId: currentUserId });
 
     const arrayFields = [
