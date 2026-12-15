@@ -257,7 +257,7 @@ export class PersonalityService {
       sources.push(TEXT_SOURCE);
     }
 
-    const combinedAssessment = metadata?.personalityAuxiliaryComparison?.latestAssessment;
+    const combinedAssessment = metadata?.personalityCombinedAssessment?.latestAssessment;
     if (
       sources.includes(QUESTIONNAIRE_SOURCE) &&
       sources.includes(TEXT_SOURCE) &&
@@ -282,7 +282,7 @@ export class PersonalityService {
         : source === TEXT_SOURCE
           ? metadata?.personalityTextAnalysis?.latestAssessment
           : source === COMBINED_SOURCE
-            ? metadata?.personalityAuxiliaryComparison?.latestAssessment
+            ? metadata?.personalityCombinedAssessment?.latestAssessment
             : null;
     const validationId = assessment?.validation?.validationId;
     return typeof validationId === 'string' && validationId.trim()
@@ -300,7 +300,7 @@ export class PersonalityService {
       OCEAN_AXES.every((axis) =>
         isFiniteOceanScore((personality as any)[axis] ?? personality.ocean?.[axis]),
       );
-    const combinedAssessment = metadata?.personalityAuxiliaryComparison?.latestAssessment;
+    const combinedAssessment = metadata?.personalityCombinedAssessment?.latestAssessment;
     const combinedScoresComplete = OCEAN_AXES.every((axis) =>
       isFiniteOceanScore(combinedAssessment?.scores?.[axis]?.score),
     );
@@ -349,7 +349,7 @@ export class PersonalityService {
         const questionnaireScoresComplete =
           selectedSource !== QUESTIONNAIRE_SOURCE ||
           OCEAN_AXES.every((axis) => isFiniteOceanScore((row as any)?.[axis] ?? row?.ocean?.[axis]));
-        const combinedAssessment = user.metadata?.personalityAuxiliaryComparison?.latestAssessment;
+        const combinedAssessment = user.metadata?.personalityCombinedAssessment?.latestAssessment;
         const combinedScoresComplete =
           selectedSource !== COMBINED_SOURCE ||
           OCEAN_AXES.every((axis) => isFiniteOceanScore(combinedAssessment?.scores?.[axis]?.score));
@@ -1284,7 +1284,7 @@ export class PersonalityService {
             : matchingConsent.source === TEXT_SOURCE
               ? currentTextAssessment?.status ?? null
               : matchingConsent.source === COMBINED_SOURCE
-                ? metadata.personalityAuxiliaryComparison?.latestAssessment?.status ?? null
+                ? metadata.personalityCombinedAssessment?.latestAssessment?.status ?? null
                 : metadata.personalityAssessment?.status ?? currentTextAssessment?.status ?? null,
         assessmentSource: matchingConsent.source ?? null,
         eligible: eligibility.get(userId) === true,
@@ -1363,7 +1363,7 @@ export class PersonalityService {
     const matchingConsent = user?.metadata?.personalityMatchingConsent;
     const selectedSource = matchingEligible ? matchingConsent?.source : null;
     const combinedAssessment =
-      user?.metadata?.personalityAuxiliaryComparison?.latestAssessment;
+      user?.metadata?.personalityCombinedAssessment?.latestAssessment;
 
     const ocean: Partial<Record<OceanAxis, number>> = {};
     if (matchingEligible && selectedSource === QUESTIONNAIRE_SOURCE && personality) {
