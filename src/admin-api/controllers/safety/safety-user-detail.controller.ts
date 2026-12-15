@@ -197,16 +197,6 @@ export class SafetyUserDetailController {
     return (this.personalityService as any).debugMatch(id, candidateId);
   }
 
-  @Patch(':id/personality')
-  async updatePersonality(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() body: Record<string, any>,
-  ) {
-    return (this.personalityService as any).adminUpdate
-      ? (this.personalityService as any).adminUpdate(id, body)
-      : (this.personalityService as any).repo.update({ userId: id }, body);
-  }
-
   // ── Badges ────────────────────────────────────────────────────────
   @Get(':id/badges')
   getBadges(@Param('id', ParseIntPipe) id: number) {
