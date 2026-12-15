@@ -1210,10 +1210,13 @@ export class PersonalityService {
         consentEnabled: matchingConsent.enabled === true,
         assessmentStatus:
           matchingConsent.source === QUESTIONNAIRE_SOURCE
-            ? metadata.personalityAssessment?.status ?? null
+            ? metadata.personalityQuestionnaire?.latestAssessment?.status ??
+              metadata.personalityAssessment?.status ?? null
             : matchingConsent.source === TEXT_SOURCE
               ? currentTextAssessment?.status ?? null
-              : metadata.personalityAssessment?.status ?? currentTextAssessment?.status ?? null,
+              : matchingConsent.source === COMBINED_SOURCE
+                ? metadata.personalityCombinedAssessment?.latestAssessment?.status ?? null
+                : metadata.personalityAssessment?.status ?? currentTextAssessment?.status ?? null,
         assessmentSource: matchingConsent.source ?? null,
         eligible: eligibility.get(userId) === true,
         consentPolicyVersion: matchingConsent.policyVersion ?? null,
