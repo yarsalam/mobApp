@@ -846,6 +846,7 @@ export class PersonalityService {
               sourceType: source.sourceType,
               sourceId: source.sourceId,
               sourceCreatedAt: source.sourceCreatedAt,
+              sourceTimeKind: source.sourceTimeKind,
               extractedAt: source.extractedAt,
               quote,
               confidence: Math.min(
