@@ -89,7 +89,8 @@ export class SuggestionService {
       return [];
     }
 
-    const scores = await this.revenueScorer.scoreBatch(userId, candidates);
+    const semanticScores = await this.vectorSearch.getSemanticScores(userId, candidates);
+    const scores = await this.revenueScorer.scoreBatch(userId, candidates, semanticScores);
 
     if (scores.length === 0) {
       return [];
