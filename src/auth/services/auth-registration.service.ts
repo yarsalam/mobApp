@@ -70,14 +70,17 @@ export class AuthRegistrationService {
       );
       t = mark('findByPhone', t);
 
-      if (existingUser && existingUser.status !== null && existingUser.status !== undefined) {
+      if (existingUser && existingUser.status !== null) {
         throw new ForbiddenException('وضعیت حساب اجازه ادامه ثبت‌نام را نمی‌دهد');
       }
-      if (existingUser?.isCompleted) {
+      if (existingUser?.isCompleted === true) {
         throw new HttpException(
           { message: 'این شماره قبلاً ثبت‌نام کرده.', code: 'EXISTING_USER' },
           HttpStatus.CONFLICT,
         );
+      }
+      if (existingUser && existingUser.isCompleted !== false) {
+        throw new ForbiddenException('حساب در وضعیت مجاز برای ادامه ثبت‌نام نیست');
       }
 
       // ── ۲) create یا update user ─────────────────────────────────────
@@ -197,13 +200,11 @@ export class AuthRegistrationService {
     if (!user) {
       throw new UnauthorizedException('کاربر در مرحله ۱ ثبت نشده است');
     }
-    if (
-      user.status !== null && user.status !== undefined
-    ) {
+    if (user.status !== null) {
       throw new ForbiddenException('وضعیت حساب اجازه ادامه ثبت‌نام را نمی‌دهد');
     }
-    if (user.isCompleted) {
-      throw new ForbiddenException('این حساب قبلاً تکمیل شده است');
+    if (user.isCompleted !== false) {
+      throw new ForbiddenException('حساب در وضعیت مجاز برای تأیید ثبت‌نام نیست');
     }
 
     await this.userPhonesService.markAsVerified(user.id, phone);
