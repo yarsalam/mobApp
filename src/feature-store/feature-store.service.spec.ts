@@ -118,7 +118,11 @@ describe('FeatureStoreService semantic Qdrant v2 backfill', () => {
         where: {status: 'active', isCompleted: true},
         order: {id: 'ASC'},
         take: 250,
-        skip: 0,
+        where: expect.objectContaining({
+          status: 'active',
+          isCompleted: true,
+          id: expect.any(Object),
+        }),
       }),
     );
     expect((service as any).upsertSemanticVector).toHaveBeenCalledTimes(2);
