@@ -529,7 +529,7 @@ export class FeatureStoreService implements OnModuleInit {
       if (!Number.isSafeInteger(skip) || skip < 0) skip = 0;
 
       const users = await this.userRepo.find({
-        where: { status: 'active' },
+        where: { status: 'active', isCompleted: true },
         select: [
           'id',
           'gender',
