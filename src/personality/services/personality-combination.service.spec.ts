@@ -25,7 +25,7 @@ const createHarness = (initialUser: any) => {
   };
 };
 
-const makeUser = (overrides: Record<string, unknown> = {}) => ({
+const makeUser = (overrides: Record<string, unknown> = {}): any => ({
   id: 7,
   status: 'active',
   isCompleted: true,
