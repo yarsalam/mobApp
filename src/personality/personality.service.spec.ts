@@ -959,4 +959,46 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     expect(result.combined.sourceTypes).toEqual([]);
   });
 
+  it('rejects a text estimate that still has an uncalibrated status even if stale validation metadata is attached', async () => {
+    const {service, userRepo} = createService();
+    const user = {
+      id: 93,
+      status: 'active',
+      isCompleted: true,
+      metadata: {
+        personalityTextAnalysisConsent: {
+          enabled: true,
+          grantedAt: '2026-12-10T10:00:00.000Z',
+        },
+        personalityTextAnalysis: {
+          latestAssessment: {
+            source: 'self_authored_profile_and_messages',
+            status: 'text_estimate_uncalibrated',
+            matchingEligible: true,
+            calibrated: true,
+            consentGrantedAt: '2026-12-10T10:00:00.000Z',
+            validation: tierCValidation,
+            scores: {
+              openness: {score: 0.6},
+              conscientiousness: {score: 0.6},
+              extraversion: {score: 0.6},
+              agreeableness: {score: 0.6},
+              neuroticism: {score: 0.6},
+            },
+          },
+        },
+        personalityMatchingConsent: {
+          enabled: true,
+          source: 'self_authored_profile_and_messages',
+          validationId: tierCValidation.validationId,
+        },
+      },
+    };
+    userRepo.find.mockResolvedValue([user]);
+
+    const result = await service.getBatchMatchingEligibility([93]);
+
+    expect(result.get(93)).toBe(false);
+  });
+
 });
