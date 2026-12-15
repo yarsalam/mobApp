@@ -205,6 +205,27 @@ export class PersonalityEvidenceService {
       }
     }
 
-    return documents;
+    // Keep prompt size bounded and prefer stable self-description before recent writings.
+    const profileSources = documents.filter((document) =>
+      ['self_introduction', 'profile_hobby', 'profile_value'].includes(document.sourceType),
+    );
+    const authoredSources = documents
+      .filter((document) =>
+        !['self_introduction', 'profile_hobby', 'profile_value'].includes(document.sourceType),
+      )
+      .sort((a, b) =>
+        (b.sourceCreatedAt ?? '').localeCompare(a.sourceCreatedAt ?? ''),
+      );
+    const bounded: PersonalityEvidenceDocument[] = [];
+    let remainingCharacters = 12_000;
+    for (const document of [...profileSources, ...authoredSources]) {
+      if (bounded.length >= 60 || remainingCharacters <= 0) break;
+      const text = document.text.slice(0, remainingCharacters);
+      if (text.length < 12) continue;
+      bounded.push({ ...document, text });
+      remainingCharacters -= text.length;
+    }
+
+    return bounded;
   }
 }
