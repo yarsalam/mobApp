@@ -168,6 +168,7 @@ export class PersonalityService {
       .createQueryBuilder('message')
       .where('message.from_id = :userId', { userId })
       .andWhere('message.deleted_from = false')
+      .andWhere('message.moderationStatus = :moderationStatus', { moderationStatus: 'approved' })
       .orderBy('message.created_at', 'DESC')
       .take(30)
       .getMany();
@@ -189,6 +190,7 @@ export class PersonalityService {
 
   async analyzeSentiment(userId: number): Promise<any> {
     const consent = await this.getTextAnalysisContext(userId);
+    if (!consent.sources.includes('messages')) return [];
     const messages = await this.getOwnMessageTextsForAnalysis(userId);
     if (messages.length < 3) return [];
 
@@ -202,6 +204,7 @@ export class PersonalityService {
 
   async analyzeEmotion(userId: number): Promise<any> {
     const consent = await this.getTextAnalysisContext(userId);
+    if (!consent.sources.includes('messages')) return [];
     const messages = await this.getOwnMessageTextsForAnalysis(userId);
     if (messages.length < 3) return [];
 
@@ -1303,6 +1306,7 @@ export class PersonalityService {
     try {
       // Fail closed before reading message content or invoking the AI service.
       const consent = await this.getTextAnalysisContext(userId);
+      if (!consent.sources.includes('messages')) return;
       const messages = await this.getOwnMessageTextsForAnalysis(userId);
       if (messages.length < 3) return;
 
