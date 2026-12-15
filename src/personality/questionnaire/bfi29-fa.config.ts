@@ -14,7 +14,7 @@ export interface Bfi29Item {
 
 export const BFI29_FA_INSTRUMENT = {
   instrumentId: 'bfi-29-fa',
-  version: 'bfi29-fa-derived-v1',
+  version: 'bfi29-fa-minaei-hassani-1401-v1',
   language: 'fa',
   responseScale: {
     minimum: 1,
@@ -34,9 +34,9 @@ export const BFI29_FA_INSTRUMENT = {
     reportedCronbachAlphaRange: [0.70, 0.79],
     limitation: 'شواهد گزارش‌شده مربوط به نمونه دانشجویی تهران است و به‌تنهایی نماینده کل جمعیت فارسی‌زبان نیست.',
   },
-  itemSetStatus: 'provisional_item_set',
+  itemSetStatus: 'source_matched_item_set',
   itemSetNote:
-    'گویه پانزدهم حذف‌شده در فهرست اولیه صریح نبود؛ شماره ۳۵ از تطبیق فهرست ۲۹ گویه باقی‌مانده با ۴۴ گویه استنباط شده و باید با متن کامل مقاله تطبیق شود.',
+    'فهرست ۲۹ گویه و کلید نمره‌گذاری مطابق نسخه فارسی مورد استفاده در مطالعه مینائی و حسنی (۱۴۰۱) تثبیت شده است. شواهد روان‌سنجی منتشرشده به نمونه دانشجویی همان مطالعه محدود است و به‌تنهایی اعتبارسنجی مستقل برای جمعیت هدف یارسلام یا مجوز Matching محسوب نمی‌شود.',
   excludedOriginalItemIds: [1, 4, 6, 8, 10, 12, 18, 22, 23, 27, 29, 31, 33, 35, 43],
   scoring: {
     method: 'factor_mean',
