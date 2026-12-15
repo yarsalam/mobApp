@@ -21,7 +21,7 @@ export class PersonalityController {
     @GetUser('id') userId: number,
     @Body() body: PersonalityTextConsentDto,
   ) {
-    return this.personalityService.setTextAnalysisConsent(userId, body.enabled);
+    return this.personalityService.setTextAnalysisConsent(userId, body.enabled, body.sources);
   }
 
   @Get('matching-consent')
