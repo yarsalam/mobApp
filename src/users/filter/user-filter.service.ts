@@ -180,6 +180,8 @@ export class UserFilterService {
       .createQueryBuilder('user')
       .leftJoinAndSelect('user.userImages', 'images')
       .where('user.id != :myUserId', { myUserId })
+      .andWhere('user.status = :status', { status: 'active' })
+      .andWhere('user.isCompleted = :completed', { completed: true })
       .getMany();
   }
 }

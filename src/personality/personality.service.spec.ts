@@ -121,6 +121,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     userRepo.find.mockResolvedValue([
       {
         id: 1,
+        status: 'active',
+        isCompleted: true,
         metadata: {
           personalityAssessment: {
             source: 'validated_questionnaire',
@@ -136,6 +138,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       },
       {
         id: 2,
+        status: 'active',
+        isCompleted: true,
         metadata: {
           personalityTextAnalysisConsent: {
             enabled: true,
@@ -159,6 +163,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       },
       {
         id: 3,
+        status: 'active',
+        isCompleted: true,
         metadata: {
           personalityAssessment: {
             source: 'validated_questionnaire',
@@ -170,6 +176,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       },
       {
         id: 4,
+        status: 'active',
+        isCompleted: true,
         metadata: {
           personalityTextAnalysis: {
             latestAssessment: {
@@ -189,6 +197,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       },
       {
         id: 5,
+        status: 'active',
+        isCompleted: true,
         metadata: {
           personalityAssessment: {
             source: 'validated_questionnaire',
@@ -242,6 +252,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const { service, userRepo, personalityRepo } = createService();
     const user = {
       id: 22,
+      status: 'active',
+      isCompleted: true,
       metadata: {
         personalityAssessment: {
           source: 'validated_questionnaire',
@@ -291,6 +303,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const { service, userRepo, eventEmitter } = createService();
     userRepo.findOne.mockResolvedValue({
       id: 20,
+      status: 'active',
+      isCompleted: true,
       metadata: {
         personalityTextAnalysis: {
           latestAssessment: {
@@ -319,6 +333,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const { service, userRepo, personalityRepo, eventEmitter } = createService();
     userRepo.findOne.mockResolvedValue({
       id: 21,
+      status: 'active',
+      isCompleted: true,
       metadata: {
         personalityAssessment: {
           source: 'validated_questionnaire',
@@ -357,6 +373,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const assessment = { latestAssessment: { status: 'text_estimate_uncalibrated' } };
     const user = {
       id: 9,
+      status: 'active',
+      isCompleted: true,
       metadata: {
         onboardingComplete: true,
         personalityTextAnalysis: assessment,
@@ -388,6 +406,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const { service, userRepo, eventEmitter } = createService();
     const user = {
       id: 25,
+      status: 'active',
+      isCompleted: true,
       metadata: {
         personalityTextAnalysisConsent: {
           enabled: true,
@@ -439,6 +459,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const { service, userRepo } = createService();
     userRepo.findOne.mockResolvedValue({
       id: 26,
+      status: 'active',
+      isCompleted: true,
       metadata: {
         personalityTextAnalysisConsent: { enabled: false },
       },
@@ -458,6 +480,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const { service, userRepo, messageRepo, llm } = createService();
     userRepo.findOne.mockResolvedValue({
       id: 10,
+      status: 'active',
+      isCompleted: true,
       aboutme: 'متن معرفی کاربر',
       metadata: {
         personalityTextAnalysisConsent: {
@@ -484,6 +508,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
 
     userRepo.findOne.mockResolvedValueOnce({
       id: 12,
+      status: 'active',
+      isCompleted: true,
       metadata: {
         personalityTextAnalysisConsent: {
           enabled: true,
@@ -507,6 +533,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
 
     userRepo.findOne.mockResolvedValueOnce({
       id: 12,
+      status: 'active',
+      isCompleted: true,
       metadata: {
         personalityTextAnalysisConsent: { enabled: false },
         personalityTextAnalysis: { latestAssessment: assessment },
@@ -527,6 +555,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     };
     const user = {
       id: 44,
+      status: 'active',
+      isCompleted: true,
       metadata: {
         personalityTextAnalysisConsent: {
           enabled: true,
@@ -550,6 +580,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const quote = 'این یک شاهد واقعی برای آزمایش است';
     const user = {
       id: 11,
+      status: 'active',
+      isCompleted: true,
       aboutme: `${quote} ${'متن معرفی تکمیلی برای رسیدن به حداقل طول لازم. '.repeat(7)}`,
       hobbies_self: [],
       values_self: [],
@@ -591,6 +623,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const secondEpoch = '2026-12-10T10:02:00.000Z';
     const user = {
       id: 45,
+      status: 'active',
+      isCompleted: true,
       aboutme: 'متن خوداظهاری کافی برای اجرای آزمون دوره رضایت. '.repeat(12),
       hobbies_self: [],
       values_self: [],
@@ -627,6 +661,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const oldGrantedAt = '2026-12-01T10:00:00.000Z';
     const user = {
       id: 40,
+      status: 'active',
+      isCompleted: true,
       metadata: {
         personalityTextAnalysis: {
           latestAssessment: { status: 'text_estimate_uncalibrated' },
@@ -651,6 +687,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const { service, userRepo, messageRepo, aiClient, personalityRepo } = createService();
     userRepo.findOne.mockResolvedValue({
       id: 41,
+      status: 'active',
+      isCompleted: true,
       metadata: { personalityTextAnalysisConsent: { enabled: false } },
     });
 
@@ -667,6 +705,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const grantedAt = '2026-12-10T10:00:00.000Z';
     userRepo.findOne.mockResolvedValue({
       id: 42,
+      status: 'active',
+      isCompleted: true,
       metadata: {
         personalityTextAnalysisConsent: { enabled: true, grantedAt },
       },
@@ -706,12 +746,16 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     userRepo.findOne
       .mockResolvedValueOnce({
         id: 43,
+        status: 'active',
+        isCompleted: true,
         metadata: {
           personalityTextAnalysisConsent: { enabled: true, grantedAt },
         },
       })
       .mockResolvedValueOnce({
         id: 43,
+        status: 'active',
+        isCompleted: true,
         metadata: {
           personalityTextAnalysisConsent: {
             enabled: false,

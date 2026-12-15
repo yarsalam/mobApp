@@ -238,7 +238,7 @@ export class FeedAssemblerService {
 
     const [user, phaseData] = await Promise.all([
       this.userRepo.findOne({
-        where: { id: userId, status: 'active' },
+        where: { id: userId, status: 'active', isCompleted: true },
         relations: ['userImages', 'boost'],
       }),
       this.phaseService.get(userId),

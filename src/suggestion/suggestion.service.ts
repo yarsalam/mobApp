@@ -64,18 +64,20 @@ export class SuggestionService {
       return [];
     }
 
-    let targetGender = opts?.targetGender;
-
-    if (!targetGender) {
-      const currentUser = await this.usersService.findById(userId);
-
-      if (!currentUser) {
-        this.logger.warn(`Suggestion request: user ${userId} not found`);
-        return [];
-      }
-
-      targetGender = getTargetGender(currentUser.gender);
+    const currentUser = await this.usersService.findById(userId);
+    if (
+      !currentUser ||
+      currentUser.status !== 'active' ||
+      currentUser.isCompleted !== true
+    ) {
+      this.logger.warn(
+        `Suggestion request rejected for inactive or incomplete user ${userId}`,
+      );
+      return [];
     }
+
+    const targetGender =
+      opts?.targetGender || getTargetGender(currentUser.gender);
 
     const candidates = await this.vectorSearch.findCandidates(
       userId,
@@ -194,6 +196,8 @@ export class SuggestionService {
       relations: ['userImages', 'boost', 'devices'],
       select: [
         'id',
+        'status',
+        'isCompleted',
         'nickname',
         'city',
         'gender',
@@ -228,6 +232,7 @@ export class SuggestionService {
       const score = scoreMap.get(candidateId);
 
       if (!user || !score) continue;
+      if (user.status !== 'active' || user.isCompleted !== true) continue;
       if (user.id === userId || user.gender !== targetGender) continue;
       if (city && user.city !== city) continue;
 

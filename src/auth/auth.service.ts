@@ -58,7 +58,7 @@ export class AuthService {
     });
 
     // مرحله ۲: تکمیل پروفایل با آپدیت
-    await this.usersService.update(user.id, {
+    await this.usersService.completeRegistrationProfile(user.id, {
       nickname: `user_${phone.slice(-4)}`,
       city: 'تهران',
       province: 'تهران',
@@ -80,6 +80,7 @@ export class AuthService {
       hobbies_partner: ['موسیقی', 'فیلم', 'طبیعت‌گردی'],
       values_partner: ['وفاداری', 'احترام'],
       isCompleted: true,
+      status: 'active',
     });
 
     // اضافه کردن شماره به لیست تلفن‌های کاربر

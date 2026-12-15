@@ -5,7 +5,7 @@ import {
   HttpException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { User } from '../entities/user.entity';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
@@ -105,6 +105,33 @@ export class UserCrudService {
       if (error instanceof HttpException) throw error;
       throw new InternalServerErrorException('Failed to update user');
     }
+  }
+
+  async completeRegistrationProfile(
+    id: number,
+    updateData: Record<string, any>,
+  ): Promise<User | null> {
+    const safeUpdateData = { ...updateData };
+    delete safeUpdateData.metadata;
+    delete safeUpdateData.platform;
+    delete safeUpdateData.recaptchaToken;
+    delete safeUpdateData.status;
+    delete safeUpdateData.isCompleted;
+
+    // One conditional UPDATE is the activation boundary. An admin status
+    // change or another completion attempt makes this update affect zero rows.
+    const result = await this.userRepo.update(
+      { id, status: IsNull(), isCompleted: false },
+      {
+        ...safeUpdateData,
+        status: 'active',
+        isCompleted: true,
+        updatedAt: new Date(),
+      },
+    );
+
+    if (result.affected !== 1) return null;
+    return this.userRepo.findOneBy({ id });
   }
 
   async updateDirect(id: number, dto: Record<string, any>): Promise<void> {

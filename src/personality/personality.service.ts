@@ -118,12 +118,17 @@ export class PersonalityService {
   private async getTextAnalysisContext(userId: number) {
     const user = await this.userRepo.findOne({
       where: { id: userId },
-      select: ['id', 'metadata'],
+      select: ['id', 'status', 'metadata', 'isCompleted'],
     });
     if (!user) throw new NotFoundException('User not found');
+    if (user.status !== 'active') {
+      throw new ForbiddenException('تحلیل متن برای حساب غیرفعال مجاز نیست.');
+    }
 
     const consent = user.metadata?.personalityTextAnalysisConsent;
     if (
+      user.status !== 'active' ||
+      user.isCompleted !== true ||
       consent?.enabled !== true ||
       typeof consent?.grantedAt !== 'string' ||
       !consent.grantedAt.trim()
@@ -269,7 +274,7 @@ export class PersonalityService {
 
     const users = await this.userRepo.find({
       where: { id: In(safeIds) },
-      select: ['id', 'metadata'],
+      select: ['id', 'status', 'metadata', 'isCompleted'],
     });
     const personalityRows = await this.repo.find({
       where: { userId: In(safeIds) },
@@ -280,6 +285,9 @@ export class PersonalityService {
 
     return new Map(
       users.map((user) => {
+        if (user.status !== 'active' || user.isCompleted !== true) {
+          return [user.id, false];
+        }
         const consent = user.metadata?.personalityMatchingConsent;
         const selectedSource = consent?.source;
         const sources = this.getTierCMatchingSources(user.metadata);
@@ -297,7 +305,10 @@ export class PersonalityService {
         const questionnaireScoresComplete =
           selectedSource !== QUESTIONNAIRE_SOURCE ||
           OCEAN_AXES.every((axis) => isFiniteOceanScore((row as any)?.[axis] ?? row?.ocean?.[axis]));
-        const eligible = sourceIsCurrent && questionnaireScoresComplete;
+        const eligible =
+          user.status === 'active' &&
+          sourceIsCurrent &&
+          questionnaireScoresComplete;
         return [user.id, eligible];
       }),
     );
@@ -306,9 +317,12 @@ export class PersonalityService {
   async getPersonalityMatchingConsent(userId: number) {
     const user = await this.userRepo.findOne({
       where: { id: userId },
-      select: ['id', 'metadata'],
+      select: ['id', 'metadata', 'status', 'isCompleted'],
     });
     if (!user) throw new NotFoundException('User not found');
+    if (user.status !== 'active' || user.isCompleted !== true) {
+      throw new ForbiddenException('حساب کاربری فعال و تکمیل‌شده نیست.');
+    }
 
     const consent = user.metadata?.personalityMatchingConsent;
     const eligibleSources = await this.getEligibleMatchingSourcesForUser(
@@ -347,6 +361,10 @@ export class PersonalityService {
 
     const now = new Date().toISOString();
     await this.withLockedUser(userId, async (user, repository) => {
+      if (enabled && (user.status !== 'active' || user.isCompleted !== true)) {
+        throw new ForbiddenException('حساب کاربری فعال و تکمیل‌شده نیست.');
+      }
+
       const previous = user.metadata?.personalityMatchingConsent ?? {};
       const eligibleSources = await this.getEligibleMatchingSourcesForUser(
         userId,
@@ -424,9 +442,17 @@ export class PersonalityService {
   async getTextAnalysisConsent(userId: number) {
     const user = await this.userRepo.findOne({
       where: { id: userId },
-      select: ['id', 'metadata'],
+      select: ['id', 'status', 'metadata', 'isCompleted'],
     });
     if (!user) throw new NotFoundException('User not found');
+    if (user.status !== 'active') {
+      return {
+        enabled: false,
+        policyVersion: null,
+        grantedAt: null,
+        revokedAt: null,
+      };
+    }
 
     const consent = user.metadata?.personalityTextAnalysisConsent;
     const hasValidEpoch =
@@ -434,7 +460,11 @@ export class PersonalityService {
       consent.grantedAt.trim().length > 0;
 
     return {
-      enabled: consent?.enabled === true && hasValidEpoch,
+      enabled:
+        user.status === 'active' &&
+        user.isCompleted === true &&
+        consent?.enabled === true &&
+        hasValidEpoch,
       policyVersion: consent?.policyVersion ?? null,
       grantedAt: hasValidEpoch ? consent.grantedAt : null,
       revokedAt: consent?.revokedAt ?? null,
@@ -464,6 +494,10 @@ export class PersonalityService {
     }
 
     await this.withLockedUser(userId, async (user, repository) => {
+      if (enabled && (user.status !== 'active' || user.isCompleted !== true)) {
+        throw new ForbiddenException('حساب کاربری فعال و تکمیل‌شده نیست.');
+      }
+
       const nowDate = new Date();
       const now = nowDate.toISOString();
       const metadata = user.metadata ?? {};
@@ -524,7 +558,7 @@ export class PersonalityService {
   async getTextPersonalityEstimate(userId: number) {
     const user = await this.userRepo.findOne({
       where: { id: userId },
-      select: ['id', 'metadata'],
+      select: ['id', 'metadata', 'status', 'isCompleted'],
     });
     if (!user) throw new NotFoundException('User not found');
 
@@ -537,7 +571,10 @@ export class PersonalityService {
       consent.grantedAt.trim().length > 0 &&
       assessment?.consentGrantedAt === consent.grantedAt;
 
-    if (consent?.enabled !== true ||
+    if (
+        user.status !== 'active' ||
+        user.isCompleted !== true ||
+        consent?.enabled !== true ||
         typeof consent?.grantedAt !== 'string' ||
         !consent.grantedAt.trim()) {
       return { enabled: false, assessment: null };
