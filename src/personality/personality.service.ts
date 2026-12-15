@@ -1285,6 +1285,27 @@ export class PersonalityService {
         consentGrantedAt: questionnaireConsent.grantedAt ?? null,
         consentRevokedAt: questionnaireConsent.revokedAt ?? null,
       },
+      combined: {
+        assessmentStatus:
+          metadata.personalityCombinedAssessment?.latestAssessment?.source ===
+            'auxiliary_source_comparison'
+            ? metadata.personalityCombinedAssessment.latestAssessment.status ?? null
+            : null,
+        assessedAt:
+          metadata.personalityCombinedAssessment?.latestAssessment?.source ===
+            'auxiliary_source_comparison'
+            ? metadata.personalityCombinedAssessment.latestAssessment.assessedAt ?? null
+            : null,
+        sourceTypes:
+          metadata.personalityCombinedAssessment?.latestAssessment?.source ===
+            'auxiliary_source_comparison'
+            ? Object.keys(
+                metadata.personalityCombinedAssessment.latestAssessment.sourceAssessments ?? {},
+              )
+            : [],
+        calibrated: false,
+        matchingEligible: false,
+      },
     };
   }
 
