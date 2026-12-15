@@ -15,6 +15,8 @@ export interface RevenueScore {
     profileFit: number;
     personalityFit: number;
     personalityIncluded: boolean;
+    semanticFit: number;
+    semanticIncluded: boolean;
     behaviorFit: number;
     geoFit: number;
     trustFit: number;
@@ -67,6 +69,7 @@ export class RevenueScorerService {
   async scoreBatch(
     userId: number,
     candidateIds: number[],
+    semanticScores: Map<number, number> = new Map(),
   ): Promise<RevenueScore[]> {
     const safeUserId = Number(userId);
 
@@ -166,6 +169,9 @@ export class RevenueScorerService {
         const personalityFit = personalityIncluded
           ? this.vectorAgreement(userPersonality, candidatePersonality)
           : 0;
+        const semanticScore = semanticScores.get(candidateId);
+        const semanticIncluded = this.isProbability(semanticScore);
+        const semanticFit = semanticIncluded ? semanticScore : 0;
 
         const behaviorFit = this.cosine01(
           userFeatures.behaviorVector ?? [],
@@ -247,13 +253,14 @@ export class RevenueScorerService {
         // unavailable for either side, it is omitted and all remaining
         // available components are renormalized over their actual total weight.
         const activeWeights = {
-          ...(mutualPreferenceAvailable ? { mutualPreferenceFit: 0.35 } : {}),
-          ...(profileAvailable ? { profileFit: 0.15 } : {}),
+          ...(mutualPreferenceAvailable ? { mutualPreferenceFit: 0.3 } : {}),
+          ...(profileAvailable ? { profileFit: 0.1 } : {}),
+          ...(semanticIncluded ? { semanticFit: 0.15 } : {}),
           ...(personalityIncluded ? { personalityFit: 0.15 } : {}),
           ...(behaviorAvailable ? { behaviorFit: 0.1 } : {}),
           ...(geoAvailable ? { geoFit: 0.1 } : {}),
           ...(trustAvailable ? { trustFit: 0.05 } : {}),
-          ...(probabilityAvailable ? { probabilityFit: 0.07 } : {}),
+          ...(probabilityAvailable ? { probabilityFit: 0.02 } : {}),
           ...(phaseAvailable ? { phaseFit: 0.03 } : {}),
         };
         const activeWeightTotal = Object.values(activeWeights).reduce(
@@ -265,6 +272,7 @@ export class RevenueScorerService {
             ? mutualPreferenceFit * (activeWeights.mutualPreferenceFit ?? 0)
             : 0) +
           (profileAvailable ? profileFit * (activeWeights.profileFit ?? 0) : 0) +
+          (semanticIncluded ? semanticFit * (activeWeights.semanticFit ?? 0) : 0) +
           (personalityIncluded
             ? personalityFit * (activeWeights.personalityFit ?? 0)
             : 0) +
@@ -300,7 +308,7 @@ export class RevenueScorerService {
         // Revenue, LTV and purchase probability are intentionally excluded.
         const decisionScore = compatibilityScore;
 
-        const confidence = this.calculateConfidence(userFeatures, candidate);
+        const confidence = this.calculateConfidence(userFeatures, candidate, semanticIncluded);
 
         return {
           userId: safeUserId,
@@ -313,6 +321,8 @@ export class RevenueScorerService {
             profileFit,
             personalityFit,
             personalityIncluded,
+            semanticFit,
+            semanticIncluded,
             behaviorFit,
             geoFit,
             trustFit,
@@ -443,6 +453,7 @@ export class RevenueScorerService {
   private calculateConfidence(
     user: UserFeatureSnapshot,
     candidate: UserFeatureSnapshot,
+    semanticAvailable = false,
   ): number {
     const available = [
       this.hasUsableVector(user.profileVector ?? [], 10) &&
@@ -467,6 +478,7 @@ export class RevenueScorerService {
         this.hasUsableVector(candidate.behaviorVector ?? [], 5),
       this.hasUsableVector(user.geoVector ?? [], 2) &&
         this.hasUsableVector(candidate.geoVector ?? [], 2),
+      semanticAvailable,
     ].filter(Boolean).length;
 
     return this.clamp(available / 5, 0, 1);
