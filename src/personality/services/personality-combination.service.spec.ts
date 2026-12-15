@@ -155,4 +155,17 @@ describe('PersonalityCombinationService', () => {
     });
     expect(stored.matchingEligible).toBe(false);
   });
+  it('hides a stored comparison after a source assessment is replaced in the same consent epoch', async () => {
+    const user = makeUser();
+    const {service} = createHarness(user);
+    await service.buildAndPersist(7);
+    user.metadata.personalityQuestionnaire.latestAssessment.assessedAt =
+      '2026-12-07T10:00:00.000Z';
+
+    await expect(service.getCurrent(7)).resolves.toEqual({
+      enabled: true,
+      assessment: null,
+    });
+  });
+
 });
