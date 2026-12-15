@@ -179,4 +179,61 @@ describe('FeatureStoreService semantic Qdrant v2 backfill', () => {
     expect(redis.get).not.toHaveBeenCalled();
     expect((service as any).userRepo.find).not.toHaveBeenCalled();
   });
+
+describe('FeatureStoreService semantic collection initialization', () => {
+  it('creates the versioned semantic collection and resets stale backfill markers', async () => {
+    const service = Object.create(
+      FeatureStoreService.prototype,
+    ) as FeatureStoreService;
+    const qdrant = {
+      collectionExists: jest.fn(async () => ({exists: false})),
+      createCollection: jest.fn(async () => ({})),
+      createPayloadIndex: jest.fn(async () => ({})),
+    };
+    const redis = {del: jest.fn(async () => 2)};
+    (service as any).qdrant = qdrant;
+    (service as any).redis = redis;
+    (service as any).logger = {log: jest.fn(), warn: jest.fn(), error: jest.fn()};
+
+    await (service as any).ensureSemanticCollection();
+
+    expect(qdrant.createCollection).toHaveBeenCalledWith(
+      'user_semantic_vectors_384_v2',
+      {vectors: {size: 384, distance: 'Cosine'}},
+    );
+    expect(redis.del).toHaveBeenCalledWith(
+      'semantic_profile_backfill_cursor_v2',
+      'semantic_profile_backfill_complete_v2',
+    );
+    expect(qdrant.createPayloadIndex).toHaveBeenCalledTimes(3);
+  });
+
+  it('refuses to delete or replace an existing semantic collection with incompatible dimensions', async () => {
+    const service = Object.create(
+      FeatureStoreService.prototype,
+    ) as FeatureStoreService;
+    const qdrant = {
+      collectionExists: jest.fn(async () => ({exists: true})),
+      getCollection: jest.fn(async () => ({
+        config: {params: {vectors: {size: 128, distance: 'Cosine'}}},
+      })),
+      createCollection: jest.fn(async () => ({})),
+      deleteCollection: jest.fn(async () => ({})),
+      createPayloadIndex: jest.fn(async () => ({})),
+    };
+    const redis = {del: jest.fn(async () => 2)};
+    const logger = {log: jest.fn(), warn: jest.fn(), error: jest.fn()};
+    (service as any).qdrant = qdrant;
+    (service as any).redis = redis;
+    (service as any).logger = logger;
+
+    await (service as any).ensureSemanticCollection();
+
+    expect(qdrant.createCollection).not.toHaveBeenCalled();
+    expect(qdrant.deleteCollection).not.toHaveBeenCalled();
+    expect(redis.del).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalled();
+  });
+});
+
 });
