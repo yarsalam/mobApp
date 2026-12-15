@@ -3,6 +3,8 @@ import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { GetUser } from 'src/auth/decorator/get-user/get-user.decorator';
 import { PersonalityTextConsentDto } from './dto/personality-text-consent.dto';
 import { PersonalityMatchingConsentDto } from './dto/personality-matching-consent.dto';
+import { PersonalityQuestionnaireConsentDto } from './dto/personality-questionnaire-consent.dto';
+import { SubmitBfi29QuestionnaireDto } from './dto/submit-bfi29-questionnaire.dto';
 import { PersonalityService } from './personality.service';
 
 @Controller('personality')
@@ -41,6 +43,36 @@ export class PersonalityController {
       body.enabled,
       body.source,
     );
+  }
+
+  @Get('questionnaire-consent')
+  @UseGuards(JwtAuthGuard)
+  getQuestionnaireConsent(@GetUser('id') userId: number) {
+    return this.personalityService.getQuestionnaireConsent(userId);
+  }
+
+  @Patch('questionnaire-consent')
+  @UseGuards(JwtAuthGuard)
+  setQuestionnaireConsent(
+    @GetUser('id') userId: number,
+    @Body() body: PersonalityQuestionnaireConsentDto,
+  ) {
+    return this.personalityService.setQuestionnaireConsent(userId, body.enabled);
+  }
+
+  @Get('questionnaire/bfi29-fa')
+  @UseGuards(JwtAuthGuard)
+  getBfi29Questionnaire(@GetUser('id') userId: number) {
+    return this.personalityService.getBfi29Questionnaire(userId);
+  }
+
+  @Post('questionnaire/bfi29-fa')
+  @UseGuards(JwtAuthGuard)
+  submitBfi29Questionnaire(
+    @GetUser('id') userId: number,
+    @Body() body: SubmitBfi29QuestionnaireDto,
+  ) {
+    return this.personalityService.submitBfi29Questionnaire(userId, body.answers);
   }
 
   @Get('ocean/text-estimate')
