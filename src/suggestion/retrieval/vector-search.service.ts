@@ -202,7 +202,9 @@ export class VectorSearchService {
     }
 
     try {
-      const must: Array<Record<string, unknown>> = [];
+      const must: Array<Record<string, unknown>> = [
+        { key: 'semanticProfileVersion', match: { value: 2 } },
+      ];
 
       if (targetGender) {
         must.push({
@@ -478,10 +480,10 @@ export class VectorSearchService {
         query: vector,
         limit: safeCandidateIds.length,
         filter: {
-          must: [{
-            key: 'userId',
-            match: { any: safeCandidateIds },
-          }],
+          must: [
+            { key: 'userId', match: { any: safeCandidateIds } },
+            { key: 'semanticProfileVersion', match: { value: 2 } },
+          ],
         },
         with_payload: false,
       });
