@@ -5,8 +5,10 @@ import { User } from '../../users/entities/user.entity';
 import { Message } from '../../message/entities/message.entity';
 import { SupportTicket, TicketCategory } from '../../ai-support/entities/ticket.entity';
 import { TicketMessage, MessageType } from '../../ai-support/entities/ticket-message.entity';
+import { AssistantConversation } from '../../ai-assistant/entities/assistant-conversation.entity';
+import { AssistantMessage } from '../../ai-assistant/entities/assistant-message.entity';
 
-export type PersonalityTextSourceScope = 'profile' | 'messages' | 'support_tickets';
+export type PersonalityTextSourceScope = 'profile' | 'messages' | 'support_tickets' | 'assistant_prompts';
 
 export interface PersonalityEvidenceDocument {
   sourceType:
@@ -15,7 +17,8 @@ export interface PersonalityEvidenceDocument {
     | 'profile_value'
     | 'chat_message'
     | 'support_ticket_description'
-    | 'support_ticket_message';
+    | 'support_ticket_message'
+    | 'assistant_prompt';
   sourceId: string;
   sourceCreatedAt: string | null;
   extractedAt: string;
@@ -38,6 +41,10 @@ export class PersonalityEvidenceService {
     private readonly ticketRepo: Repository<SupportTicket>,
     @InjectRepository(TicketMessage)
     private readonly ticketMessageRepo: Repository<TicketMessage>,
+    @InjectRepository(AssistantConversation)
+    private readonly assistantConversationRepo: Repository<AssistantConversation>,
+    @InjectRepository(AssistantMessage)
+    private readonly assistantMessageRepo: Repository<AssistantMessage>,
   ) {}
 
   private cleanText(value: unknown): string {
@@ -121,6 +128,29 @@ export class PersonalityEvidenceService {
           sourceType: 'chat_message',
           sourceId: `message:${message.id}`,
           sourceCreatedAt: this.toIso(message.created_at),
+          extractedAt,
+          text,
+        });
+      }
+    }
+
+    if (scopes.has('assistant_prompts')) {
+      const prompts = await this.assistantMessageRepo
+        .createQueryBuilder('assistantMessage')
+        .innerJoin('assistantMessage.conversation', 'conversation')
+        .where('conversation.user_id = :userId', { userId })
+        .andWhere('assistantMessage.sender = :sender', { sender: 'user' })
+        .orderBy('assistantMessage.createdAt', 'DESC')
+        .take(40)
+        .getMany();
+
+      for (const prompt of prompts.reverse()) {
+        const text = this.cleanText(prompt.content);
+        if (text.length < 12) continue;
+        documents.push({
+          sourceType: 'assistant_prompt',
+          sourceId: `assistant-message:${prompt.id}`,
+          sourceCreatedAt: this.toIso(prompt.createdAt),
           extractedAt,
           text,
         });
