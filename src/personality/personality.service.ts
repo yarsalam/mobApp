@@ -299,12 +299,16 @@ export class PersonalityService {
       OCEAN_AXES.every((axis) =>
         isFiniteOceanScore((personality as any)[axis] ?? personality.ocean?.[axis]),
       );
+    const combinedAssessment = metadata?.personalityCombinedAssessment?.latestAssessment;
+    const combinedScoresComplete = OCEAN_AXES.every((axis) =>
+      isFiniteOceanScore(combinedAssessment?.scores?.[axis]?.score),
+    );
 
-    return questionnaireScoresComplete
-      ? sources
-      : sources.filter(
-          (source) => source !== QUESTIONNAIRE_SOURCE && source !== COMBINED_SOURCE,
-        );
+    return sources.filter((source) => {
+      if (source === QUESTIONNAIRE_SOURCE) return questionnaireScoresComplete;
+      if (source === COMBINED_SOURCE) return combinedScoresComplete;
+      return true;
+    });
   }
 
   async getBatchMatchingEligibility(userIds: number[]): Promise<Map<number, boolean>> {
@@ -342,7 +346,7 @@ export class PersonalityService {
           consent?.validationId === currentValidationId;
         const row = personalityByUser.get(user.id);
         const questionnaireScoresComplete =
-          selectedSource !== QUESTIONNAIRE_SOURCE && selectedSource !== COMBINED_SOURCE ||
+          selectedSource !== QUESTIONNAIRE_SOURCE ||
           OCEAN_AXES.every((axis) => isFiniteOceanScore((row as any)?.[axis] ?? row?.ocean?.[axis]));
         const combinedAssessment = user.metadata?.personalityCombinedAssessment?.latestAssessment;
         const combinedScoresComplete =
