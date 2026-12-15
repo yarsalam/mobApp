@@ -1505,3 +1505,17 @@ MySQL scenarios verify activation of a valid incomplete registration, rejection 
 **Qualification:** The MySQL test uses a restricted EntitySchema projection against a disposable MySQL 8.0.46 database. It does not validate the full production User entity/relations, production migrations, deployed credentials/configuration, or production runtime. HTTP dependencies are exercised in a NestJS/Supertest test module; this is not deployed-environment end-to-end verification.
 
 **Disposition:** Package 2 bounded HTTP and MySQL evidence is recorded. AI-004 remains OPEN pending the other scoped packages and their acceptance evidence. No release approval is implied.
+
+<!-- AI-004-PERSONALITY-UNIT-24-2026-12-15 -->
+## AI-004 — Personality service verification — 2026-12-15
+
+Bounded backend verification recorded for test-fix commit `7272f20`:
+- `src/personality/personality.service.spec.ts` — PASS.
+- `src/personality/questionnaire/bfi29-fa.config.spec.ts` — PASS.
+- `src/feature-store/feature-store.service.spec.ts` — PASS.
+- Total: **3 suites, 24/24 tests PASS**.
+- `npm run build` / `nest build` — PASS.
+
+The evidence fixture now follows the source-indexed quote contract (`sourceIndex`, `quote`). Production quote verification, consent checks, and Tier-C eligibility controls were not relaxed.
+
+Acceptance remains bounded to the named unit suites and build. No HTTP/E2E, operational database/cache/vector-store, scientific validation, or production-readiness claim is made. BFI-29 remains provisional and excluded from Matching until independent Tier-C validation. AI-004 remains OPEN.
