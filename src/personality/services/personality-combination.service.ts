@@ -61,11 +61,20 @@ export class PersonalityCombinationService {
     const epochs: Record<string, string> = {};
     const questionnaireConsent = metadata?.personalityQuestionnaireConsent;
     const questionnaire = metadata?.personalityQuestionnaire?.latestAssessment;
+    const questionnaireScoresComplete =
+      questionnaire &&
+      OCEAN_AXES.every((axis) => finiteScore(questionnaire.scores?.[axis], 1, 5));
     if (
       questionnaireConsent?.enabled === true &&
       typeof questionnaireConsent.grantedAt === 'string' &&
       questionnaireConsent.grantedAt.trim() &&
-      questionnaire?.consentGrantedAt === questionnaireConsent.grantedAt
+      questionnaire?.consentGrantedAt === questionnaireConsent.grantedAt &&
+      questionnaire?.source === 'bfi-29-fa' &&
+      questionnaire?.instrumentId === 'bfi-29-fa' &&
+      questionnaire?.instrumentVersion === 'bfi29-fa-minaei-hassani-1401-v1' &&
+      questionnaire?.itemSetStatus === 'source_matched_item_set' &&
+      questionnaire?.status === 'auxiliary_only_unvalidated' &&
+      questionnaireScoresComplete
     ) {
       epochs.questionnaire = questionnaireConsent.grantedAt;
     }
