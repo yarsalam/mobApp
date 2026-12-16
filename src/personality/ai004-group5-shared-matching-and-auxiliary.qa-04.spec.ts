@@ -43,7 +43,7 @@ function makeAuxiliaryUser(mode: 'text' | 'questionnaire' | 'both') {
         instrumentId: 'bfi-29-fa',
         instrumentVersion: 'bfi29-fa-minaei-hassani-1401-v1',
         itemSetStatus: 'source_matched_item_set',
-        status: 'completed',
+        status: 'auxiliary_only_unvalidated',
         assessedAt: '2026-12-12T10:00:00.000Z',
         consentGrantedAt: QUESTIONNAIRE_EPOCH,
         scores: { openness: 4, conscientiousness: 3, extraversion: 4, agreeableness: 3, neuroticism: 2 },
