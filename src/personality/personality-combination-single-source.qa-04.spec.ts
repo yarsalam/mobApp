@@ -11,6 +11,10 @@ function makeUser(mode: 'questionnaire' | 'text') {
     metadata.personalityQuestionnaire = {
       latestAssessment: {
         source: 'bfi-29-fa',
+        instrumentId: 'bfi-29-fa',
+        instrumentVersion: 'bfi29-fa-minaei-hassani-1401-v1',
+        itemSetStatus: 'source_matched_item_set',
+        status: 'auxiliary_only_unvalidated',
         consentGrantedAt: EPOCH_Q,
         assessedAt: '2026-12-03T10:00:00.000Z',
         scores: {
