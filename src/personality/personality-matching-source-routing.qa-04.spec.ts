@@ -147,7 +147,7 @@ describe('AI-004 Group 4 — Matching source routing', () => {
     ['text-only', 'self_authored_profile_and_messages', 0.61],
     ['questionnaire-only', 'validated_questionnaire', 0.31],
     ['two-source combined', 'combined_validated_sources', 0.81],
-  ] as const)(
+  ] as Array<[string, Source, number]>)(
     '%s: both users pass eligibility and analyzePersonality consumes the selected source scores',
     async (_label, source, expectedBase) => {
       const users = [makeUser(101, source), makeUser(102, source)];
@@ -172,7 +172,7 @@ describe('AI-004 Group 4 — Matching source routing', () => {
     ['text-only', 'self_authored_profile_and_messages'],
     ['questionnaire-only', 'validated_questionnaire'],
     ['two-source combined', 'combined_validated_sources'],
-  ] as const)(
+  ] as Array<[string, Source]>)(
     '%s: source consent from an old/revoked epoch blocks Matching eligibility',
     async (_label, source) => {
       const user = makeUser(201, source);
@@ -191,7 +191,7 @@ describe('AI-004 Group 4 — Matching source routing', () => {
     ['text-only', 'self_authored_profile_and_messages'],
     ['questionnaire-only', 'validated_questionnaire'],
     ['two-source combined', 'combined_validated_sources'],
-  ] as const)(
+  ] as Array<[string, Source]>)(
     '%s: independent Matching consent is mandatory',
     async (_label, source) => {
       const user = makeUser(301, source, { matchingConsent: false });
