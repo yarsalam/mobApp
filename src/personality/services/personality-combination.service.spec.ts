@@ -38,8 +38,9 @@ const makeUser = (overrides: Record<string, unknown> = {}): any => ({
       latestAssessment: {
         source: 'bfi-29-fa',
         instrumentId: 'bfi-29-fa',
-        instrumentVersion: 'bfi29-fa-derived-v1',
-        itemSetStatus: 'provisional_item_set',
+        instrumentVersion: 'bfi29-fa-minaei-hassani-1401-v1',
+        itemSetStatus: 'source_matched_item_set',
+        status: 'auxiliary_only_unvalidated',
         assessedAt: '2026-12-02T10:00:00.000Z',
         consentGrantedAt: '2026-12-01T10:00:00.000Z',
         scores: {
@@ -92,7 +93,7 @@ describe('PersonalityCombinationService', () => {
     expect(result.calibrated).toBe(false);
     expect(result.compositeScores).toBeNull();
     expect(result.sourceAssessments.questionnaire?.instrumentVersion).toBe(
-      'bfi29-fa-derived-v1',
+      'bfi29-fa-minaei-hassani-1401-v1',
     );
     expect(result.sourceAssessments.text?.sourceVersion).toBe('text-evidence-v2');
     expect(result.dimensions.openness.observations).toHaveLength(2);
@@ -112,6 +113,46 @@ describe('PersonalityCombinationService', () => {
       result,
     );
     expect(lockedUserRepo.save).toHaveBeenCalledWith(user);
+  });
+
+
+  it.each([
+    ['wrong instrument version', (assessment: any) => { assessment.instrumentVersion = 'unknown-version'; }],
+    ['wrong item-set status', (assessment: any) => { assessment.itemSetStatus = 'provisional_item_set'; }],
+    ['wrong assessment status', (assessment: any) => { assessment.status = 'completed'; }],
+    ['missing OCEAN axis', (assessment: any) => { delete assessment.scores.neuroticism; }],
+    ['out-of-range OCEAN score', (assessment: any) => { assessment.scores.openness = 5.1; }],
+  ])('excludes questionnaire auxiliary evidence with %s while retaining current text evidence', async (_label, mutate) => {
+    const user = makeUser();
+    mutate(user.metadata.personalityQuestionnaire.latestAssessment);
+    const { service } = createHarness(user);
+
+    const result = await service.buildAndPersist(7);
+
+    expect(result.sourceAssessments.questionnaire).toBeUndefined();
+    expect(result.sourceAssessments.text).toBeDefined();
+    expect(result.dimensions.openness.observations).toHaveLength(1);
+    expect(result.dimensions.openness.observations[0].source).toBe(
+      'self_authored_profile_and_messages',
+    );
+  });
+
+  it('accepts the source-matched BFI-29 auxiliary-only status without granting Matching eligibility', async () => {
+    const user = makeUser();
+    const { service } = createHarness(user);
+
+    const result = await service.buildAndPersist(7);
+
+    expect(result.sourceAssessments.questionnaire).toMatchObject({
+      source: 'bfi-29-fa',
+      instrumentId: 'bfi-29-fa',
+      instrumentVersion: 'bfi29-fa-minaei-hassani-1401-v1',
+      itemSetStatus: 'source_matched_item_set',
+      status: 'auxiliary_only_unvalidated',
+    });
+    expect(result.matchingEligible).toBe(false);
+    expect(result.calibrated).toBe(false);
+    expect(result.compositeScores).toBeNull();
   });
 
   it('excludes a questionnaire assessment from an old consent epoch', async () => {
