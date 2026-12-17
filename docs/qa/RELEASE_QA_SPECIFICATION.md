@@ -1550,6 +1550,34 @@ BFI-29 remains provisional and unvalidated for Tier-C Matching. Production datab
 
 
 <!-- AI-004-CONSENT-REVOCATION-QDRANT-2026-12-17 -->
+
+### Supplemental execution update — 2026-12-17
+
+**Repository:** `yarsalam/mobApp`
+**Branch:** `fix/auth-device-verification-order-20261130`
+**Implementation commit:** `31c0b92c0231ae4043d01dea79edf94e62995416`
+**Commit message:** `fix(ai-004): clear personality vectors on consent revocation`
+**Remote:** Successfully pushed to `origin/fix/auth-device-verification-order-20261130`.
+
+**Updated implementation evidence**
+- Per-user Redis lock now includes a 60-second ownership-token heartbeat.
+- Ownership is checked before the relevant database, cache and Qdrant writes.
+- A failed ownership check blocks the next guarded write.
+- Revocation preserves the existing Qdrant point and payload while clearing the five personality dimensions.
+- A 32-dimensional all-zero vector is accepted; malformed vectors fail closed.
+- Preference updates retain personality evidence only when Matching eligibility is established.
+
+**Latest bounded verification**
+- `feature-store.personality-consent-revocation.ai-004.spec.ts`: **1 suite, 9/9 tests PASS**.
+- `npx nest build`: **PASS, exit code 0**.
+- `git diff --check`: **PASS**.
+- `git diff --cached --check`: **PASS**.
+
+**Evidence boundary**
+The focused tests use mocks. They do not establish live Redis/Qdrant integration, distributed concurrency under real infrastructure, deployed HTTP/Mobile acceptance, or production runtime behavior. Redis ownership verification and an external Qdrant write are not atomic; a fencing token enforced by the write target is still needed for a stronger stale-writer guarantee.
+
+**Disposition:** Incremental implementation and bounded test evidence only. **AI-004 remains OPEN.** No production-readiness or release approval is implied.
+
 ## AI-004 — Matching-consent revocation and Qdrant vector safety — 2026-12-17
 
 ### Implementation scope
