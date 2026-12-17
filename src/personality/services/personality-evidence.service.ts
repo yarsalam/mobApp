@@ -117,7 +117,7 @@ export class PersonalityEvidenceService {
           moderationStatus: 'approved',
         })
         .orderBy('message.created_at', 'DESC')
-        .take(40)
+        .take(30)
         .getMany();
 
       for (const message of messages.reverse()) {
@@ -142,7 +142,7 @@ export class PersonalityEvidenceService {
         .where('owner.id = :userId', { userId })
         .andWhere('assistantMessage.sender = :sender', { sender: 'user' })
         .orderBy('assistantMessage.createdAt', 'DESC')
-        .take(40)
+        .take(30)
         .getMany();
 
       for (const prompt of prompts.reverse()) {

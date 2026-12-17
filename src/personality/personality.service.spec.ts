@@ -62,7 +62,7 @@ const createService = () => {
   const messageRepo = {
     createQueryBuilder: jest.fn(() => messageQuery),
   };
-  const llm = { ask: jest.fn<(...args: any[]) => Promise<string>>() };
+  const llm = { askStrict: jest.fn<(...args: any[]) => Promise<string>>() };
   const aiClient = {
     analyzeSentiment: jest
       .fn<(...args: any[]) => Promise<any>>()
@@ -515,7 +515,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       ForbiddenException,
     );
     expect(messageRepo.createQueryBuilder).not.toHaveBeenCalled();
-    expect(llm.ask).not.toHaveBeenCalled();
+    expect(llm.askStrict).not.toHaveBeenCalled();
   });
 
   it('returns a stored text estimate only while text consent remains enabled', async () => {
@@ -624,7 +624,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
         text: `${quote} ${'متن معرفی تکمیلی برای آزمون شواهد معتبر. '.repeat(10)}`,
       },
     ]);
-    llm.ask.mockResolvedValue(
+    llm.askStrict.mockResolvedValue(
       JSON.stringify({
         scores: {
           openness: {
@@ -681,7 +681,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       },
     ]);
     messageQuery.getMany.mockResolvedValue([]);
-    llm.ask.mockImplementation(async () => {
+    llm.askStrict.mockImplementation(async () => {
       // Simulate revoke followed by a fresh grant while the model is running.
       user.metadata.personalityTextAnalysisConsent = {
         enabled: true,
@@ -999,6 +999,102 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const result = await service.getBatchMatchingEligibility([93]);
 
     expect(result.get(93)).toBe(false);
+  });
+
+  it('refreshes Matching when questionnaire revocation also revokes questionnaire-based Matching consent', async () => {
+    const { service, userRepo, eventEmitter } = createService();
+    const user = {
+      id: 41,
+      status: 'active',
+      isCompleted: true,
+      metadata: {
+        personalityQuestionnaireConsent: {
+          enabled: true,
+          grantedAt: '2026-12-01T00:00:00.000Z',
+        },
+        personalityMatchingConsent: {
+          enabled: true,
+          source: 'validated_questionnaire',
+          grantedAt: '2026-12-01T00:00:00.000Z',
+        },
+      },
+    };
+
+    userRepo.findOne.mockResolvedValue(user);
+    jest.spyOn(service as any, 'withLockedUser').mockImplementation(
+      async (_userId: number, operation: any) => operation(user, userRepo),
+    );
+
+    await service.setQuestionnaireConsent(41, false);
+
+    expect(user.metadata.personalityMatchingConsent.enabled).toBe(false);
+    expect(eventEmitter.emitAsync).toHaveBeenCalledTimes(1);
+    expect(eventEmitter.emitAsync).toHaveBeenCalledWith(
+      'personality.matching-consent.changed',
+      { userId: 41 },
+    );
+  });
+
+  it('does not refresh Matching when questionnaire revocation does not revoke independent text Matching consent', async () => {
+    const { service, userRepo, eventEmitter } = createService();
+    const user = {
+      id: 42,
+      status: 'active',
+      isCompleted: true,
+      metadata: {
+        personalityQuestionnaireConsent: {
+          enabled: true,
+          grantedAt: '2026-12-01T00:00:00.000Z',
+        },
+        personalityMatchingConsent: {
+          enabled: true,
+          source: 'self_authored_profile_and_messages',
+          grantedAt: '2026-12-01T00:00:00.000Z',
+        },
+      },
+    };
+
+    userRepo.findOne.mockResolvedValue(user);
+    jest.spyOn(service as any, 'withLockedUser').mockImplementation(
+      async (_userId: number, operation: any) => operation(user, userRepo),
+    );
+
+    await service.setQuestionnaireConsent(42, false);
+
+    expect(user.metadata.personalityMatchingConsent.enabled).toBe(true);
+    expect(eventEmitter.emitAsync).not.toHaveBeenCalled();
+  });
+
+  it('keeps questionnaire and Matching consent revoked when feature refresh fails', async () => {
+    const { service, userRepo, eventEmitter } = createService();
+    const user = {
+      id: 43,
+      status: 'active',
+      isCompleted: true,
+      metadata: {
+        personalityQuestionnaireConsent: {
+          enabled: true,
+          grantedAt: '2026-12-01T00:00:00.000Z',
+        },
+        personalityMatchingConsent: {
+          enabled: true,
+          source: 'validated_questionnaire',
+          grantedAt: '2026-12-01T00:00:00.000Z',
+        },
+      },
+    };
+
+    userRepo.findOne.mockResolvedValue(user);
+    eventEmitter.emitAsync.mockRejectedValue(new Error('Feature refresh unavailable'));
+    jest.spyOn(service as any, 'withLockedUser').mockImplementation(
+      async (_userId: number, operation: any) => operation(user, userRepo),
+    );
+
+    const result = await service.setQuestionnaireConsent(43, false);
+
+    expect(result.enabled).toBe(false);
+    expect(user.metadata.personalityMatchingConsent.enabled).toBe(false);
+    expect(eventEmitter.emitAsync).toHaveBeenCalledTimes(1);
   });
 
 });
