@@ -193,3 +193,14 @@ Verification:
 - The final failing fixture was corrected to provide evidence in the required `{ sourceIndex, quote }` shape. The production evidence validation was not weakened.
 
 **Evidence boundary:** This is the reported bounded unit-test and build result. It does not establish HTTP/E2E behavior, live DB/Redis/Qdrant operation, scientific Tier-C validation, or production readiness. BFI-29 remains provisional and `matchingEligible: false` until independent Tier-C validation is completed. AI-004 remains OPEN; no release approval is implied.
+
+
+<!-- AI-004-CONSENT-REVOCATION-QDRANT-2026-12-17 -->
+## AI-004 — Matching consent revocation and vector safety — 2026-12-17
+
+- **Scope:** Matching-consent revocation propagation, FeatureStore synchronization, and protection against stale personality-vector reintroduction.
+- **Implementation:** Consent revocation emits an event after persistence. FeatureStore serializes revocation and relevant vector refresh writes with a per-user Redis lock.
+- **Qdrant behavior:** The existing `user_vectors` point is preserved; only its five personality dimensions are zeroed. Preference updates re-check Matching eligibility and fail closed to a zero personality vector when eligibility cannot be established.
+- **Verification:** Focused Jest test — 1 suite, 5/5 tests PASS; `nest build` PASS; `git diff --check` PASS.
+- **Evidence boundary:** Unit/Mock tests only. Real Redis/Qdrant behavior, distributed concurrency, deployed HTTP behavior, and production runtime remain unverified.
+- **Disposition:** This is incremental implementation evidence. AI-004 remains OPEN; no release approval is implied.

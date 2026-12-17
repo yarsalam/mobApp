@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThan, Repository } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
@@ -174,6 +175,235 @@ export class FeatureStoreService implements OnModuleInit {
 
   private cacheKey(userId: number): string {
     return `${CACHE_KEY_PREFIX}:${userId}`;
+  }
+
+  private async withPersonalityConsentLock<T>(
+    userId: number,
+    operation: (assertLockOwned: () => Promise<void>) => Promise<T>,
+  ): Promise<T> {
+    const lockKey = `feature-store:personality-consent:lock:${userId}`;
+    const lockToken = `${Date.now()}:${Math.random()}`;
+    const lockTtlSeconds = 300;
+    const renewalIntervalMs = 60_000;
+    const deadline = Date.now() + 30_000;
+
+    let acquired = false;
+    while (Date.now() < deadline) {
+      const result = await this.redis.set(
+        lockKey,
+        lockToken,
+        'EX',
+        lockTtlSeconds,
+        'NX',
+      );
+
+      if (result === 'OK') {
+        acquired = true;
+        break;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    if (!acquired) {
+      throw new Error(
+        `Could not acquire personality consent lock for user ${userId}`,
+      );
+    }
+
+    const renewalState: { error: Error | null } = { error: null };
+    let renewalInFlight: Promise<void> | undefined;
+
+    const assertLockOwned = async (): Promise<void> => {
+      if (renewalState.error) {
+        throw renewalState.error;
+      }
+
+      let owned: number;
+      try {
+        owned = Number(
+          await this.redis.eval(
+            `
+            if redis.call("GET", KEYS[1]) == ARGV[1] then
+              return 1
+            end
+            return 0
+            `,
+            1,
+            lockKey,
+            lockToken,
+          ),
+        );
+      } catch (error) {
+        renewalState.error = new Error(
+          `Personality consent lock ownership check failed for user ${userId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        throw renewalState.error;
+      }
+
+      if (owned !== 1) {
+        renewalState.error = new Error(
+          `Personality consent lock ownership lost for user ${userId}`,
+        );
+        throw renewalState.error;
+      }
+    };
+
+    const renewalTimer = setInterval(() => {
+      if (renewalInFlight || renewalState.error) return;
+
+      renewalInFlight = (async () => {
+        try {
+          const renewed = await this.redis.eval(
+            `
+            if redis.call("GET", KEYS[1]) == ARGV[1] then
+              return redis.call("EXPIRE", KEYS[1], ARGV[2])
+            end
+            return 0
+            `,
+            1,
+            lockKey,
+            lockToken,
+            String(lockTtlSeconds),
+          );
+
+          if (Number(renewed) !== 1) {
+            renewalState.error = new Error(
+              `Personality consent lock ownership lost for user ${userId}`,
+            );
+          }
+        } catch (error) {
+          renewalState.error = new Error(
+            `Personality consent lock renewal failed for user ${userId}: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      })().finally(() => {
+        renewalInFlight = undefined;
+      });
+    }, renewalIntervalMs);
+
+    try {
+      const result = await operation(assertLockOwned);
+
+      if (renewalInFlight) {
+        await renewalInFlight;
+      }
+
+      if (renewalState.error) {
+        throw renewalState.error;
+      }
+
+      return result;
+    } finally {
+      clearInterval(renewalTimer);
+
+      if (renewalInFlight) {
+        await renewalInFlight;
+      }
+
+      const released = await this.redis.eval(
+        `
+        if redis.call("GET", KEYS[1]) == ARGV[1] then
+          return redis.call("DEL", KEYS[1])
+        end
+        return 0
+        `,
+        1,
+        lockKey,
+        lockToken,
+      );
+
+      if (renewalState.error) {
+        this.logger.error(renewalState.error.message);
+      }
+
+      if (Number(released) !== 1 && !renewalState.error) {
+        this.logger.warn(
+          `Personality consent lock was no longer owned during release for user ${userId}`,
+        );
+      }
+    }
+  }
+
+  @OnEvent('personality.matching-consent.changed', { async: true })
+  async handlePersonalityMatchingConsentChanged(event: {
+    userId: number;
+    enabled: boolean;
+  }): Promise<void> {
+    if (
+      event?.enabled !== false ||
+      !Number.isSafeInteger(event.userId) ||
+      event.userId <= 0
+    ) {
+      return;
+    }
+
+    const userId = event.userId;
+
+    await this.withPersonalityConsentLock(userId, async (assertLockOwned) => {
+      const snapshot = await this.featureRepo.findOne({
+        where: { userId },
+      });
+
+      if (snapshot) {
+        snapshot.personalityVector = [0, 0, 0, 0, 0];
+        await assertLockOwned();
+        await this.featureRepo.save(snapshot);
+      }
+
+      await assertLockOwned();
+      await this.redis.del(this.cacheKey(userId));
+
+      const points = await this.qdrant.retrieve(QDRANT_COLLECTION, {
+        ids: [userId],
+        with_payload: true,
+        with_vector: true,
+      });
+
+      const point = points[0] as any;
+      if (!point) return;
+
+      if (
+        !Array.isArray(point.vector) ||
+        point.vector.length !== VECTOR_DIMS.total ||
+        !point.vector.every(Number.isFinite)
+      ) {
+        throw new Error(
+          `Invalid stored Qdrant vector for user ${userId}; refusing unsafe mutation`,
+        );
+      }
+
+      const vector = [...point.vector] as number[];
+      const personalityStart =
+        VECTOR_DIMS.profile +
+        VECTOR_DIMS.preference +
+        VECTOR_DIMS.behavior;
+      const personalityEnd = personalityStart + VECTOR_DIMS.personality;
+
+      for (let index = personalityStart; index < personalityEnd; index++) {
+        vector[index] = 0;
+      }
+
+      await assertLockOwned();
+      await this.qdrant.upsert(QDRANT_COLLECTION, {
+        wait: true,
+        points: [
+          {
+            id: point.id,
+            vector,
+            ...(point.payload ? { payload: point.payload } : {}),
+          },
+        ],
+      });
+
+      this.logger.log(
+        `Matching consent revoked; personality vector cleared for user ${userId}`,
+      );
+    });
   }
 
   async getWeightArray(
@@ -745,23 +975,52 @@ export class FeatureStoreService implements OnModuleInit {
       lastSeenAt: (user as any).lastSeenAt ?? null,
     };
 
-    // اول snapshot پایدار می‌شود، سپس کش و Qdrant به‌روزرسانی می‌شوند.
-    await this.featureRepo.save(this.featureRepo.create(snapshot));
+    // تحلیل خارج از قفل انجام می‌شود؛ صلاحیت درست پیش از persistence
+    // و داخل همان قفل مورد استفاده در لغو رضایت دوباره بررسی می‌شود.
+    await this.withPersonalityConsentLock(userId, async (assertLockOwned) => {
+      let matchingEligible = false;
 
-    await this.redis.del(this.cacheKey(userId));
+      try {
+        const eligibility =
+          await this.personalityService.getBatchMatchingEligibility([
+            userId,
+          ]);
+        matchingEligible = eligibility.get(userId) === true;
+      } catch (error) {
+        this.logger.warn(
+          `Matching eligibility recheck failed for user ${userId}; ` +
+            `personality vector will be zeroed: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+        );
+      }
 
-    await this.upsertToQdrant(
-      userId,
-      {
-        profile: profileVector,
-        preference: preferenceVector,
-        behavior: behaviorVector,
-        personality: personalityVector,
-        geo: geoVector,
-      },
-      snapshot,
-      user,
-    );
+      const safePersonalityVector = matchingEligible
+        ? personalityVector
+        : [0, 0, 0, 0, 0];
+
+      snapshot.personalityVector = safePersonalityVector;
+
+      await assertLockOwned();
+      await this.featureRepo.save(this.featureRepo.create(snapshot));
+
+      await assertLockOwned();
+      await this.redis.del(this.cacheKey(userId));
+
+      await assertLockOwned();
+      await this.upsertToQdrant(
+        userId,
+        {
+          profile: profileVector,
+          preference: preferenceVector,
+          behavior: behaviorVector,
+          personality: safePersonalityVector,
+          geo: geoVector,
+        },
+        snapshot,
+        user,
+      );
+    });
 
     try {
       await this.upsertSemanticVector(userId, user);
@@ -1139,42 +1398,58 @@ export class FeatureStoreService implements OnModuleInit {
     newPreference: number[],
   ): Promise<void> {
     try {
-      const existing = await this.featureRepo.findOne({
-        where: { userId },
+      await this.withPersonalityConsentLock(userId, async (assertLockOwned) => {
+        const existing = await this.featureRepo.findOne({
+          where: { userId },
+        });
+
+        if (!existing) return;
+
+        const profile =
+          existing.profileVector ?? new Array(VECTOR_DIMS.profile).fill(0);
+
+        const behavior =
+          existing.behaviorVector ?? new Array(VECTOR_DIMS.behavior).fill(0);
+
+        const geo = existing.geoVector ?? [0, 0];
+
+        // Eligibility is rechecked under the same lock used by revocation
+        // and refresh. Any lookup failure must fail closed.
+        let matchingEligible = false;
+        try {
+          const eligibility =
+            await this.personalityService.getBatchMatchingEligibility([
+              userId,
+            ]);
+          matchingEligible = eligibility.get(userId) === true;
+        } catch (error) {
+          this.logger.warn(
+            `Personality eligibility unavailable during preference Qdrant update for ${userId}; using zero personality vector`,
+          );
+        }
+
+        const personality = matchingEligible
+          ? existing.personalityVector ??
+            new Array(VECTOR_DIMS.personality).fill(0)
+          : new Array(VECTOR_DIMS.personality).fill(0);
+
+        await assertLockOwned();
+        await this.upsertToQdrant(
+          userId,
+          {
+            profile,
+            preference: newPreference,
+            behavior,
+            personality,
+            geo,
+          },
+          existing,
+          {
+            phase: existing.phase as 'cold' | 'warm' | 'hot',
+            trustScore: existing.trustScore,
+          },
+        );
       });
-
-      if (!existing) {
-        return;
-      }
-
-      const profile =
-        existing.profileVector ?? new Array(VECTOR_DIMS.profile).fill(0);
-
-      const behavior =
-        existing.behaviorVector ?? new Array(VECTOR_DIMS.behavior).fill(0);
-
-      const personality =
-        existing.personalityVector ??
-        new Array(VECTOR_DIMS.personality).fill(0);
-
-      const geo = existing.geoVector ?? [0, 0];
-
-      await this.upsertToQdrant(
-        userId,
-        {
-          profile,
-          preference: newPreference,
-          behavior,
-          personality,
-          geo,
-        },
-        existing,
-        {
-          phase: existing.phase as 'cold' | 'warm' | 'hot',
-
-          trustScore: existing.trustScore,
-        },
-      );
     } catch (error) {
       this.logger.error(
         `Failed to update preference in Qdrant for ${userId}`,

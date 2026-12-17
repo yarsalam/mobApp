@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Personality } from './entities/personality.entity';
@@ -57,6 +58,8 @@ export class PersonalityService {
     @Optional()
     @InjectRepository(AssistantMessage)
     private readonly assistantMessageRepo?: Repository<AssistantMessage>,
+    @Optional()
+    private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   async analyzeSentiment(messages: string[]): Promise<any> {
@@ -152,6 +155,14 @@ export class PersonalityService {
           },
     };
     await this.userRepo.save(user);
+
+    if (!enabled) {
+      await this.eventEmitter?.emitAsync(
+        'personality.matching-consent.changed',
+        { userId, enabled: false, changedAt: now },
+      );
+    }
+
     return this.getPersonalityMatchingConsent(userId);
   }
 

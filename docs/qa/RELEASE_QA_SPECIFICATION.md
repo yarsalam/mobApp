@@ -1547,3 +1547,27 @@ The Jest evidence is bounded Unit/Mock coverage. Cache-key separation by consent
 Text assessment history is retained; an assessment from an invalidated consent epoch is excluded from current valid exposure/use rather than physically deleted.
 
 BFI-29 remains provisional and unvalidated for Tier-C Matching. Production database/runtime, full pairwise Matching behavior, and release readiness are not established. **AI-004 remains OPEN.**
+
+
+<!-- AI-004-CONSENT-REVOCATION-QDRANT-2026-12-17 -->
+## AI-004 — Matching-consent revocation and Qdrant vector safety — 2026-12-17
+
+### Implementation scope
+
+- Matching-consent revocation emits a FeatureStore event after consent persistence.
+- FeatureStore uses a per-user Redis lock to serialize revocation with the relevant feature-vector writes.
+- Revocation preserves the existing `user_vectors` Qdrant point and clears only the five personality dimensions; non-personality dimensions and point payload are retained.
+- Preference-vector updates re-check Matching eligibility under the same lock. Eligibility lookup failure fails closed by writing a zero personality vector.
+
+### Bounded verification
+
+- `src/feature-store/feature-store.personality-consent-revocation.ai-004.spec.ts`: **1 suite, 5/5 tests PASS**.
+- `npx nest build`: **PASS**.
+- `git diff --check`: **PASS**.
+- `npx tsc --noEmit --incremental false`: **not clean**; reported existing errors in `admin-actor.guard.spec.ts` (missing Jest globals) and `moderation-preview.spec.ts` (outdated constructor argument count). No errors were reported in the changed AI-004 source files or the new focused test in that run.
+
+### Evidence boundary and disposition
+
+The focused tests use mocks. They do not establish successful operation against live Redis or Qdrant, distributed lock behavior under real concurrency, deployed HTTP behavior, or production stale-vector protection. The Nest build establishes compilation/build success, not runtime acceptance.
+
+AI-004 remains **OPEN**. This entry does not imply production readiness or release approval.

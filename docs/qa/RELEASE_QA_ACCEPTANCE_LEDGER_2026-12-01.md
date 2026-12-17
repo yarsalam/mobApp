@@ -2518,3 +2518,31 @@ These are bounded source-level and Unit/Mock checks. They do not prove deployed 
 BFI-29 remains provisional and is not independently Tier-C validated. No calibrated or Matching-eligible claim is made for it.
 
 **Disposition:** This implementation and its bounded verification are recorded. **AI-004 remains OPEN.** No release approval is implied.
+
+
+<!-- AI-004-CONSENT-REVOCATION-QDRANT-2026-12-17 -->
+## 2026-12-17 — AI-004: Matching-consent revocation and Qdrant vector safety
+
+**Repository:** `yarsalam/mobApp`
+**Branch:** `fix/auth-device-verification-order-20261130`
+**Base commit:** `c384045`
+
+### Implementation recorded
+
+- Matching-consent revocation emits a FeatureStore event after consent persistence.
+- FeatureStore serializes revocation and the relevant refresh/preference vector writes using a per-user Redis lock.
+- Revocation preserves the existing `user_vectors` Qdrant point and clears only the five personality dimensions, retaining the non-personality dimensions and payload.
+- Preference updates re-check Matching eligibility under the same lock and use a zero personality vector when eligibility is false or cannot be established.
+
+### Executed verification
+
+- `src/feature-store/feature-store.personality-consent-revocation.ai-004.spec.ts`: **1 suite, 5/5 tests PASS**.
+- `npx nest build`: **PASS**.
+- `git diff --check`: **PASS**.
+- `npx tsc --noEmit --incremental false`: not clean due to errors in `admin-actor.guard.spec.ts` (Jest globals) and `moderation-preview.spec.ts` (constructor argument count). These errors were not reported in the changed AI-004 source or focused test files.
+
+### Evidence boundary
+
+The focused Jest tests use mocks and do not establish live Redis/Qdrant operation, distributed lock behavior under real concurrency, deployed HTTP acceptance, or production stale-vector protection. No production database or user-data change is claimed.
+
+**Disposition:** This entry records bounded implementation and test evidence only. **AI-004 remains OPEN.** No release approval is implied.

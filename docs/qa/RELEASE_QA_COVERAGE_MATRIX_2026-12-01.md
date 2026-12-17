@@ -967,3 +967,24 @@ The evidence fixture was corrected to the required source-indexed structure (`so
 **Personality eligibility:** BFI-29 remains provisional, not Tier-C validated, and not Matching-eligible. It must not be treated as calibrated Matching evidence.
 
 **Disposition:** This entry records only the named implementation and bounded verification evidence. AI-004 remains **OPEN**; outstanding acceptance and operational validation are not waived.
+
+
+<!-- AI-004-CONSENT-REVOCATION-QDRANT-2026-12-17 -->
+### AI-004 — Matching-consent revocation and vector safety — 2026-12-17
+
+| Coverage area | Evidence | Result | Boundary |
+|---|---|---|---|
+| Revocation clears only personality dimensions and preserves the Qdrant point | `feature-store.personality-consent-revocation.ai-004.spec.ts` | PASS | Unit/Mock |
+| Invalid stored Qdrant vector fails closed and releases lock | Focused consent-revocation test | PASS | Unit/Mock |
+| Consent enablement and invalid user ID do not trigger revocation mutation | Focused consent-revocation test | PASS | Unit/Mock |
+| Preference update writes zero personality vector when eligibility lookup fails | Focused preference-update test | PASS | Unit/Mock |
+| Preference update retains personality vector only when eligibility is true | Focused preference-update test | PASS | Unit/Mock |
+| Aggregate focused test | 1 suite, 5/5 tests | PASS | Bounded local Jest |
+| Nest build | `npx nest build` | PASS | Build validation only |
+| Whitespace validation | `git diff --check` | PASS | Diff hygiene only |
+
+**Implementation boundary:** Per-user locking coordinates the relevant FeatureStore write paths. The Qdrant point is retained because the merged vector is also used for candidate retrieval; deleting the point would remove the user from that retrieval path.
+
+**Evidence boundary:** No live Redis/Qdrant integration, distributed concurrency test, deployed HTTP acceptance, or production runtime verification is claimed. Full `tsc --noEmit` remains non-clean because of errors in two unrelated test files.
+
+**Disposition:** Incremental evidence only. AI-004 remains **OPEN**; no production or release approval is implied.
