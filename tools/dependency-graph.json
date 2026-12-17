@@ -1,9 +1,21 @@
 {
-  "generatedAt": "2026-06-22T14:09:39.255Z",
+  "generatedAt": "2026-12-17T18:54:12.141Z",
   "modules": {
     "admin-api": {
       "module": "admin-api",
       "controllers": [
+        {
+          "file": "admin-api/controllers/ai-ops/ai-quality.controller.ts",
+          "prefix": "admin-api/ai-ops",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/admin-api/ai-ops/overview",
+              "handlerService": "aiOpsService",
+              "handlerMethod": "getOverview"
+            }
+          ]
+        },
         {
           "file": "admin-api/controllers/assistant/admin-api-assistant.controller.ts",
           "prefix": "admin-api/assistant",
@@ -73,6 +85,42 @@
               "path": "/admin-api/growth/campaigns/feedback",
               "handlerService": "http",
               "handlerMethod": "post"
+            }
+          ]
+        },
+        {
+          "file": "admin-api/controllers/growth/manual-promotions.controller.ts",
+          "prefix": "admin-api/promotions/manual",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/admin-api/promotions/manual",
+              "handlerService": "promotions",
+              "handlerMethod": "listCampaigns"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/promotions/manual",
+              "handlerService": "promotions",
+              "handlerMethod": "createCampaign"
+            },
+            {
+              "method": "PATCH",
+              "path": "/admin-api/promotions/manual/:id",
+              "handlerService": "promotions",
+              "handlerMethod": "updateCampaign"
+            },
+            {
+              "method": "DELETE",
+              "path": "/admin-api/promotions/manual/:id",
+              "handlerService": "promotions",
+              "handlerMethod": "disableCampaign"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/promotions/manual/:id/report",
+              "handlerService": "promotions",
+              "handlerMethod": "getCampaignReport"
             }
           ]
         },
@@ -175,6 +223,12 @@
               "path": "/admin-api/growth/seo-studio/keyword-gap",
               "handlerService": "externalTools",
               "handlerMethod": "getKeywordGap"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/growth/seo-studio/health-summary",
+              "handlerService": "seoCollectorService",
+              "handlerMethod": "collectAllMetrics"
             }
           ]
         },
@@ -199,6 +253,48 @@
               "path": "/admin-api/growth/social/analyze-texts",
               "handlerService": "brandSentiment",
               "handlerMethod": "analyzeSentiment"
+            }
+          ]
+        },
+        {
+          "file": "admin-api/controllers/intelligence/intelligence-snapshot.controller.ts",
+          "prefix": "admin-api/intelligence",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/admin-api/intelligence/raw-snapshot",
+              "handlerService": null,
+              "handlerMethod": null
+            }
+          ]
+        },
+        {
+          "file": "admin-api/controllers/moderation/admin-api-moderation-live.controller.ts",
+          "prefix": "admin-api/moderation-live",
+          "routes": [
+            {
+              "method": "POST",
+              "path": "/admin-api/moderation-live/test",
+              "handlerService": "moderationService",
+              "handlerMethod": "moderateMessage"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/moderation-live/user/:userId/risk",
+              "handlerService": "moderationService",
+              "handlerMethod": "getUserRiskProfile"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/moderation-live/user/:userId/unblock",
+              "handlerService": null,
+              "handlerMethod": null
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/moderation-live/high-risk-users",
+              "handlerService": "moderationService",
+              "handlerMethod": "getHighRiskUsers"
             }
           ]
         },
@@ -283,7 +379,32 @@
         {
           "file": "admin-api/controllers/product/bundles.controller.ts",
           "prefix": "admin-api/product/bundles",
-          "routes": []
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/admin-api/product/bundles",
+              "handlerService": "productService",
+              "handlerMethod": "getAll"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/product/bundles",
+              "handlerService": "productService",
+              "handlerMethod": "create"
+            },
+            {
+              "method": "PATCH",
+              "path": "/admin-api/product/bundles/:id",
+              "handlerService": "productService",
+              "handlerMethod": "update"
+            },
+            {
+              "method": "DELETE",
+              "path": "/admin-api/product/bundles/:id",
+              "handlerService": "productService",
+              "handlerMethod": "disable"
+            }
+          ]
         },
         {
           "file": "admin-api/controllers/product/experiments.controller.ts",
@@ -364,6 +485,18 @@
           ]
         },
         {
+          "file": "admin-api/controllers/revenue/admin-api-revenue-ml.controller.ts",
+          "prefix": "admin-api/revenue-ml",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/admin-api/revenue-ml/predicted-ltv/:userId",
+              "handlerService": "revenueAttribution",
+              "handlerMethod": "predictLTV"
+            }
+          ]
+        },
+        {
           "file": "admin-api/controllers/revenue/admin-api-revenue.controller.ts",
           "prefix": "admin-api/revenue",
           "routes": [
@@ -376,14 +509,14 @@
             {
               "method": "GET",
               "path": "/admin-api/revenue/monthly",
-              "handlerService": "revenueIntelligence",
-              "handlerMethod": "monthlyRevenue"
+              "handlerService": "revenueTrend",
+              "handlerMethod": "getMonthlyTrend"
             },
             {
               "method": "GET",
               "path": "/admin-api/revenue/historical",
-              "handlerService": "revenueIntelligence",
-              "handlerMethod": "getHistoricalData"
+              "handlerService": "revenueTrend",
+              "handlerMethod": "getDailyHistory"
             },
             {
               "method": "GET",
@@ -394,14 +527,104 @@
             {
               "method": "GET",
               "path": "/admin-api/revenue/anomalies",
-              "handlerService": "revenueIntelligence",
-              "handlerMethod": "getAnomalies"
+              "handlerService": "revenueTrend",
+              "handlerMethod": "getDailyHistory"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/revenue/by-gender",
+              "handlerService": "revenueAnalytics",
+              "handlerMethod": "byGender"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/revenue/by-product",
+              "handlerService": "revenueAnalytics",
+              "handlerMethod": "byProduct"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/revenue/arppu",
+              "handlerService": "revenueAnalytics",
+              "handlerMethod": "arppu"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/revenue/mrr",
+              "handlerService": "revenueAnalytics",
+              "handlerMethod": "mrr"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/revenue/cohort",
+              "handlerService": "revenueAnalytics",
+              "handlerMethod": "cohort"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/revenue/funnel",
+              "handlerService": "revenueAnalytics",
+              "handlerMethod": "funnel"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/revenue/churn",
+              "handlerService": "revenueAnalytics",
+              "handlerMethod": "vipChurn"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/revenue/concentration",
+              "handlerService": "revenueAnalytics",
+              "handlerMethod": "concentration"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/revenue/forecast-accuracy",
+              "handlerService": "revenueTrend",
+              "handlerMethod": "getDailyHistory"
             },
             {
               "method": "GET",
               "path": "/admin-api/revenue/strategic-decisions",
-              "handlerService": "revenueIntelligence",
-              "handlerMethod": "getStrategicDecisions"
+              "handlerService": "revenueTrend",
+              "handlerMethod": "getMonthlyTrend"
+            }
+          ]
+        },
+        {
+          "file": "admin-api/controllers/safety/admin-image-moderation.controller.ts",
+          "prefix": "admin-api/safety/image-moderation",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/image-moderation/flagged",
+              "handlerService": "moderationService",
+              "handlerMethod": "listFlaggedImages"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/image-moderation/users/:id/images",
+              "handlerService": "moderationService",
+              "handlerMethod": "listUserImages"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/image-moderation/users/:id/images/:imageId/preview",
+              "handlerService": "moderationService",
+              "handlerMethod": "findImageForPreview"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/safety/image-moderation/users/:id/images/:imageId/approve",
+              "handlerService": "moderationService",
+              "handlerMethod": "approve"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/safety/image-moderation/users/:id/images/:imageId/reject",
+              "handlerService": "moderationService",
+              "handlerMethod": "reject"
             }
           ]
         },
@@ -411,26 +634,20 @@
           "routes": [
             {
               "method": "GET",
-              "path": "/admin-api/safety/moderation/flagged-images",
-              "handlerService": "imageRepo",
-              "handlerMethod": "find"
-            },
-            {
-              "method": "GET",
               "path": "/admin-api/safety/moderation/flagged-messages",
               "handlerService": "messageRepo",
               "handlerMethod": "find"
             },
             {
               "method": "POST",
-              "path": "/admin-api/safety/moderation/approve/:type/:id",
-              "handlerService": "imageRepo",
+              "path": "/admin-api/safety/moderation/approve/message/:id",
+              "handlerService": "messageRepo",
               "handlerMethod": "update"
             },
             {
               "method": "POST",
-              "path": "/admin-api/safety/moderation/reject/:type/:id",
-              "handlerService": "imageRepo",
+              "path": "/admin-api/safety/moderation/reject/message/:id",
+              "handlerService": "messageRepo",
               "handlerMethod": "update"
             },
             {
@@ -460,26 +677,38 @@
             {
               "method": "POST",
               "path": "/admin-api/safety/reports/:id/confirm",
-              "handlerService": "reportRepo",
-              "handlerMethod": "update"
+              "handlerService": "reportBlockService",
+              "handlerMethod": "confirmReport"
             },
             {
               "method": "POST",
               "path": "/admin-api/safety/reports/:id/reject",
-              "handlerService": "reportRepo",
-              "handlerMethod": "update"
+              "handlerService": "reportBlockService",
+              "handlerMethod": "rejectReport"
             },
             {
               "method": "POST",
               "path": "/admin-api/safety/reports/:id/block",
-              "handlerService": "reportRepo",
-              "handlerMethod": "findOne"
+              "handlerService": null,
+              "handlerMethod": null
             },
             {
               "method": "POST",
-              "path": "/admin-api/safety/reports/unblock/:userId",
-              "handlerService": "blockRepo",
-              "handlerMethod": "delete"
+              "path": "/admin-api/safety/reports/blocks/:blockId/extend",
+              "handlerService": null,
+              "handlerMethod": null
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/safety/reports/blocks/:blockId/indefinite",
+              "handlerService": "adminUserBlockService",
+              "handlerMethod": "makeBlockIndefinite"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/safety/reports/blocks/:blockId/revoke",
+              "handlerService": "adminUserBlockService",
+              "handlerMethod": "revokeBlock"
             }
           ]
         },
@@ -500,6 +729,12 @@
               "handlerMethod": "getTicketDetail"
             },
             {
+              "method": "GET",
+              "path": "/admin-api/safety/tickets/:id/ai-analysis",
+              "handlerService": "ticketService",
+              "handlerMethod": "getTicketDetail"
+            },
+            {
               "method": "POST",
               "path": "/admin-api/safety/tickets/:id/resolve",
               "handlerService": "ticketService",
@@ -510,6 +745,126 @@
               "path": "/admin-api/safety/tickets/:id/messages",
               "handlerService": "ticketService",
               "handlerMethod": "addMessage"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/safety/tickets/:id/re-analyze",
+              "handlerService": "ticketService",
+              "handlerMethod": "addMessage"
+            }
+          ]
+        },
+        {
+          "file": "admin-api/controllers/safety/safety-user-detail.controller.ts",
+          "prefix": "admin-api/safety/users",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/users/:id/trust",
+              "handlerService": "trustScoreService",
+              "handlerMethod": "calculateTrustScore"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/safety/users/:id/trust/override",
+              "handlerService": "deviceRepo",
+              "handlerMethod": "find"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/users/:id/devices",
+              "handlerService": "deviceRepo",
+              "handlerMethod": "find"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/safety/users/:id/devices/:deviceId/flag",
+              "handlerService": "deviceRepo",
+              "handlerMethod": "update"
+            },
+            {
+              "method": "DELETE",
+              "path": "/admin-api/safety/users/:id/devices/:deviceId",
+              "handlerService": "deviceRepo",
+              "handlerMethod": "update"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/users/:id/phones",
+              "handlerService": "userPhonesService",
+              "handlerMethod": "getAllPhones"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/safety/users/:id/phones/:phoneId/block",
+              "handlerService": "phoneRepo",
+              "handlerMethod": "update"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/users/:id/notifications",
+              "handlerService": "notificationService",
+              "handlerMethod": "createNotification"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/safety/users/:id/notifications/send",
+              "handlerService": "notificationService",
+              "handlerMethod": "createNotification"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/users/:id/relations",
+              "handlerService": null,
+              "handlerMethod": null
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/users/:id/relations/:targetId",
+              "handlerService": null,
+              "handlerMethod": null
+            },
+            {
+              "method": "DELETE",
+              "path": "/admin-api/safety/users/:id/relations/:targetId",
+              "handlerService": "personalityService",
+              "handlerMethod": "getAdminPersonalityStatus"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/users/:id/personality",
+              "handlerService": "personalityService",
+              "handlerMethod": "getAdminPersonalityStatus"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/users/:id/badges",
+              "handlerService": "badgeService",
+              "handlerMethod": "getBadges"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/safety/users/:id/badges",
+              "handlerService": null,
+              "handlerMethod": null
+            },
+            {
+              "method": "DELETE",
+              "path": "/admin-api/safety/users/:id/badges/:type",
+              "handlerService": "featureService",
+              "handlerMethod": "getUserFeatures"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/users/:id/metrics",
+              "handlerService": "featureService",
+              "handlerMethod": "getUserFeatures"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/safety/users/:id/metrics/summary",
+              "handlerService": "userMetricsService",
+              "handlerMethod": "get7dMetrics"
             }
           ]
         },
@@ -563,13 +918,43 @@
               "method": "POST",
               "path": "/admin-api/safety/users/:id/re-analyze",
               "handlerService": "aiAssistantService",
-              "handlerMethod": "analyzeUser"
+              "handlerMethod": "getAdvice"
             },
             {
               "method": "POST",
               "path": "/admin-api/safety/users/:id/verify-face",
               "handlerService": null,
               "handlerMethod": null
+            }
+          ]
+        },
+        {
+          "file": "admin-api/controllers/seo/admin-api-aeo.controller.ts",
+          "prefix": "admin-api/seo/aeo",
+          "routes": [
+            {
+              "method": "POST",
+              "path": "/admin-api/seo/aeo/check-mentions",
+              "handlerService": "aeoTracker",
+              "handlerMethod": "getMentions"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/aeo/recommendations",
+              "handlerService": "recommenderService",
+              "handlerMethod": "recommend"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/aeo/backlink-quality",
+              "handlerService": "backlinkQualityService",
+              "handlerMethod": "health"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/aeo/full-score",
+              "handlerService": "seoCollectorService",
+              "handlerMethod": "collectAllMetrics"
             }
           ]
         },
@@ -582,6 +967,30 @@
               "path": "/admin-api/seo/dashboard",
               "handlerService": "seoCollector",
               "handlerMethod": "collectAllMetrics"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/recommendations",
+              "handlerService": "seoCollector",
+              "handlerMethod": "collectAllMetrics"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/funnel",
+              "handlerService": null,
+              "handlerMethod": null
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/trends-mom",
+              "handlerService": "seoCollector",
+              "handlerMethod": "collectAllMetrics"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/traffic-proxy-history",
+              "handlerService": null,
+              "handlerMethod": null
             },
             {
               "method": "GET",
@@ -648,6 +1057,60 @@
               "path": "/admin-api/seo/serp-features",
               "handlerService": "logger",
               "handlerMethod": "error"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/full-score",
+              "handlerService": "seoCollector",
+              "handlerMethod": "collectAllMetrics"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/recommendations/personalized",
+              "handlerService": "recommenderService",
+              "handlerMethod": "recommend"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/backlink-quality",
+              "handlerService": "backlinkQualityService",
+              "handlerMethod": "health"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/google-trends",
+              "handlerService": "externalTools",
+              "handlerMethod": "getGoogleTrends"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/seo/keyword-gap",
+              "handlerService": "externalTools",
+              "handlerMethod": "getKeywordGap"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/seo/keywords-ranking",
+              "handlerService": "externalTools",
+              "handlerMethod": "getSearchConsoleData"
+            }
+          ]
+        },
+        {
+          "file": "admin-api/controllers/system-health/system-health.controller.ts",
+          "prefix": "admin-api/system-health",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/admin-api/system-health/overview",
+              "handlerService": "http",
+              "handlerMethod": "get"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/system-health/services-status",
+              "handlerService": "http",
+              "handlerMethod": "get"
             }
           ]
         },
@@ -674,13 +1137,137 @@
               "handlerMethod": "count"
             }
           ]
+        },
+        {
+          "file": "admin-api/controllers/users/users-intelligence.controller.ts",
+          "prefix": "admin-api/users",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/admin-api/users/churn/at-risk",
+              "handlerService": "churnPredictor",
+              "handlerMethod": "getAtRiskUsers"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/users/churn/summary",
+              "handlerService": "churnPredictor",
+              "handlerMethod": "getChurnSummary"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/users/cohorts",
+              "handlerService": "cohortRepo",
+              "handlerMethod": "find"
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/users/time-to-first-match",
+              "handlerService": null,
+              "handlerMethod": null
+            },
+            {
+              "method": "GET",
+              "path": "/admin-api/users/time-to-first-conversation",
+              "handlerService": null,
+              "handlerMethod": null
+            }
+          ]
+        },
+        {
+          "file": "admin-api/controllers/verification/admin-api-verification.controller.ts",
+          "prefix": "admin-api/verification",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/admin-api/verification/:userId/status",
+              "handlerService": "verificationService",
+              "handlerMethod": "getVerificationStatus"
+            },
+            {
+              "method": "POST",
+              "path": "/admin-api/verification/:userId/re-verify",
+              "handlerService": "verificationService",
+              "handlerMethod": "requestVerification"
+            }
+          ]
         }
       ],
-      "services": {},
+      "services": {
+        "AdminImageModerationService": {
+          "file": "admin-api/services/admin-image-moderation.service.ts",
+          "entities": [
+            "UserImage"
+          ],
+          "injectsServices": [],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        }
+      },
       "pythonServices": [],
       "dependsOnModules": [],
       "transitivePythonServices": [],
       "transitiveModules": []
+    },
+    "admin-user-block": {
+      "module": "admin-user-block",
+      "controllers": [],
+      "services": {
+        "AdminUserBlockService": {
+          "file": "admin-user-block/admin-user-block.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "UserEventService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        }
+      },
+      "pythonServices": [],
+      "dependsOnModules": [
+        "user-event"
+      ],
+      "transitivePythonServices": [
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker",
+        "ml_service"
+      ],
+      "transitiveModules": [
+        "user-metrics",
+        "feature-store",
+        "personality",
+        "ai-assistant",
+        "payments",
+        "phase",
+        "revenue",
+        "feature-store-rvenue",
+        "redis",
+        "seo",
+        "social-listener",
+        "interaction",
+        "report-block",
+        "trust",
+        "auth",
+        "users",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "user-phones",
+        "user-device",
+        "suggestion",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
+      ]
     },
     "ai": {
       "module": "ai",
@@ -692,8 +1279,8 @@
             {
               "method": "POST",
               "path": "/ai/recommend",
-              "handlerService": "aiService",
-              "handlerMethod": "recommend"
+              "handlerService": null,
+              "handlerMethod": null
             },
             {
               "method": "POST",
@@ -752,27 +1339,51 @@
           "routes": [
             {
               "method": "GET",
-              "path": "/ai-assistant/advice/:userId",
+              "path": "/ai-assistant/advice",
               "handlerService": "assistant",
               "handlerMethod": "getAdvice"
             },
             {
+              "method": "GET",
+              "path": "/ai-assistant/guidance",
+              "handlerService": "assistant",
+              "handlerMethod": "getNextGuidance"
+            },
+            {
+              "method": "GET",
+              "path": "/ai-assistant/optimization-plan",
+              "handlerService": "assistant",
+              "handlerMethod": "getOptimizationPlan"
+            },
+            {
+              "method": "GET",
+              "path": "/ai-assistant/problems",
+              "handlerService": "assistant",
+              "handlerMethod": "getUserProblems"
+            },
+            {
               "method": "POST",
-              "path": "/ai-assistant/start",
+              "path": "/ai-assistant/conversations",
               "handlerService": "assistant",
               "handlerMethod": "startConversation"
             },
             {
-              "method": "POST",
-              "path": "/ai-assistant/message/:convId",
+              "method": "GET",
+              "path": "/ai-assistant/conversations",
               "handlerService": "assistant",
-              "handlerMethod": "userSendsMessage"
+              "handlerMethod": "listConversationsForUser"
             },
             {
               "method": "GET",
-              "path": "/ai-assistant/convos/:userId",
+              "path": "/ai-assistant/conversations/:convId",
               "handlerService": "assistant",
-              "handlerMethod": "listConversationsForUser"
+              "handlerMethod": "getConversation"
+            },
+            {
+              "method": "POST",
+              "path": "/ai-assistant/conversations/:convId/messages",
+              "handlerService": "assistant",
+              "handlerMethod": "userSendsMessage"
             },
             {
               "method": "POST",
@@ -785,30 +1396,6 @@
               "path": "/ai-assistant/suggest-reply",
               "handlerService": "assistant",
               "handlerMethod": "suggestReply"
-            },
-            {
-              "method": "GET",
-              "path": "/ai-assistant/guidance/:userId",
-              "handlerService": "assistant",
-              "handlerMethod": "getNextGuidance"
-            },
-            {
-              "method": "GET",
-              "path": "/ai-assistant/optimization-plan/:userId",
-              "handlerService": "assistant",
-              "handlerMethod": "getOptimizationPlan"
-            },
-            {
-              "method": "GET",
-              "path": "/ai-assistant/problems/:userId",
-              "handlerService": "assistant",
-              "handlerMethod": "getUserProblems"
-            },
-            {
-              "method": "GET",
-              "path": "/ai-assistant/convo/:convId",
-              "handlerService": "assistant",
-              "handlerMethod": "getConversation"
             }
           ]
         }
@@ -819,13 +1406,17 @@
           "entities": [
             "AssistantConversation",
             "AssistantMessage",
-            "User"
+            "User",
+            "Message"
           ],
           "injectsServices": [
             "PaymentsService",
             "ProblemDetectorService",
             "GuidanceGeneratorService",
             "PhaseOptimizerService",
+            "UserContextService",
+            "IntentDetectorService",
+            "OpenRouterClientService",
             "UserEventService"
           ],
           "redisUsed": false,
@@ -861,13 +1452,47 @@
             "ai_assistant"
           ]
         },
+        "UserContextService": {
+          "file": "ai-assistant/context/user-context.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "PhaseService",
+            "TrustScoreService",
+            "UserMetricsService",
+            "PersonalityService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        },
         "GuidanceGeneratorService": {
           "file": "ai-assistant/guidance/guidance-generator.service.ts",
           "entities": [],
           "injectsServices": [
             "PhaseService",
             "ProblemDetectorService",
-            "UserEventService"
+            "UserEventService",
+            "RedisService"
+          ],
+          "redisUsed": true,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "IntentDetectorService": {
+          "file": "ai-assistant/intent/intent-detector.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "OpenRouterClientService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "OpenRouterClientService": {
+          "file": "ai-assistant/llm/openrouter-client.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "HttpService"
           ],
           "redisUsed": false,
           "queues": [],
@@ -902,33 +1527,36 @@
         "user-metrics",
         "personality",
         "feed",
-        "ai-support"
+        "ai-support",
+        "trust",
+        "redis"
       ],
       "transitivePythonServices": [
         "ai_monetization",
         "personality",
-        "ai_revenue",
+        "ml_service",
         "ai_support",
         "ai_seo",
-        "aeo_tracker",
-        "ml_service"
+        "aeo_tracker"
       ],
       "transitiveModules": [
         "feature-store",
+        "ai",
         "revenue",
         "feature-store-rvenue",
-        "redis",
         "seo",
         "social-listener",
         "report-block",
-        "trust",
         "auth",
         "users",
         "relation-status",
+        "user_images",
         "user-phones",
         "user-device",
+        "admin-user-block",
         "suggestion",
-        "ai-feedback"
+        "ai-feedback",
+        "manual-promotions"
       ]
     },
     "ai-feedback": {
@@ -1027,31 +1655,48 @@
       "dependsOnModules": [
         "user-event"
       ],
-      "transitivePythonServices": [],
-      "transitiveModules": []
+      "transitivePythonServices": [
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker"
+      ],
+      "transitiveModules": [
+        "user-metrics",
+        "feature-store",
+        "personality",
+        "ai-assistant",
+        "payments",
+        "phase",
+        "revenue",
+        "feature-store-rvenue",
+        "redis",
+        "seo",
+        "social-listener",
+        "interaction",
+        "report-block",
+        "trust",
+        "auth",
+        "users",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "user-phones",
+        "user-device",
+        "admin-user-block",
+        "suggestion",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
+      ]
     },
     "ai-image": {
       "module": "ai-image",
-      "controllers": [
-        {
-          "file": "ai-image/ai-image.controller.ts",
-          "prefix": "ai-image",
-          "routes": [
-            {
-              "method": "POST",
-              "path": "/ai-image/upload",
-              "handlerService": "aiImageService",
-              "handlerMethod": "upload"
-            },
-            {
-              "method": "GET",
-              "path": "/ai-image/user/:userId",
-              "handlerService": "aiImageService",
-              "handlerMethod": "findByUser"
-            }
-          ]
-        }
-      ],
+      "controllers": [],
       "services": {
         "AiImageProcessor": {
           "file": "ai-image/ai-image.processor.ts",
@@ -1084,24 +1729,236 @@
       "dependsOnModules": [
         "user-event"
       ],
-      "transitivePythonServices": [],
-      "transitiveModules": []
+      "transitivePythonServices": [
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker"
+      ],
+      "transitiveModules": [
+        "user-metrics",
+        "feature-store",
+        "personality",
+        "ai-assistant",
+        "payments",
+        "phase",
+        "revenue",
+        "feature-store-rvenue",
+        "redis",
+        "seo",
+        "social-listener",
+        "interaction",
+        "report-block",
+        "trust",
+        "auth",
+        "users",
+        "relation-status",
+        "user_images",
+        "user-phones",
+        "user-device",
+        "admin-user-block",
+        "suggestion",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
+      ]
+    },
+    "ai-ops": {
+      "module": "ai-ops",
+      "controllers": [
+        {
+          "file": "ai-ops/ai-ops.controller.ts",
+          "prefix": "ai-ops",
+          "routes": []
+        }
+      ],
+      "services": {
+        "AiOpsService": {
+          "file": "ai-ops/ai-ops.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "RedisMonitorService",
+            "EmbeddedAiMonitorService",
+            "MlMonitorService",
+            "UpliftMonitorService",
+            "SystemMonitorService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "EmbeddedAiMonitorService": {
+          "file": "ai-ops/services/embedded-ai-monitor.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "HttpService",
+            "ConfigService",
+            "RedisMonitorService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": [
+            "embedded_ai"
+          ]
+        },
+        "MlMonitorService": {
+          "file": "ai-ops/services/ml-monitor.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "HttpService",
+            "ConfigService",
+            "RedisMonitorService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "RedisMonitorService": {
+          "file": "ai-ops/services/redis-monitor.service.ts",
+          "entities": [],
+          "injectsServices": [],
+          "redisUsed": true,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "SystemMonitorService": {
+          "file": "ai-ops/services/system-monitor.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "HttpService",
+            "ConfigService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "UpliftMonitorService": {
+          "file": "ai-ops/services/uplift-monitor.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "CampaignUpliftService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        }
+      },
+      "pythonServices": [
+        "embedded_ai"
+      ],
+      "dependsOnModules": [
+        "seo"
+      ],
+      "transitivePythonServices": [
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker",
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ml_service"
+      ],
+      "transitiveModules": [
+        "feature-store-rvenue",
+        "redis",
+        "revenue",
+        "social-listener",
+        "user-event",
+        "user-metrics",
+        "feature-store",
+        "personality",
+        "ai-assistant",
+        "payments",
+        "phase",
+        "trust",
+        "auth",
+        "users",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "user-phones",
+        "user-device",
+        "ai-feedback",
+        "interaction",
+        "report-block",
+        "admin-user-block",
+        "suggestion",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
+      ]
     },
     "ai-support": {
       "module": "ai-support",
-      "controllers": [],
+      "controllers": [
+        {
+          "file": "ai-support/ticket.controller.ts",
+          "prefix": "tickets",
+          "routes": [
+            {
+              "method": "POST",
+              "path": "/tickets",
+              "handlerService": "ticketService",
+              "handlerMethod": "createTicket"
+            },
+            {
+              "method": "GET",
+              "path": "/tickets/me",
+              "handlerService": "ticketService",
+              "handlerMethod": "getUserTickets"
+            },
+            {
+              "method": "GET",
+              "path": "/tickets/:id",
+              "handlerService": "ticketService",
+              "handlerMethod": "getTicketForUser"
+            },
+            {
+              "method": "POST",
+              "path": "/tickets/:id/messages",
+              "handlerService": "ticketService",
+              "handlerMethod": "addUserMessage"
+            },
+            {
+              "method": "POST",
+              "path": "/tickets/:id/feedback",
+              "handlerService": "ticketService",
+              "handlerMethod": "submitFeedback"
+            }
+          ]
+        }
+      ],
       "services": {
+        "AiSupportProcessor": {
+          "file": "ai-support/processors/ai-support.processor.ts",
+          "entities": [
+            "SupportTicket",
+            "TicketMessage",
+            "TicketEvent"
+          ],
+          "injectsServices": [],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": [
+            "ai_support"
+          ]
+        },
         "TicketService": {
           "file": "ai-support/services/ticket.service.ts",
           "entities": [
             "SupportTicket",
             "TicketMessage",
-            "TicketFeedback"
+            "TicketFeedback",
+            "TicketEvent"
           ],
-          "injectsServices": [
-            "UserEventService",
-            "HttpService"
-          ],
+          "injectsServices": [],
           "redisUsed": false,
           "queues": [
             "ai-support"
@@ -1114,9 +1971,7 @@
       "pythonServices": [
         "ai_support"
       ],
-      "dependsOnModules": [
-        "user-event"
-      ],
+      "dependsOnModules": [],
       "transitivePythonServices": [],
       "transitiveModules": []
     },
@@ -1148,8 +2003,8 @@
             {
               "method": "POST",
               "path": "/auth/logout",
-              "handlerService": "userEventService",
-              "handlerMethod": "log"
+              "handlerService": "jwtService",
+              "handlerMethod": "decode"
             },
             {
               "method": "GET",
@@ -1178,8 +2033,8 @@
             {
               "method": "POST",
               "path": "/auth/sim-login",
-              "handlerService": "authService",
-              "handlerMethod": "simLogin"
+              "handlerService": null,
+              "handlerMethod": null
             }
           ]
         },
@@ -1222,6 +2077,12 @@
               "path": "/auth/register/whatsapp/verify",
               "handlerService": "whatsappService",
               "handlerMethod": "isVerified"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/register/whatsapp/fallback-verify",
+              "handlerService": "whatsappService",
+              "handlerMethod": "getStoredOtp"
             }
           ]
         },
@@ -1251,7 +2112,8 @@
             "AuthRegistrationService",
             "AuthLoginService",
             "AuthProfileService",
-            "UsersService"
+            "UsersService",
+            "UserPhonesService"
           ],
           "redisUsed": false,
           "queues": [],
@@ -1341,29 +2203,42 @@
           "redisUsed": true,
           "queues": [],
           "pythonCalls": []
+        },
+        "TokenRevocationService": {
+          "file": "auth/token-revocation.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "RedisService"
+          ],
+          "redisUsed": true,
+          "queues": [],
+          "pythonCalls": []
         }
       },
       "pythonServices": [],
       "dependsOnModules": [
         "users",
+        "user-phones",
         "redis",
         "user-event",
-        "user-phones",
         "user-device",
         "phase"
       ],
       "transitivePythonServices": [
         "personality",
-        "ai_revenue",
+        "ai_assistant",
+        "ai_monetization",
         "ai_support",
         "ai_seo",
-        "aeo_tracker"
+        "aeo_tracker",
+        "ml_service"
       ],
       "transitiveModules": [
+        "user-metrics",
         "feature-store",
         "personality",
-        "relation-status",
-        "user-metrics",
+        "ai-assistant",
+        "payments",
         "revenue",
         "feature-store-rvenue",
         "seo",
@@ -1371,15 +2246,124 @@
         "interaction",
         "report-block",
         "trust",
-        "suggestion"
+        "admin-user-block",
+        "suggestion",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
+      ]
+    },
+    "badge": {
+      "module": "badge",
+      "controllers": [
+        {
+          "file": "badge/badge.controller.ts",
+          "prefix": "badges",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/badges",
+              "handlerService": "badgeService",
+              "handlerMethod": "getBadges"
+            }
+          ]
+        }
+      ],
+      "services": {
+        "BadgeService": {
+          "file": "badge/badge.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "NotificationService",
+            "MessageService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        }
+      },
+      "pythonServices": [],
+      "dependsOnModules": [
+        "notification",
+        "message"
+      ],
+      "transitivePythonServices": [
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker",
+        "ml_service",
+        "ai_moderation"
+      ],
+      "transitiveModules": [
+        "user-event",
+        "user-metrics",
+        "feature-store",
+        "personality",
+        "ai-assistant",
+        "payments",
+        "phase",
+        "revenue",
+        "feature-store-rvenue",
+        "redis",
+        "seo",
+        "social-listener",
+        "interaction",
+        "report-block",
+        "trust",
+        "auth",
+        "users",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "user-phones",
+        "user-device",
+        "admin-user-block",
+        "suggestion",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai",
+        "moderation"
       ]
     },
     "common": {
       "module": "common",
       "controllers": [],
-      "services": {},
+      "services": {
+        "PerformanceMetricsService": {
+          "file": "common/services/performance-metrics.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "RedisService"
+          ],
+          "redisUsed": true,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "TraceContextService": {
+          "file": "common/trace/trace-context.service.ts",
+          "entities": [],
+          "injectsServices": [],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        }
+      },
       "pythonServices": [],
-      "dependsOnModules": [],
+      "dependsOnModules": [
+        "redis"
+      ],
       "transitivePythonServices": [],
       "transitiveModules": []
     },
@@ -1408,36 +2392,6 @@
           "file": "debug/debug.controller.ts",
           "prefix": "debug",
           "routes": [
-            {
-              "method": "GET",
-              "path": "/debug/suggestions/:userId",
-              "handlerService": "vectorSearch",
-              "handlerMethod": "findCandidates"
-            },
-            {
-              "method": "GET",
-              "path": "/debug/feed/:userId",
-              "handlerService": "feedAssembler",
-              "handlerMethod": "buildFeed"
-            },
-            {
-              "method": "GET",
-              "path": "/debug/relation/:userId/:targetId",
-              "handlerService": "relationStatus",
-              "handlerMethod": "getEffectiveRelation"
-            },
-            {
-              "method": "GET",
-              "path": "/debug/dependency-graph",
-              "handlerService": null,
-              "handlerMethod": null
-            },
-            {
-              "method": "GET",
-              "path": "/debug/dependency-graph",
-              "handlerService": "logger",
-              "handlerMethod": "warn"
-            },
             {
               "method": "GET",
               "path": "/debug/flow/:name",
@@ -1511,9 +2465,20 @@
           ],
           "injectsServices": [
             "PersonalityService",
-            "UserEventService"
+            "UserMetricsService",
+            "SemanticEmbeddingService"
           ],
           "redisUsed": true,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "SemanticEmbeddingService": {
+          "file": "feature-store/semantic-embedding.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "AiService"
+          ],
+          "redisUsed": false,
           "queues": [],
           "pythonCalls": []
         }
@@ -1521,12 +2486,46 @@
       "pythonServices": [],
       "dependsOnModules": [
         "personality",
-        "user-event"
+        "user-metrics",
+        "ai"
       ],
       "transitivePythonServices": [
-        "personality"
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker",
+        "ml_service"
       ],
-      "transitiveModules": []
+      "transitiveModules": [
+        "ai-assistant",
+        "payments",
+        "phase",
+        "revenue",
+        "feature-store-rvenue",
+        "redis",
+        "seo",
+        "social-listener",
+        "user-event",
+        "interaction",
+        "report-block",
+        "trust",
+        "auth",
+        "users",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "user-phones",
+        "user-device",
+        "admin-user-block",
+        "suggestion",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support"
+      ]
     },
     "feature-store-rvenue": {
       "module": "feature-store-rvenue",
@@ -1564,26 +2563,39 @@
         "ai_support",
         "ai_seo",
         "aeo_tracker",
-        "ai_revenue",
-        "personality"
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ml_service"
       ],
       "transitiveModules": [
         "revenue",
+        "social-listener",
+        "user-event",
+        "user-metrics",
         "feature-store",
         "personality",
-        "user-event",
-        "social-listener",
-        "user-metrics",
-        "interaction",
+        "ai-assistant",
+        "payments",
         "phase",
-        "report-block",
         "trust",
         "auth",
         "users",
         "relation-status",
+        "user_images",
+        "ai-image",
         "user-phones",
         "user-device",
-        "suggestion"
+        "ai-feedback",
+        "interaction",
+        "report-block",
+        "admin-user-block",
+        "suggestion",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
       ]
     },
     "feed": {
@@ -1596,8 +2608,14 @@
             {
               "method": "POST",
               "path": "/feed/dismiss/:promotionId",
-              "handlerService": "feedAssembler",
-              "handlerMethod": "buildFeed"
+              "handlerService": "feedPromotionService",
+              "handlerMethod": "dismissPromotion"
+            },
+            {
+              "method": "POST",
+              "path": "/feed/click/:promotionId",
+              "handlerService": "feedPromotionService",
+              "handlerMethod": "trackPromotionClick"
             },
             {
               "method": "GET",
@@ -1622,7 +2640,8 @@
             "FeedScoringService",
             "FeedRelationService",
             "FeedPromotionService",
-            "PhaseService"
+            "PhaseService",
+            "UserImageAccessService"
           ],
           "redisUsed": false,
           "queues": [],
@@ -1647,7 +2666,8 @@
           "injectsServices": [
             "PromotionEngineService",
             "PromotionExposureService",
-            "UserEventService"
+            "UserEventService",
+            "ManualPromotionService"
           ],
           "redisUsed": true,
           "queues": [],
@@ -1677,27 +2697,28 @@
         "payments",
         "seo",
         "phase",
+        "user_images",
         "redis",
         "suggestion",
         "user-event",
+        "manual-promotions",
         "relation-status"
       ],
       "transitivePythonServices": [
         "ai_monetization",
         "personality",
-        "ai_revenue",
+        "ai_assistant",
+        "ml_service",
         "ai_support",
         "ai_seo",
-        "aeo_tracker",
-        "ml_service"
+        "aeo_tracker"
       ],
       "transitiveModules": [
         "user-metrics",
         "feature-store",
         "personality",
-        "revenue",
-        "feature-store-rvenue",
-        "social-listener",
+        "ai-assistant",
+        "ai-image",
         "interaction",
         "report-block",
         "trust",
@@ -1705,6 +2726,13 @@
         "users",
         "user-phones",
         "user-device",
+        "admin-user-block",
+        "profile-visitors",
+        "ai-support",
+        "ai",
+        "revenue",
+        "feature-store-rvenue",
+        "social-listener",
         "ai-feedback"
       ]
     },
@@ -1725,14 +2753,6 @@
           "pythonCalls": [
             "ml_service"
           ]
-        },
-        "RedisService": {
-          "file": "helpers/redis.service.ts",
-          "entities": [],
-          "injectsServices": [],
-          "redisUsed": true,
-          "queues": [],
-          "pythonCalls": []
         }
       },
       "pythonServices": [
@@ -1816,23 +2836,113 @@
       ],
       "transitivePythonServices": [
         "personality",
-        "ai_revenue",
+        "ai_assistant",
+        "ai_monetization",
+        "ml_service",
         "ai_support",
         "ai_seo",
         "aeo_tracker"
       ],
       "transitiveModules": [
         "user-metrics",
-        "revenue",
-        "feature-store-rvenue",
-        "seo",
-        "social-listener",
+        "ai-assistant",
+        "payments",
         "trust",
         "auth",
         "users",
         "relation-status",
+        "user_images",
+        "ai-image",
         "user-phones",
-        "user-device"
+        "user-device",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "seo",
+        "feature-store-rvenue",
+        "revenue",
+        "social-listener",
+        "manual-promotions",
+        "ai-support",
+        "ai",
+        "admin-user-block"
+      ]
+    },
+    "manual-promotions": {
+      "module": "manual-promotions",
+      "controllers": [
+        {
+          "file": "manual-promotions/manual-promotion-quote.controller.ts",
+          "prefix": "promotions/manual",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/promotions/manual/:campaignId/quote/:bundleCode",
+              "handlerService": "promotions",
+              "handlerMethod": "getQuote"
+            }
+          ]
+        }
+      ],
+      "services": {
+        "ManualPromotionService": {
+          "file": "manual-promotions/manual-promotion.service.ts",
+          "entities": [
+            "ManualPromotionCampaign",
+            "ManualPromotionRedemption",
+            "ProductBundle",
+            "User"
+          ],
+          "injectsServices": [
+            "PhaseService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        }
+      },
+      "pythonServices": [],
+      "dependsOnModules": [
+        "phase"
+      ],
+      "transitivePythonServices": [
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ml_service",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker"
+      ],
+      "transitiveModules": [
+        "user-metrics",
+        "feature-store",
+        "personality",
+        "ai-assistant",
+        "payments",
+        "user-event",
+        "redis",
+        "trust",
+        "auth",
+        "users",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "user-phones",
+        "user-device",
+        "ai-feedback",
+        "interaction",
+        "report-block",
+        "admin-user-block",
+        "suggestion",
+        "profile-visitors",
+        "feed",
+        "seo",
+        "feature-store-rvenue",
+        "revenue",
+        "social-listener",
+        "ai-support",
+        "ai"
       ]
     },
     "message": {
@@ -1933,6 +3043,12 @@
               "handlerMethod": "deleteConversation"
             },
             {
+              "method": "DELETE",
+              "path": "/messages/single/:id",
+              "handlerService": "messageService",
+              "handlerMethod": "deleteSingleMessage"
+            },
+            {
               "method": "PATCH",
               "path": "/messages/read-all/:targetUserId",
               "handlerService": "messageService",
@@ -1953,10 +3069,12 @@
             "NotificationService",
             "UserEventService",
             "ModerationService",
-            "CreditsService",
+            "PaywallDecisionService",
             "RevenueScorerService",
             "FeatureStoreService",
-            "RelationStatusService"
+            "RelationStatusService",
+            "PersonalityService",
+            "UserImageAccessService"
           ],
           "redisUsed": false,
           "queues": [],
@@ -1971,22 +3089,24 @@
         "payments",
         "suggestion",
         "feature-store",
-        "relation-status"
+        "relation-status",
+        "personality",
+        "user_images"
       ],
       "transitivePythonServices": [
-        "ai_moderation",
-        "ai_monetization",
         "personality",
-        "ai_revenue",
+        "ai_assistant",
+        "ai_monetization",
         "ai_support",
         "ai_seo",
         "aeo_tracker",
-        "ml_service"
+        "ml_service",
+        "ai_moderation"
       ],
       "transitiveModules": [
-        "phase",
         "user-metrics",
-        "personality",
+        "ai-assistant",
+        "phase",
         "revenue",
         "feature-store-rvenue",
         "redis",
@@ -1997,9 +3117,16 @@
         "trust",
         "auth",
         "users",
+        "ai-image",
         "user-phones",
         "user-device",
-        "ai-feedback"
+        "admin-user-block",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
       ]
     },
     "moderation": {
@@ -2042,8 +3169,8 @@
             {
               "method": "POST",
               "path": "/moderation/user/:userId/unblock",
-              "handlerService": "moderationService",
-              "handlerMethod": "unblockUser"
+              "handlerService": null,
+              "handlerMethod": null
             },
             {
               "method": "GET",
@@ -2061,18 +3188,26 @@
         }
       ],
       "services": {
+        "ModerationPenaltyService": {
+          "file": "moderation/moderation-penalty.service.ts",
+          "entities": [],
+          "injectsServices": [],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        },
         "ModerationProcessor": {
           "file": "moderation/moderation.processor.ts",
           "entities": [
             "ModerationLog",
             "User"
           ],
-          "injectsServices": [],
+          "injectsServices": [
+            "ModerationService"
+          ],
           "redisUsed": false,
           "queues": [],
-          "pythonCalls": [
-            "ai_moderation"
-          ]
+          "pythonCalls": []
         },
         "ModerationService": {
           "file": "moderation/moderation.service.ts",
@@ -2083,7 +3218,9 @@
           ],
           "injectsServices": [
             "UserEventService",
-            "HttpService"
+            "HttpService",
+            "NotificationService",
+            "ModerationPenaltyService"
           ],
           "redisUsed": false,
           "queues": [
@@ -2098,10 +3235,49 @@
         "ai_moderation"
       ],
       "dependsOnModules": [
-        "user-event"
+        "user-event",
+        "notification"
       ],
-      "transitivePythonServices": [],
-      "transitiveModules": []
+      "transitivePythonServices": [
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker",
+        "ml_service"
+      ],
+      "transitiveModules": [
+        "user-metrics",
+        "feature-store",
+        "personality",
+        "ai-assistant",
+        "payments",
+        "phase",
+        "revenue",
+        "feature-store-rvenue",
+        "redis",
+        "seo",
+        "social-listener",
+        "interaction",
+        "report-block",
+        "trust",
+        "auth",
+        "users",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "user-phones",
+        "user-device",
+        "admin-user-block",
+        "suggestion",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
+      ]
     },
     "notification": {
       "module": "notification",
@@ -2123,6 +3299,12 @@
               "handlerMethod": "markAsRead"
             },
             {
+              "method": "POST",
+              "path": "/notifications/click/:id",
+              "handlerService": "notificationService",
+              "handlerMethod": "markClicked"
+            },
+            {
               "method": "GET",
               "path": "/notifications/unread/count",
               "handlerService": "notificationService",
@@ -2133,6 +3315,54 @@
               "path": "/notifications",
               "handlerService": "notificationService",
               "handlerMethod": "createNotification"
+            },
+            {
+              "method": "GET",
+              "path": "/notifications/pending",
+              "handlerService": "notificationService",
+              "handlerMethod": "getPendingCount"
+            },
+            {
+              "method": "GET",
+              "path": "/notifications/interactions",
+              "handlerService": "notificationService",
+              "handlerMethod": "getInteractions"
+            },
+            {
+              "method": "GET",
+              "path": "/notifications/system",
+              "handlerService": "notificationService",
+              "handlerMethod": "getSystemNotifications"
+            },
+            {
+              "method": "GET",
+              "path": "/notifications/interaction-count",
+              "handlerService": "notificationService",
+              "handlerMethod": "getInteractionCount"
+            },
+            {
+              "method": "GET",
+              "path": "/notifications/system-count",
+              "handlerService": "notificationService",
+              "handlerMethod": "getSystemCount"
+            },
+            {
+              "method": "PATCH",
+              "path": "/notifications/read-all/interactions",
+              "handlerService": "notificationService",
+              "handlerMethod": "markAllRead"
+            },
+            {
+              "method": "PATCH",
+              "path": "/notifications/read-all/system",
+              "handlerService": "notificationService",
+              "handlerMethod": "markAllRead"
+            },
+            {
+              "method": "POST",
+              "path": "/notifications/bulk",
+              "handlerService": "notificationService",
+              "handlerMethod": "createNotificationsForUsers"
             }
           ]
         }
@@ -2147,9 +3377,101 @@
           "redisUsed": false,
           "queues": [],
           "pythonCalls": []
+        },
+        "ReengagementService": {
+          "file": "notification/reengagement.service.ts",
+          "entities": [
+            "User",
+            "UserDevice"
+          ],
+          "injectsServices": [
+            "NotificationService"
+          ],
+          "redisUsed": true,
+          "queues": [],
+          "pythonCalls": []
         }
       },
       "pythonServices": [],
+      "dependsOnModules": [],
+      "transitivePythonServices": [],
+      "transitiveModules": []
+    },
+    "ops": {
+      "module": "ops",
+      "controllers": [
+        {
+          "file": "ops/ops.controller.ts",
+          "prefix": "ops",
+          "routes": [
+            {
+              "method": "GET",
+              "path": "/ops/health",
+              "handlerService": "health",
+              "handlerMethod": "fullHealth"
+            },
+            {
+              "method": "GET",
+              "path": "/ops/ai/models",
+              "handlerService": "health",
+              "handlerMethod": "checkAIServices"
+            },
+            {
+              "method": "GET",
+              "path": "/ops/flows",
+              "handlerService": "health",
+              "handlerMethod": "checkMySQL"
+            },
+            {
+              "method": "GET",
+              "path": "/ops/traces/:traceId",
+              "handlerService": "db",
+              "handlerMethod": "query"
+            },
+            {
+              "method": "GET",
+              "path": "/ops/explain/feed/:userId",
+              "handlerService": "db",
+              "handlerMethod": "query"
+            },
+            {
+              "method": "GET",
+              "path": "/ops/explain/feed/:userId",
+              "handlerService": "health",
+              "handlerMethod": "getFeedExplain"
+            },
+            {
+              "method": "GET",
+              "path": "/ops/queues",
+              "handlerService": "health",
+              "handlerMethod": "checkBullMQ"
+            }
+          ]
+        }
+      ],
+      "services": {
+        "OpsHealthService": {
+          "file": "ops/ops.health.service.ts",
+          "entities": [],
+          "injectsServices": [],
+          "redisUsed": true,
+          "queues": [
+            "personality",
+            "notification",
+            "ai-jobs"
+          ],
+          "pythonCalls": [
+            "ai_monetization",
+            "ai_support",
+            "embedded_ai"
+          ]
+        }
+      },
+      "pythonServices": [
+        "ai_monetization",
+        "ai_support",
+        "embedded_ai"
+      ],
       "dependsOnModules": [],
       "transitivePythonServices": [],
       "transitiveModules": []
@@ -2161,6 +3483,48 @@
           "file": "payments/payments.controller.ts",
           "prefix": "payments",
           "routes": [
+            {
+              "method": "GET",
+              "path": "/payments/wallet",
+              "handlerService": "walletService",
+              "handlerMethod": "get"
+            },
+            {
+              "method": "POST",
+              "path": "/payments/deposit/card",
+              "handlerService": "cardTransferProvider",
+              "handlerMethod": "initiate"
+            },
+            {
+              "method": "POST",
+              "path": "/payments/deposit/crypto",
+              "handlerService": "cryptoProvider",
+              "handlerMethod": "initiate"
+            },
+            {
+              "method": "POST",
+              "path": "/payments/buy/:bundleCode",
+              "handlerService": "bundleRepo",
+              "handlerMethod": "findOne"
+            },
+            {
+              "method": "POST",
+              "path": "/payments/:paymentId/proof",
+              "handlerService": "cardTransferProvider",
+              "handlerMethod": "submitProof"
+            },
+            {
+              "method": "POST",
+              "path": "/payments/admin/confirm/:paymentId",
+              "handlerService": "manualVerifier",
+              "handlerMethod": "confirm"
+            },
+            {
+              "method": "POST",
+              "path": "/payments/admin/reject/:paymentId",
+              "handlerService": "manualVerifier",
+              "handlerMethod": "reject"
+            },
             {
               "method": "POST",
               "path": "/payments/grant-bundle/:userId/:bundleCode",
@@ -2202,7 +3566,8 @@
           "file": "payments/payments.service.ts",
           "entities": [
             "ProductBundle",
-            "UserVip"
+            "UserVip",
+            "User"
           ],
           "injectsServices": [
             "CreditsService",
@@ -2224,8 +3589,7 @@
             "PhaseService",
             "CreditsService",
             "VipService",
-            "TrustScoreService",
-            "RevenueAttributionService"
+            "TrustScoreService"
           ],
           "redisUsed": false,
           "queues": [],
@@ -2286,6 +3650,55 @@
           "redisUsed": false,
           "queues": [],
           "pythonCalls": []
+        },
+        "EntitlementService": {
+          "file": "payments/wallet/entitlement/entitlement.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "PaymentsService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "CryptoWatcherProcessor": {
+          "file": "payments/wallet/verification/crypto-watcher.processor.ts",
+          "entities": [
+            "Payment"
+          ],
+          "injectsServices": [
+            "EntitlementService",
+            "WalletService",
+            "HttpService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "ManualVerifierService": {
+          "file": "payments/wallet/verification/manual-verifier.service.ts",
+          "entities": [
+            "Payment"
+          ],
+          "injectsServices": [
+            "WalletService",
+            "UserEventService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "WalletService": {
+          "file": "payments/wallet/wallet.service.ts",
+          "entities": [
+            "UserWallet"
+          ],
+          "injectsServices": [
+            "UserEventService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
         }
       },
       "pythonServices": [
@@ -2297,31 +3710,40 @@
         "redis",
         "feature-store",
         "trust",
-        "revenue",
         "auth",
         "user-metrics",
         "ai-feedback"
       ],
       "transitivePythonServices": [
         "personality",
-        "ai_revenue",
+        "ai_assistant",
+        "ml_service",
         "ai_support",
         "ai_seo",
-        "aeo_tracker",
-        "ml_service"
+        "aeo_tracker"
       ],
       "transitiveModules": [
         "personality",
-        "feature-store-rvenue",
-        "seo",
-        "social-listener",
+        "ai-assistant",
+        "ai-image",
         "interaction",
         "report-block",
         "users",
         "relation-status",
+        "user_images",
         "user-phones",
         "user-device",
-        "suggestion"
+        "admin-user-block",
+        "suggestion",
+        "profile-visitors",
+        "feed",
+        "seo",
+        "feature-store-rvenue",
+        "revenue",
+        "social-listener",
+        "manual-promotions",
+        "ai-support",
+        "ai"
       ]
     },
     "personality": {
@@ -2331,6 +3753,42 @@
           "file": "personality/personality.controller.ts",
           "prefix": "personality",
           "routes": [
+            {
+              "method": "GET",
+              "path": "/personality/matching-consent",
+              "handlerService": "personalityService",
+              "handlerMethod": "getPersonalityMatchingConsent"
+            },
+            {
+              "method": "PATCH",
+              "path": "/personality/matching-consent",
+              "handlerService": "personalityService",
+              "handlerMethod": "setPersonalityMatchingConsent"
+            },
+            {
+              "method": "GET",
+              "path": "/personality/text-analysis-consent",
+              "handlerService": "personalityService",
+              "handlerMethod": "getTextAnalysisConsent"
+            },
+            {
+              "method": "PATCH",
+              "path": "/personality/text-analysis-consent",
+              "handlerService": "personalityService",
+              "handlerMethod": "setTextAnalysisConsent"
+            },
+            {
+              "method": "GET",
+              "path": "/personality/ocean/text-estimate",
+              "handlerService": "personalityService",
+              "handlerMethod": "getTextPersonalityEstimate"
+            },
+            {
+              "method": "POST",
+              "path": "/personality/ocean/text-estimate",
+              "handlerService": "personalityService",
+              "handlerMethod": "analyzeTextPersonality"
+            },
             {
               "method": "POST",
               "path": "/personality/sentiment",
@@ -2350,11 +3808,15 @@
         "PersonalityService": {
           "file": "personality/personality.service.ts",
           "entities": [
-            "Personality"
+            "Personality",
+            "User",
+            "Message",
+            "AssistantMessage"
           ],
           "injectsServices": [
             "PersonalityWeightService",
-            "PersonalityLearningService"
+            "PersonalityLearningService",
+            "OpenRouterClientService"
           ],
           "redisUsed": false,
           "queues": [],
@@ -2397,9 +3859,47 @@
       "pythonServices": [
         "personality"
       ],
-      "dependsOnModules": [],
-      "transitivePythonServices": [],
-      "transitiveModules": []
+      "dependsOnModules": [
+        "ai-assistant"
+      ],
+      "transitivePythonServices": [
+        "ai_assistant",
+        "ai_monetization",
+        "ml_service",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker"
+      ],
+      "transitiveModules": [
+        "payments",
+        "phase",
+        "user-metrics",
+        "feature-store",
+        "ai",
+        "revenue",
+        "feature-store-rvenue",
+        "redis",
+        "seo",
+        "social-listener",
+        "user-event",
+        "interaction",
+        "report-block",
+        "trust",
+        "auth",
+        "users",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "user-phones",
+        "user-device",
+        "admin-user-block",
+        "suggestion",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support"
+      ]
     },
     "phase": {
       "module": "phase",
@@ -2453,7 +3953,8 @@
           ],
           "injectsServices": [
             "UserMetricsService",
-            "FeatureStoreService"
+            "FeatureStoreService",
+            "PersonalityService"
           ],
           "redisUsed": true,
           "queues": [],
@@ -2496,32 +3997,54 @@
       "dependsOnModules": [
         "user-metrics",
         "feature-store",
+        "personality",
         "revenue"
       ],
       "transitivePythonServices": [
         "personality",
-        "ai_revenue",
+        "ai_assistant",
+        "ai_monetization",
+        "ml_service",
         "ai_support",
         "ai_seo",
         "aeo_tracker"
       ],
       "transitiveModules": [
-        "personality",
+        "ai-assistant",
+        "payments",
         "user-event",
-        "feature-store-rvenue",
         "redis",
-        "seo",
-        "social-listener",
-        "interaction",
-        "report-block",
         "trust",
         "auth",
         "users",
         "relation-status",
+        "user_images",
+        "ai-image",
         "user-phones",
         "user-device",
-        "suggestion"
+        "ai-feedback",
+        "interaction",
+        "report-block",
+        "admin-user-block",
+        "suggestion",
+        "profile-visitors",
+        "feed",
+        "seo",
+        "feature-store-rvenue",
+        "social-listener",
+        "manual-promotions",
+        "ai-support",
+        "ai"
       ]
+    },
+    "privacy": {
+      "module": "privacy",
+      "controllers": [],
+      "services": {},
+      "pythonServices": [],
+      "dependsOnModules": [],
+      "transitivePythonServices": [],
+      "transitiveModules": []
     },
     "product": {
       "module": "product",
@@ -2533,14 +4056,8 @@
             {
               "method": "GET",
               "path": "/product/public",
-              "handlerService": null,
-              "handlerMethod": null
-            },
-            {
-              "method": "POST",
-              "path": "/product/payments/start",
-              "handlerService": null,
-              "handlerMethod": null
+              "handlerService": "bundleRepo",
+              "handlerMethod": "find"
             }
           ]
         }
@@ -2548,7 +4065,9 @@
       "services": {
         "ProductService": {
           "file": "product/product.service.ts",
-          "entities": [],
+          "entities": [
+            "ProductBundle"
+          ],
           "injectsServices": [],
           "redisUsed": false,
           "queues": [],
@@ -2575,9 +4094,15 @@
             },
             {
               "method": "GET",
-              "path": "/profile-visitors/:profileId",
+              "path": "/profile-visitors",
               "handlerService": "profileVisitorsService",
               "handlerMethod": "getProfileVisitors"
+            },
+            {
+              "method": "PATCH",
+              "path": "/profile-visitors/mark-read/:visitorId",
+              "handlerService": "profileVisitorsService",
+              "handlerMethod": "markAsRead"
             }
           ]
         }
@@ -2592,7 +4117,8 @@
           "injectsServices": [
             "UserEventService",
             "RedisService",
-            "RelationStatusService"
+            "RelationStatusService",
+            "UserImageAccessService"
           ],
           "redisUsed": true,
           "queues": [],
@@ -2603,10 +4129,45 @@
       "dependsOnModules": [
         "user-event",
         "redis",
-        "relation-status"
+        "relation-status",
+        "user_images"
       ],
-      "transitivePythonServices": [],
-      "transitiveModules": []
+      "transitivePythonServices": [
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker",
+        "ml_service"
+      ],
+      "transitiveModules": [
+        "user-metrics",
+        "feature-store",
+        "personality",
+        "ai-assistant",
+        "payments",
+        "phase",
+        "revenue",
+        "feature-store-rvenue",
+        "seo",
+        "social-listener",
+        "interaction",
+        "report-block",
+        "trust",
+        "auth",
+        "users",
+        "ai-image",
+        "user-phones",
+        "user-device",
+        "admin-user-block",
+        "suggestion",
+        "ai-feedback",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
+      ]
     },
     "qdrant": {
       "module": "qdrant",
@@ -2765,16 +4326,22 @@
               "handlerMethod": "blockUser"
             },
             {
-              "method": "GET",
-              "path": "/report-block/reports",
-              "handlerService": "reportBlockService",
-              "handlerMethod": "getReports"
-            },
-            {
               "method": "POST",
               "path": "/report-block/unblock",
               "handlerService": "reportBlockService",
               "handlerMethod": "unblockUser"
+            },
+            {
+              "method": "GET",
+              "path": "/report-block/blocked",
+              "handlerService": "reportBlockService",
+              "handlerMethod": "getBlockedUserIds"
+            },
+            {
+              "method": "GET",
+              "path": "/report-block/reports",
+              "handlerService": "reportBlockService",
+              "handlerMethod": "getReports"
             }
           ]
         }
@@ -2785,13 +4352,15 @@
           "entities": [
             "Block",
             "Report",
+            "AdminReportAction",
             "User"
           ],
           "injectsServices": [
             "UserEventService",
             "FeatureStoreService",
             "TrustScoreService",
-            "RedisService"
+            "RedisService",
+            "AdminUserBlockService"
           ],
           "redisUsed": true,
           "queues": [],
@@ -2803,30 +4372,43 @@
         "user-event",
         "feature-store",
         "trust",
-        "redis"
+        "redis",
+        "admin-user-block"
       ],
       "transitivePythonServices": [
         "personality",
-        "ai_revenue",
+        "ai_assistant",
+        "ai_monetization",
         "ai_support",
         "ai_seo",
-        "aeo_tracker"
+        "aeo_tracker",
+        "ml_service"
       ],
       "transitiveModules": [
-        "personality",
-        "auth",
-        "users",
-        "relation-status",
-        "user-phones",
-        "user-device",
-        "phase",
         "user-metrics",
+        "personality",
+        "ai-assistant",
+        "payments",
+        "phase",
         "revenue",
         "feature-store-rvenue",
         "seo",
         "social-listener",
         "interaction",
-        "suggestion"
+        "suggestion",
+        "users",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "auth",
+        "user-phones",
+        "user-device",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
       ]
     },
     "revenue": {
@@ -2837,13 +4419,23 @@
           "file": "revenue/decision-engine.service.ts",
           "entities": [],
           "injectsServices": [
-            "RevenueIntelligenceService",
-            "FeatureStoreRevenueService"
+            "RevenueIntelligenceService"
           ],
           "redisUsed": false,
-          "queues": [
-            "ml-predictions"
+          "queues": [],
+          "pythonCalls": []
+        },
+        "RevenueAnalyticsService": {
+          "file": "revenue/revenue-analytics.service.ts",
+          "entities": [
+            "Payment",
+            "User",
+            "UserVip",
+            "PartitionedEvent"
           ],
+          "injectsServices": [],
+          "redisUsed": false,
+          "queues": [],
           "pythonCalls": []
         },
         "RevenueAttributionService": {
@@ -2856,14 +4448,12 @@
           ],
           "injectsServices": [
             "HttpService",
-            "FeatureStoreService",
+            "FeatureStoreRevenueService",
             "ConfigService"
           ],
           "redisUsed": true,
           "queues": [],
-          "pythonCalls": [
-            "ai_revenue"
-          ]
+          "pythonCalls": []
         },
         "RevenueIntelligenceService": {
           "file": "revenue/revenue-intelligence.service.ts",
@@ -2875,24 +4465,32 @@
           ],
           "injectsServices": [],
           "redisUsed": false,
-          "queues": [
-            "revenue-intelligence"
+          "queues": [],
+          "pythonCalls": []
+        },
+        "RevenueTrendService": {
+          "file": "revenue/revenue-trend.service.ts",
+          "entities": [
+            "Payment"
           ],
+          "injectsServices": [],
+          "redisUsed": false,
+          "queues": [],
           "pythonCalls": []
         }
       },
-      "pythonServices": [
-        "ai_revenue"
-      ],
+      "pythonServices": [],
       "dependsOnModules": [
-        "feature-store-rvenue",
-        "feature-store"
+        "feature-store-rvenue"
       ],
       "transitivePythonServices": [
         "ai_support",
         "ai_seo",
         "aeo_tracker",
-        "personality"
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ml_service"
       ],
       "transitiveModules": [
         "redis",
@@ -2900,17 +4498,29 @@
         "social-listener",
         "user-event",
         "user-metrics",
-        "interaction",
-        "phase",
+        "feature-store",
         "personality",
-        "report-block",
+        "ai-assistant",
+        "payments",
+        "phase",
         "trust",
         "auth",
         "users",
         "relation-status",
+        "user_images",
+        "ai-image",
         "user-phones",
         "user-device",
-        "suggestion"
+        "ai-feedback",
+        "interaction",
+        "report-block",
+        "admin-user-block",
+        "suggestion",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
       ]
     },
     "seo": {
@@ -2941,8 +4551,8 @@
             {
               "method": "GET",
               "path": "/seo/recommendations",
-              "handlerService": null,
-              "handlerMethod": null
+              "handlerService": "seoCollector",
+              "handlerMethod": "collectAllMetrics"
             },
             {
               "method": "GET",
@@ -2979,6 +4589,17 @@
           "queues": [],
           "pythonCalls": []
         },
+        "BacklinkQualityService": {
+          "file": "seo/services/backlink-quality.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "HttpService",
+            "ConfigService"
+          ],
+          "redisUsed": true,
+          "queues": [],
+          "pythonCalls": []
+        },
         "BrandSentimentService": {
           "file": "seo/services/brand-sentiment.service.ts",
           "entities": [],
@@ -3008,6 +4629,19 @@
           "pythonCalls": [
             "ai_seo"
           ]
+        },
+        "CampaignUpliftService": {
+          "file": "seo/services/campaign-uplift.service.ts",
+          "entities": [
+            "SEOActivity"
+          ],
+          "injectsServices": [
+            "HttpService",
+            "ConfigService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
         },
         "CompetitorSEOService": {
           "file": "seo/services/competitor-seo.service.ts",
@@ -3095,7 +4729,22 @@
             "TechnicalSEOService",
             "UserSEOSignalsService",
             "CampaignSEOService",
-            "CompetitorSEOService"
+            "CompetitorSEOService",
+            "AEOTrackerService",
+            "SeoRecommenderService",
+            "BacklinkQualityService",
+            "ConfigService"
+          ],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "SeoRecommenderService": {
+          "file": "seo/services/seo-recommender.service.ts",
+          "entities": [],
+          "injectsServices": [
+            "HttpService",
+            "ConfigService"
           ],
           "redisUsed": false,
           "queues": [],
@@ -3136,7 +4785,7 @@
             "SEOMetrics"
           ],
           "injectsServices": [
-            "HttpService"
+            "ExternalSEOToolsService"
           ],
           "redisUsed": false,
           "queues": [],
@@ -3171,22 +4820,35 @@
         "interaction"
       ],
       "transitivePythonServices": [
-        "ai_revenue",
-        "personality"
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ml_service"
       ],
       "transitiveModules": [
         "redis",
         "feature-store",
         "personality",
+        "ai-assistant",
+        "payments",
         "phase",
-        "report-block",
         "trust",
         "auth",
         "users",
         "relation-status",
+        "user_images",
+        "ai-image",
         "user-phones",
         "user-device",
-        "suggestion"
+        "ai-feedback",
+        "report-block",
+        "admin-user-block",
+        "suggestion",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
       ]
     },
     "social-listener": {
@@ -3259,7 +4921,8 @@
           ],
           "injectsServices": [
             "BoostQueueService",
-            "FeatureStoreService"
+            "FeatureStoreService",
+            "SemanticEmbeddingService"
           ],
           "redisUsed": true,
           "queues": [],
@@ -3285,7 +4948,8 @@
             "VectorSearchService",
             "RevenueScorerService",
             "DiversityOptimizerService",
-            "RelationStatusService"
+            "RelationStatusService",
+            "UserImageAccessService"
           ],
           "redisUsed": false,
           "queues": [],
@@ -3299,17 +4963,22 @@
         "users",
         "interaction",
         "user-event",
-        "relation-status"
+        "relation-status",
+        "user_images"
       ],
       "transitivePythonServices": [
         "personality",
-        "ai_revenue",
+        "ai_assistant",
+        "ai_monetization",
         "ai_support",
         "ai_seo",
-        "aeo_tracker"
+        "aeo_tracker",
+        "ml_service"
       ],
       "transitiveModules": [
         "personality",
+        "ai-assistant",
+        "payments",
         "phase",
         "user-metrics",
         "revenue",
@@ -3319,8 +4988,16 @@
         "report-block",
         "trust",
         "auth",
+        "ai-image",
         "user-phones",
-        "user-device"
+        "user-device",
+        "admin-user-block",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
       ]
     },
     "trust": {
@@ -3349,28 +5026,41 @@
       ],
       "transitivePythonServices": [
         "personality",
-        "ai_revenue",
+        "ai_assistant",
+        "ai_monetization",
         "ai_support",
         "ai_seo",
-        "aeo_tracker"
+        "aeo_tracker",
+        "ml_service"
       ],
       "transitiveModules": [
-        "users",
+        "user-metrics",
         "feature-store",
         "personality",
-        "relation-status",
-        "redis",
-        "user-phones",
-        "user-device",
+        "ai-assistant",
+        "payments",
         "phase",
-        "user-metrics",
         "revenue",
         "feature-store-rvenue",
+        "redis",
         "seo",
         "social-listener",
         "interaction",
         "report-block",
-        "suggestion"
+        "admin-user-block",
+        "suggestion",
+        "users",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "user-phones",
+        "user-device",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
       ]
     },
     "types": {
@@ -3393,7 +5083,7 @@
               "method": "POST",
               "path": "/user-device",
               "handlerService": "userDeviceService",
-              "handlerMethod": "createOrUpdateToken"
+              "handlerMethod": "createOrUpdateDevice"
             }
           ]
         }
@@ -3472,7 +5162,8 @@
         "ChurnPredictorService": {
           "file": "user-event/analytics/churn-predictor.service.ts",
           "entities": [
-            "PartitionedEvent"
+            "PartitionedEvent",
+            "User"
           ],
           "injectsServices": [],
           "redisUsed": false,
@@ -3512,6 +5203,31 @@
           "queues": [],
           "pythonCalls": []
         },
+        "EventIngestionProcessor": {
+          "file": "user-event/processors/event-ingestion.processor.ts",
+          "entities": [
+            "PartitionedEvent"
+          ],
+          "injectsServices": [
+            "UserMetricsService",
+            "FeatureStoreService"
+          ],
+          "redisUsed": true,
+          "queues": [],
+          "pythonCalls": []
+        },
+        "EventOutboxDispatcher": {
+          "file": "user-event/processors/event-outbox-dispatcher.service.ts",
+          "entities": [
+            "EventOutbox"
+          ],
+          "injectsServices": [],
+          "redisUsed": false,
+          "queues": [
+            "event-ingestion"
+          ],
+          "pythonCalls": []
+        },
         "ArchiveAdvisorService": {
           "file": "user-event/services/archive-advisor.service.ts",
           "entities": [
@@ -3540,9 +5256,48 @@
         }
       },
       "pythonServices": [],
-      "dependsOnModules": [],
-      "transitivePythonServices": [],
-      "transitiveModules": []
+      "dependsOnModules": [
+        "user-metrics",
+        "feature-store"
+      ],
+      "transitivePythonServices": [
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker",
+        "ml_service"
+      ],
+      "transitiveModules": [
+        "personality",
+        "ai-assistant",
+        "payments",
+        "phase",
+        "revenue",
+        "feature-store-rvenue",
+        "redis",
+        "seo",
+        "social-listener",
+        "interaction",
+        "report-block",
+        "trust",
+        "auth",
+        "users",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "user-phones",
+        "user-device",
+        "admin-user-block",
+        "suggestion",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
+      ]
     },
     "user-metrics": {
       "module": "user-metrics",
@@ -3567,19 +5322,12 @@
           "queues": [],
           "pythonCalls": []
         },
-        "MetricsRefreshService": {
-          "file": "user-metrics/metrics-refresh.service.ts",
-          "entities": [],
-          "injectsServices": [],
-          "redisUsed": false,
-          "queues": [],
-          "pythonCalls": []
-        },
         "UserMetricsService": {
           "file": "user-metrics/user-metrics.service.ts",
           "entities": [
             "PartitionedEvent",
-            "Payment"
+            "Payment",
+            "Message"
           ],
           "injectsServices": [],
           "redisUsed": false,
@@ -3646,19 +5394,21 @@
       ],
       "transitivePythonServices": [
         "personality",
-        "ai_revenue",
+        "ai_assistant",
+        "ai_monetization",
         "ai_support",
         "ai_seo",
-        "aeo_tracker"
+        "aeo_tracker",
+        "ml_service"
       ],
       "transitiveModules": [
         "users",
+        "user-metrics",
         "feature-store",
         "personality",
-        "relation-status",
-        "user-device",
+        "ai-assistant",
+        "payments",
         "phase",
-        "user-metrics",
         "revenue",
         "feature-store-rvenue",
         "seo",
@@ -3666,7 +5416,18 @@
         "interaction",
         "report-block",
         "trust",
-        "suggestion"
+        "admin-user-block",
+        "suggestion",
+        "relation-status",
+        "user_images",
+        "ai-image",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai",
+        "user-device"
       ]
     },
     "user_images": {
@@ -3679,8 +5440,20 @@
             {
               "method": "POST",
               "path": "/user-image/upload",
+              "handlerService": null,
+              "handlerMethod": null
+            },
+            {
+              "method": "GET",
+              "path": "/user-image/file/:userId/:size/:filename",
+              "handlerService": null,
+              "handlerMethod": null
+            },
+            {
+              "method": "PATCH",
+              "path": "/user-image/:filename/visibility",
               "handlerService": "userImageService",
-              "handlerMethod": "findUserByPhone"
+              "handlerMethod": "updateImageVisibility"
             },
             {
               "method": "DELETE",
@@ -3692,7 +5465,7 @@
               "method": "POST",
               "path": "/user-image/set-main",
               "handlerService": "userImageService",
-              "handlerMethod": "findUserByPhone"
+              "handlerMethod": "setMainImage"
             },
             {
               "method": "GET",
@@ -3704,6 +5477,19 @@
         }
       ],
       "services": {
+        "UserImageAccessService": {
+          "file": "user_images/access/user-image-access.service.ts",
+          "entities": [
+            "UserImage",
+            "UserImageSelectedUser",
+            "Message",
+            "Block"
+          ],
+          "injectsServices": [],
+          "redisUsed": false,
+          "queues": [],
+          "pythonCalls": []
+        },
         "PhotoRankingService": {
           "file": "user_images/ranking/photo-ranking.service.ts",
           "entities": [
@@ -3720,7 +5506,10 @@
           "file": "user_images/user_images.service.ts",
           "entities": [
             "UserImage",
-            "User"
+            "User",
+            "UserImageSelectedUser",
+            "Message",
+            "Block"
           ],
           "injectsServices": [
             "AiImageService",
@@ -3737,9 +5526,43 @@
         "ai-image"
       ],
       "transitivePythonServices": [
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker",
         "ml_service"
       ],
-      "transitiveModules": []
+      "transitiveModules": [
+        "user-metrics",
+        "feature-store",
+        "personality",
+        "ai-assistant",
+        "payments",
+        "phase",
+        "revenue",
+        "feature-store-rvenue",
+        "redis",
+        "seo",
+        "social-listener",
+        "interaction",
+        "report-block",
+        "trust",
+        "auth",
+        "users",
+        "relation-status",
+        "user-phones",
+        "user-device",
+        "admin-user-block",
+        "suggestion",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
+      ]
     },
     "users": {
       "module": "users",
@@ -3748,12 +5571,6 @@
           "file": "users/users.controller.ts",
           "prefix": "users",
           "routes": [
-            {
-              "method": "POST",
-              "path": "/users",
-              "handlerService": "usersService",
-              "handlerMethod": "create"
-            },
             {
               "method": "GET",
               "path": "/users/all",
@@ -3776,7 +5593,7 @@
               "method": "POST",
               "path": "/users/filter/count",
               "handlerService": "usersService",
-              "handlerMethod": "filterUsers"
+              "handlerMethod": "countFilteredUsers"
             },
             {
               "method": "GET",
@@ -3795,6 +5612,18 @@
               "path": "/users/profile/:id",
               "handlerService": "usersService",
               "handlerMethod": "findFullProfile"
+            },
+            {
+              "method": "PATCH",
+              "path": "/users/me/suspend",
+              "handlerService": "usersService",
+              "handlerMethod": "suspendAccount"
+            },
+            {
+              "method": "PATCH",
+              "path": "/users/me/resign",
+              "handlerService": "usersService",
+              "handlerMethod": "resignAccount"
             },
             {
               "method": "PATCH",
@@ -3863,7 +5692,8 @@
           ],
           "injectsServices": [
             "FeatureStoreService",
-            "RelationStatusService"
+            "RelationStatusService",
+            "UserImageAccessService"
           ],
           "redisUsed": false,
           "queues": [],
@@ -3898,14 +5728,44 @@
       "dependsOnModules": [
         "user-event",
         "feature-store",
-        "relation-status"
+        "relation-status",
+        "user_images"
       ],
       "transitivePythonServices": [
-        "personality"
+        "personality",
+        "ai_assistant",
+        "ai_monetization",
+        "ai_support",
+        "ai_seo",
+        "aeo_tracker",
+        "ml_service"
       ],
       "transitiveModules": [
+        "user-metrics",
         "personality",
-        "redis"
+        "ai-assistant",
+        "payments",
+        "phase",
+        "revenue",
+        "feature-store-rvenue",
+        "redis",
+        "seo",
+        "social-listener",
+        "interaction",
+        "report-block",
+        "trust",
+        "auth",
+        "user-phones",
+        "user-device",
+        "admin-user-block",
+        "suggestion",
+        "ai-image",
+        "ai-feedback",
+        "profile-visitors",
+        "feed",
+        "manual-promotions",
+        "ai-support",
+        "ai"
       ]
     },
     "verification": {
