@@ -944,3 +944,26 @@ Source test commit: `87fb339` (`test(account): add HTTP and MySQL acceptance cov
 The evidence fixture was corrected to the required source-indexed structure (`sourceIndex`, `quote`); production quote checks and consent/Tier-C controls were not weakened.
 
 **Disposition:** This closes only the named unit/build verification batch. It does not validate scientific reliability/construct validity/calibration/fairness, live HTTP/DB/Redis/Qdrant operation, or production Matching. BFI-29 remains provisional and `matchingEligible: false`; AI-004 remains OPEN.
+
+<!-- AI-004-STRICT-ANALYSIS-CONSENT-REFRESH-2026-12-17 -->
+### AI-004 — Strict analysis and consent-refresh evidence — 2026-12-17
+
+**Source branch:** `ai-004/group4-matching-source-tests`
+**Source commit:** `7b67e37c95f7efb2b7d2ddaa0214741a6f07e9ff`
+
+| Coverage area | Evidence | Result | Boundary |
+|---|---|---|---|
+| Strict personality text-analysis provider failure handling | Focused AI-004 test batch | PASS | Unit/Mock evidence; no live provider call |
+| Eligible text evidence limits | Own user messages and assistant prompts capped at 30 each | PASS | Test evidence; no claim about deployed runtime |
+| Matching-consent revocation and refresh signaling | Consent-change event and refresh-path coverage | PASS | Does not prove live Redis/Qdrant invalidation |
+| Sentiment/emotion route authentication | JWT guards on POST routes | PASS | Route-level test evidence; not deployed HTTP E2E |
+| Sentiment/emotion service consent enforcement | Text-analysis consent and consent-epoch checks | PASS | Unit/Mock evidence |
+| Focused aggregate test execution | 6 suites, 59/59 tests | PASS | Bounded local Jest batch; not full AI-004 acceptance |
+| TypeScript validation | `tsc` validation | PASS | Static validation only |
+| Whitespace validation | `git diff --check` | PASS | Diff hygiene only |
+
+**Evidence boundary:** The recorded tests do not establish deployed HTTP acceptance, real Redis/Qdrant invalidation, stale-vector re-upsert prevention, pairwise Matching eligibility/concurrency, or production behavior. They do not establish physical deletion of historical assessments or old Redis entries. No production database or data change is claimed.
+
+**Personality eligibility:** BFI-29 remains provisional, not Tier-C validated, and not Matching-eligible. It must not be treated as calibrated Matching evidence.
+
+**Disposition:** This entry records only the named implementation and bounded verification evidence. AI-004 remains **OPEN**; outstanding acceptance and operational validation are not waived.
