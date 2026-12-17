@@ -1,0 +1,531 @@
+# YarSalam AI Implementation Roadmap
+## Source audit baseline and execution plan — 2026-12-09
+
+> **Audit status:** Initial static source audit of the accessible GitHub snapshots and the existing AI inventory. This is not a runtime certification and does not include uncommitted local working-tree changes. Each implementation item must be revalidated against the local working trees before editing.
+>
+> **Scope:** AI-001..AI-036 and AUD-001..AUD-005 (41 identifiers), Backend, embedded Python runtime, Mobile, Admin, and the separate `ai-packs` repository.
+
+## 1. Repository and source baseline
+
+| Area | Repository / path | Snapshot inspected |
+|---|---|---|
+| Backend + embedded Python | `yarsalam/mobApp` | `fix/auth-device-verification-order-20261130` at `4fe376343d3fa42c5d821380d89de388baba1a61` |
+| Mobile | `yarsalam/mobile` | `main` at `2574034d3f9d1af65609f962db4afc64a9c01507` |
+| Admin | `yarsalam/admin-panel` | `chore/admin-vps-production-readiness-v2` at `ae15ea3d20c8a3e1585ee2c168fd0b4dbe7c042d` |
+| Separate AI Packs | `yarsalam/ai-packs` | `main` at `0fe44582c4b9a673482319d4f11fb13d66dd6747` |
+
+**Important repository distinction:** The product's Python services are present inside the Backend repository under `python-ai/services/`. The separate `ai-packs` repository contains pack gateways, deployment manifests, WordPress plugins and pack-control tooling. It is an additional integration/deployment surface, not a substitute for auditing the embedded Python runtime.
+
+**Local-vs-remote limitation:** The known local Backend HEAD is `42adc25e7cc01b910884babbf4e2e98d6d189099`, while the accessible remote feature branch snapshot above is `4fe376343d3fa42c5d821380d89de388baba1a61`. The local working tree has uncommitted/untracked work. Mobile and Admin also have local work that must be checked before implementation. This roadmap therefore records source evidence and gaps, not claims about the exact final local state.
+
+## 2. Executive source-audit findings
+
+1. The platform is not greenfield. Matching, suggestions, Qdrant/vector retrieval, MMR ordering, personality/OCEAN, assistant chat, moderation, image analysis, ticket analysis, feedback, Revenue, SEO, AEO, AI Ops and Admin surfaces already have source foundations.
+2. Several foundations are not yet product-complete: missing/weak consumer UI, API contract drift, absent ownership/consent controls, uncalibrated or heuristic model outputs, fabricated fallback values, swallowed service failures, missing durable provenance, or missing end-to-end evidence.
+3. The mobile SuggestionsList currently renders profile cards and actions but no human-readable explanation for why a suggestion was selected. This is a concrete gap for AI-022.
+4. The generic Backend `src/ai/ai.controller.ts` exposes `/recommend`, `/embed`, `/compare`, `/predict` and `/train` without visible controller-level guards or DTO validation in that file. `AiService.recommend()` returns a fabricated `0.5` score fallback when Python fails. This must not be used as a trustworthy recommendation result.
+5. The Backend suggestion pipeline already includes vector retrieval, RevenueScorer and MMR diversity ordering. Preserve that pipeline; do not build a parallel matching engine. Validate hard safety/relationship/preference constraints before ranking and ensure commercial signals cannot override compatibility or hard constraints.
+6. Moderation is wired into the message path and calls the Python moderation service. The source includes medium-warning acknowledgement and a circuit-breaker/fallback path. The exact fallback semantics, operation idempotency, high/critical handling, and live contract still require focused verification.
+7. Image-analysis Python code includes quality and face analysis. The source tree also contains NSFW and EXIF utilities, but their presence does not prove that the upload/worker path invokes them, persists their outputs, or enforces image ownership.
+8. The Python ticket analyzer includes keyword rules and an optional sentiment model, but its visible response contains a fixed `confidence_score` of `0.85`; some SEO insight values are hardcoded examples. Do not expose these as calibrated model confidence or live analytics.
+9. Admin AI Ops currently catches backend errors and returns `null`; Admin experiments similarly swallow errors and return `null`. SEO Studio methods contain empty-array/null fallbacks and `getCompetitorChanges()` returns an empty array. These behaviors hide service failure and must become explicit unavailable/error states.
+10. The existing AI platform completion plan (`docs/AI_PLATFORM_COMPLETION_PLAN.md`) is a useful product/architecture policy reference. Reconcile it with the newer 41-ID inventory rather than creating duplicate services or replacing the existing plan wholesale.
+
+## 3. Identifier-by-identifier audit and target work
+
+Status meanings:
+- **Foundation present:** relevant code or UI exists; completeness and contracts still need proof.
+- **Partial:** a working path exists but important product, security, quality or evidence gaps remain.
+- **Source gap:** a complete product consumer or end-to-end implementation was not established by the reviewed source.
+- **Historical PASS (bounded):** retain the prior tested scope; do not rerun without relevant change.
+
+| ID | Capability | Observed source foundations | Main work required | Target consumers / acceptance evidence |
+|---|---|---|---|---|
+| AI-001 | Recommendation / Matching | Backend `src/suggestion/`, `src/ai/`, vector retrieval, scoring and candidate pipeline; Python `python-ai/services/ml_service/` | Reconcile `/recommend` payload and Python route; secure controller with JWT-derived identity/ownership; DTO and candidate limits; remove fake 0.5 fallback; preserve fail-visible fallback metadata; enforce hard filters before ranking | Backend HTTP contract + Mobile suggestions; tests for blocks, preferences, missing data, provider down and ranking provenance |
+| AI-002 | Embedding | Backend `src/ai/ai.controller.ts`, `src/feature-store/semantic-embedding.service.ts`; Python ML service embedding client/routes | Align endpoint prefix, request/response schema, vector dimension/model version, timeout and error semantics; prevent silent mixed dimensions | Backend↔Python contract tests; vector dimension/version regression |
+| AI-003 | Similarity | Backend `src/ai` compare methods and Python matching-related services exist | Establish actual product callsite and permitted data/ownership contract; if no consumer exists, implement one only after product flow is defined | A real Backend/Mobile consumer, source provenance and HTTP integration test |
+| AI-004 | Personality / OCEAN | Backend `src/personality/`, consent DTO, personality AI client/learning/weight services; Mobile text personality card and hook | Consent lifecycle, strict text-evidence analysis and source separation have implementation progress; complete remaining mobile/runtime acceptance, operational Redis/Qdrant invalidation, independent Tier-C validation and Persian benchmark; do not treat unvalidated text OCEAN as Matching truth | Remaining mobile acceptance; deployed HTTP and Redis/Qdrant invalidation acceptance; independent Tier-C validation; Persian benchmark/calibration report |
+| AI-005 | Assistant Analysis | Backend `src/ai-assistant/`, AssistantClientService and advice/context services; Python assistant service | Prove or add the actual callsite; define ownership, consent, PII filtering, output schema, provenance and bounded failure behavior | Backend/Mobile self-analysis flow and consumer-level tests |
+| AI-006 | Assistant Advice / Chat | Backend `src/ai-assistant/` controller/service; Mobile `src/pages/assistant/`, `src/api/queries/aiAssistant.ts`, chat hooks | Verify JWT-derived identity and conversation ownership on every operation; align routes/DTOs; distinguish advice from conversation copilot; persist usable history and honest provider errors | Mobile advice/chat end-to-end, cross-user access denial, provider-down tests |
+| AI-007 | Feedback / Learning | Backend `src/ai-feedback/`, processors and conversion analytics; Python `ai_feedback`; Mobile feedback hooks/widget | Align payload contracts and queue event schema; explicit consent and revocation; output/model/version linkage; durable provenance; real training pipeline and human-reviewed promotion | Mobile feedback, Backend queue, Python training contract; idempotency and provenance tests |
+| AI-008 | Image Analysis | Backend `src/ai-image/`; Python `python-ai/services/ai_image/` with worker, quality and face analysis plus separate NSFW/EXIF utilities; Mobile image components | Prove the upload→queue→Python→persistence→authorized display path; invoke NSFW/EXIF controls in the actual worker; enforce owner access; size/type limits; explicit failed/pending states; do not infer identity or liveness | Mobile upload/gallery + Backend HTTP/integration tests + Python contract/security tests |
+| AI-009 | Face Verification | Backend image/verification modules and Admin re-verification surface; Python `ai_verification`; Mobile FaceVerification/VerificationScreen | Explicit consent and purpose limitation; rate/size limits; secure owner binding; define what is and is not verified; no unsupported liveness/identity claims; auditable admin review | Mobile verification flow, Admin review, consent/authorization and adversarial tests |
+| AI-010 | Moderation | Backend `src/moderation/`; Python `ai_moderation`; Mobile moderation API/decision helpers; Admin safety moderation | Lock contract for low/medium/high/critical/unavailable; medium acknowledgement must be bound to exact message/operation; high/critical blocked; fail closed on unavailable/invalid response; idempotent operationId; audit and appeal/review path | Real send/edit HTTP path + Python contract + Mobile warning flow + Admin audit tests |
+| AI-011 | SEO Forecast | Backend `src/seo/` and Python `ai_seo`; Admin SEO Studio/Forecast UI | Align Nest/Python route and method; remove fabricated growth/seasonality; expose forecast horizon, source data, confidence and unavailable state | Admin forecast with backtest evidence and API contract tests |
+| AI-012 | SEO Recommender | Backend `seo-recommender.service.ts`; Python `ai_seo_recommender`; Admin SEO Studio | Establish trained-model provenance, real callsite, persistence/versioning, actionable recommendations and explicit no-model state; remove swallowed failures | Admin recommendation workflow, model metadata and integration tests |
+| AI-013 | AEO Tracker | Backend `aeo-tracker.service.ts`, Admin AEO controller/UI; Python `ai_aeo_tracker` | Validate auth/service credentials, URL/input limits, endpoint contract, durable history, source citations and provider failure handling | Admin tracker, repeatable history and contract/security tests |
+| AI-014 | Campaign Uplift | Backend `campaign-uplift.service.ts`; Python `ai_uplift` | Prove product callsite and valid randomized/control-treatment data; define minimum sample, confounding limits and uncertainty; no causal claim from correlation | Admin campaign experiment/report and statistical validation |
+| AI-015 | Backlink Quality | Backend `backlink-quality.service.ts`; Python `ai_backlink_quality` | Wire a real SEO consumer; validate source provenance, topic relevance and scoring calibration; avoid presenting disconnected helper methods as a product feature | Admin SEO result, source evidence and integration tests |
+| AI-016 | Support Sentiment | Backend ticket processor/controller; Python `ai_support/core/ticket_analyzer.py`; Admin tickets | Replace hardcoded confidence and keyword-only overclaim with calibrated/explicit heuristic labeling; remove hardcoded SEO insight samples; connect persisted analysis and review states | Ticket creation/reanalysis/Admin review; labeled Persian test set and provenance |
+| AI-017 | Monetization | Backend `RevenueScorerService`, feed/suggestion pipeline and Python `ai_monetization`; Admin Revenue/Executive | Separate commercial ranking signals from compatibility; prove model training and feature provenance; safe deterministic fallback; A/B features must be populated; surface provider failure | Feed/suggestion and Admin analytics; ranking invariants and model-quality tests |
+| AI-018 | Revenue Attribution / LTV | Backend `src/revenue/` and payment/event data; Admin Revenue/Executive; Python `ai_revenue` | Preserve all existing revenue endpoints; separate deposits, wallet debits and fulfilled purchases; keep currencies/units separate; immutable gender-at-purchase where available; reconcile refunds/chargebacks; no guessed MRR/LTV/CAC/payback | Admin Revenue with real paid-event reconciliation, currency and gender tests, missingness/provenance |
+| AI-019 | AI Ops | Backend `src/ai-ops/`; Admin AI Ops service/controller/page; Python `ai_ops` | Distinguish healthy/no-data/unavailable; never convert dependency errors to null-success; secure all operational endpoints; show model/version/last-success/queue lag/drift | Admin AI Ops dashboard, role tests, dependency-failure and monitoring tests |
+| AI-020 | Qdrant Retrieval | Backend `src/qdrant/`, vector retrieval service and historical bounded tests | Preserve historical PASS scope; only add tests for changed contract, dimensions, filtering or runtime behavior | Existing evidence retained; new tests only on changed behavior |
+| AI-021 | Revenue Feature Provenance | Backend Revenue Feature Store and historical bounded tests | Preserve historical PASS scope; extend only for newly identified missing features, refunds or source changes; missing must not become zero | Existing evidence retained plus provenance regression tests on changed inputs |
+| AI-022 | Why Recommended | Backend suggestion scores/components; Mobile `SuggestionsList.tsx` currently renders profile card/actions without reasons | Add a separate, explainable reason contract with up to three evidence-backed reasons; allowed fields only; no sensitive/commercial signal leakage; insufficient-data state | Mobile suggestion card/detail + Backend DTO/HTTP tests and explanation truth tests |
+| AI-023 | Self Profile Analyzer | Backend Assistant/personality/context foundations; Mobile advice/personality UI | Deliver Persian text analysis with 2–3 quoted/paraphrased evidence points, uncertainty, missing-data state and optional meaning-preserving rewrite; no invented attributes | Mobile profile analyzer; consent, PII, hallucination and Persian evaluation tests |
+| AI-024 | Other Profile Understanding | Public profile fields and profile UI exist; standalone AI summary consumer not established | Build only from fields the viewer is authorized to see; source each claim; exclude private messages, hidden fields and sensitive inference | Mobile profile summary; per-field authorization and claim-grounding tests |
+| AI-025 | Advanced Conversation Copilot | Backend assistant, icebreakers/suggest-reply; Mobile assistant/chat hooks and pages | Complete conversation summary, open question and next-topic suggestions; enforce conversation membership and opt-in; suggestions are drafts only, never auto-send | Mobile chat composer; consent, membership, draft-only and context isolation tests |
+| AI-026 | Compatibility Explainer | Generic text compare exists; independent profile comparison consumer not established | Build distinct from AI-022; compare only authorized profile attributes; evidence for each similarity/difference; insufficient-data handling | Mobile comparison/suggestion detail; field authorization and explanation tests |
+| AI-027 | Profile Completeness Intelligence | Existing profile completion/validation flows; independent intelligent guidance not established | Define non-sensitive completeness rubric and optional suggestions; do not pressure disclosure; no completeness penalty for private/sensitive fields | Mobile profile completion; rubric and privacy tests |
+| AI-028 | Message Rewrite / Polite Rewrite | Moderation and assistant foundations; two distinct consumer flows not proven | Implement one rewrite capability with two separately tested consumers: normal composer and medium-warning correction; preserve meaning; never rewrite around high/critical policy | Mobile composer + moderation correction; two consumer suites, semantic preservation and policy tests |
+| AI-029 | AI Ticket Reply | Ticket analysis and template response foundations; operator-approved AI draft not established | Generate reply draft from authorized ticket context; human approval required; audit prompt/model/draft; never auto-send | Admin ticket detail; approval, audit and data isolation tests |
+| AI-030 | Ticket Confidence & Provenance | Ticket analyzer currently exposes fixed `confidence_score` in reviewed source | Replace fixed confidence with calibrated model confidence or clearly labeled heuristic score; include model/rule version, source, coverage and insufficient-data state | Admin ticket UI; calibration, provenance and no-fake-confidence tests |
+| AI-031 | Ticket Analytics | Ticket records/events and Admin ticket views exist; end-to-end audience analytics not established | Define metrics/denominators/time windows; reconcile to ticket records; aggregate/anonymize; remove hardcoded sample trends | Admin Support Analytics; SQL reconciliation and small-cohort privacy tests |
+| AI-032 | Model Lifecycle / Drift / Rollback | AI Ops and pack-control foundations; full registry/drift/rollback lifecycle not established | Model registry, immutable artifact/version, evaluation gate, staged rollout, drift alert, rollback and audit history | Admin AI Ops; rollback rehearsal, permission and model provenance tests |
+| AI-033 | Mobile Feedback Widget | Mobile `FeedbackWidget.tsx`, feedback hooks and Backend AI feedback module exist | Bind feedback to exact output/model/version; consent and optional reason; prevent unnecessary context/PII; dedupe and allow withdrawal where applicable | Mobile output surfaces; event contract, consent and provenance tests |
+| AI-034 | Pricing / Conversion Experiments | Backend product experiments controller; Admin experiments page/service; Python uplift foundations | Stable assignment, control/treatment isolation, budget/price constraints, currency and actual paid conversion; no mutation of real financial records | Admin experiment workflow; allocation, contamination, idempotency and reconciliation tests |
+| AI-035 | Recommendation Diversity | Backend MMR `DiversityOptimizerService` is called by SuggestionService; historical ID-019 evidence is bounded | Define repeat/diversity metrics, protect hard constraints and relevance, persist exposure history and test actual consumer ordering | Backend ranking + Mobile list; diversity/relevance guard tests |
+| AI-036 | Secure AI Service Configuration | Backend AI Ops and Admin AI Pack Control Center/pack-control deployment tooling exist | Independent role/permission, secret isolation, allowlist, schema validation, audit, safe rollout and rollback; never expose secrets to frontend/logs | Admin AI Pack Control Center + Backend config; negative authorization and secret-leak tests |
+| AUD-001 | Profile Completion Intelligence | Profile completion fields/flows and Admin analytics foundations | Define step events, denominator, cohort minimum and aggregate completion trends; no individual profiling | Admin Audience dashboard; event reconciliation and privacy tests |
+| AUD-002 | Funnel & Drop-off Intelligence | UserEvent, Revenue funnel and Executive analytics foundations | Build behavioral funnel separately from Revenue funnel; stable event definitions, dedupe, cohort/time window and missing-event treatment | Admin Audience/Executive; SQL/event reconciliation tests |
+| AUD-003 | Interaction Outcome Intelligence | Interaction/message metadata and UserEvent foundations | Use allowed metadata only; do not inspect private message content; define outcomes and avoid causal claims without design | Admin Audience; event contract, access and minimum-cohort tests |
+| AUD-004 | Feature Adoption & Engagement | Event/metrics services and Admin Executive dashboards | Standardize event catalog, dedupe, retention, active-user denominator and feature adoption/retention definitions | Admin Executive/Audience; repeatable metric reconciliation |
+| AUD-005 | Purchase Audience Intelligence | Revenue endpoints and product/gender reporting foundations | Aggregate successful fulfilled purchases only; female/male/unknown only from valid data; currency separated; actual vs predicted distinct; minimum cohort | Admin Revenue/Audience; payment-event reconciliation and privacy tests |
+
+## 4. Dependency-aware implementation sequence
+
+The sequence below is a dependency order, not a priority cut. All 41 identifiers remain in scope.
+
+### Workstream 0 — Baseline and contract map
+- Reconcile local dirty worktrees with the inspected snapshots.
+- Read the current AI inventory and the existing `docs/AI_PLATFORM_COMPLETION_PLAN.md`.
+- Map every Backend controller/service to Python endpoint and Mobile/Admin consumer.
+- Freeze API schemas, auth/ownership rules, consent requirements, event schemas, error states and model provenance.
+- Deliverable: approved contract map and baseline test inventory. No feature status changes in this step.
+
+### Workstream 1 — Shared platform foundations
+IDs: AI-002, AI-020, AI-021, AI-036, plus security/contract portions of AI-001, AI-004, AI-006, AI-007, AI-008, AI-010, AI-019.
+- Secure service-to-service calls; validate DTOs; add timeouts and explicit unavailable states.
+- Standardize model registry/version, trace/correlation ID, output provenance and event idempotency.
+- Establish privacy/consent and ownership helpers.
+- Preserve existing Qdrant and Revenue provenance PASS evidence within its original boundary.
+
+### Workstream 2 — Matching and profile intelligence
+IDs: AI-001, AI-003, AI-004, AI-005, AI-022, AI-023, AI-024, AI-026, AI-027, AI-035.
+- Complete retrieval/embedding contract and safe candidate generation.
+- Add explainable reasons and separate compatibility explanation.
+- Deliver self-profile analysis and authorized other-profile understanding.
+- Add completeness guidance and diversity metrics without weakening hard constraints.
+- Mobile consumers are implemented only after Backend contracts are stable.
+
+### Workstream 3 — Conversation and safety
+IDs: AI-006, AI-008, AI-009, AI-010, AI-025, AI-028.
+- Complete assistant conversation ownership and draft-only copilot.
+- Integrate image safety checks into the actual upload/worker/persistence path.
+- Complete verification consent and review boundaries.
+- Complete moderation severity/acknowledgement/fail-closed/idempotency contract.
+- Implement the two rewrite consumers independently.
+
+### Workstream 4 — Support and learning loop
+IDs: AI-007, AI-016, AI-029, AI-030, AI-031, AI-033.
+- Correct ticket analysis quality/confidence/provenance.
+- Add operator-approved ticket reply drafts and aggregate analytics.
+- Complete mobile feedback with output/model linkage and consent.
+- Connect feedback ingestion to a traceable, evaluated training pipeline.
+
+### Workstream 5 — Growth, SEO and revenue intelligence
+IDs: AI-011, AI-012, AI-013, AI-014, AI-015, AI-017, AI-018, AI-034.
+- Align SEO/AEO endpoints and remove fabricated values.
+- Connect uplift/backlink/recommender services to actual consumers.
+- Reconcile Revenue events and preserve every existing Revenue endpoint.
+- Implement experiment assignment and actual conversion reconciliation.
+- Keep payment facts, wallet events, currencies and predictions separate.
+
+### Workstream 6 — Operations and audience analytics
+IDs: AI-019, AI-032, AUD-001, AUD-002, AUD-003, AUD-004, AUD-005.
+- Complete health/error visibility, model registry, drift, rollout and rollback.
+- Implement five aggregate audience views from governed event/Revenue sources.
+- Enforce minimum cohort size, anonymization, access control and no private-message content analysis.
+
+### Workstream 7 — Cross-surface release verification
+- Backend unit/integration/HTTP tests.
+- Python unit/contract/model evaluation tests.
+- Mobile component/API and emulator smoke tests.
+- Admin API/role and page workflow tests.
+- End-to-end tests across real service boundaries using synthetic/test data.
+- Deployment/configuration smoke tests without production customer-data export.
+- Update Coverage Matrix and Acceptance Ledger only from actual evidence.
+
+## 5. Per-ID definition of done
+
+An ID is **implemented** only when all applicable items are true:
+1. Backend API/service contract is documented and validated.
+2. Python contract/model behavior is documented where used; model/rule version and provenance are returned.
+3. Mobile/Admin consumer exists where listed and is wired to the actual API.
+4. Authorization, ownership, consent, privacy and rate/size constraints are enforced.
+5. Empty, insufficient-data, timeout, provider-down and malformed-response states are explicit and honest.
+6. Unit and contract tests pass; integration/HTTP tests cover the actual boundary.
+7. User-visible output is grounded, understandable and does not claim unsupported accuracy.
+8. Operational logs/metrics contain correlation and failure information without secrets or private content.
+9. Evidence is recorded with exact test command, count, commit and scope.
+10. Coverage status is changed only after the above evidence exists.
+
+**No fabricated PASS:** source presence, a dashboard shell, a stub, a mocked unit test, an inventory row or a successful build alone does not close an ID.
+
+## 6. Cross-cutting rules
+
+- Do not delete or disable any existing endpoint, page, service or Revenue endpoint merely because it is incomplete.
+- Reuse the current `user` table and authentication infrastructure; do not create a parallel account system.
+- Never trust client-supplied user IDs when identity can be derived from JWT/session.
+- AI output must not reveal hidden profile fields, private messages or sensitive inferences.
+- OCEAN text estimates are not validated psychometric diagnoses; opt-in, uncertainty and evidence are mandatory.
+- Suggest Reply and all copilot outputs are drafts; never auto-send.
+- Moderation must fail closed on unavailable/invalid service responses.
+- Revenue: separate deposits, wallet debits and fulfilled purchases; currencies and minor units remain separate; no fabricated MRR/LTV/CAC or gender attribution.
+- Audience Intelligence: aggregated/anonymized only, minimum cohort size, no covert private-message analysis.
+- Do not perform production DB mutations, migrations, deployment, PR merge or service restart without explicit approval.
+- Avoid rerunning already-PASS tests unless code, environment or contract changed.
+
+## 7. Immediate local reconciliation required before coding
+
+The remote snapshots do not include local uncommitted changes. Run the following read-only commands in each local repository and preserve all output. Do not stage, stash, reset, clean or switch branches.
+
+```bash
+# Backend
+cd ~/projects/yarsalam-project/backend
+printf '\n=== BACKEND ===\n'
+git status --short
+git rev-parse HEAD
+git diff --stat
+git diff --name-only
+
+# Mobile
+cd ~/projects/yarsalam-project/yarsalam
+printf '\n=== MOBILE ===\n'
+git status --short
+git rev-parse HEAD
+git diff --stat
+git diff --name-only
+
+# Admin
+cd ~/projects/yarsalam-project/admin-panel
+printf '\n=== ADMIN ===\n'
+git status --short
+git rev-parse HEAD
+git diff --stat
+git diff --name-only
+```
+
+For the Python service, inspect `backend/python-ai/` as part of the Backend worktree. Inspect `ai-packs` separately only for pack deployment/control-plane integration; do not treat it as the sole Python runtime.
+
+## 8. First executable batch after reconciliation
+
+Do not start all 41 features in parallel. Start with a bounded **contract-and-security batch**:
+1. AI-001/002/003: NestJS↔Python Matching route/schema/auth contract.
+2. AI-004/005/006: consent, assistant callsite and conversation ownership.
+3. AI-008/010: image worker integration and moderation send contract.
+4. AI-019/036: Admin AI Ops and secure pack configuration failure/permission semantics.
+
+This batch establishes reusable contracts for the remaining workstreams. It does not remove any later ID from scope.
+
+## 9. Document ownership
+
+- `AI_INVENTORY_MATRIX.md`: authoritative list of the 41 capabilities and observed product gaps.
+- `AI_IMPLEMENTATION_ROADMAP.md` (this document): dependency order, source map, implementation tasks and definition of done.
+- `RELEASE_QA_SPECIFICATION.md`: cross-cutting QA policy and acceptance rules.
+- `RELEASE_QA_COVERAGE_MATRIX_2026-12-01.md`: current status per identifier.
+- `RELEASE_QA_ACCEPTANCE_LEDGER_2026-12-01.md`: immutable history of executed evidence.
+
+This roadmap is a planning artifact. It does not change any current QA status or authorize production changes.
+===============
+به نظرم بهترین راه، **دکمه انتخاب شخصیت‌شناسی به‌همراه توضیح شفاف وضعیت مچینگ** است؛ نه اینکه مخالفت کاربر را به‌صورت امتیاز صفر ثبت کنیم.
+
+چون این سه وضعیت معنای متفاوتی دارند:
+
+- کاربر موافقت نکرده: یعنی اجازه استفاده از شخصیت‌شناسی را نداده، نه اینکه شخصیتش صفر یا ناسازگار باشد.
+- کاربر هنوز شرکت نکرده: یعنی داده معتبر شخصیت‌شناسی در دسترس نیست.
+- کاربر موافقت کرده و ارزیابی معتبر دارد: می‌توانیم شخصیت را در تطبیق دوطرفه اعمال کنیم.
+
+### **پیشنهاد تجربه کاربری**
+
+**شخصیت‌شناسی در پیشنهادهای هوشمند**
+
+شخصیت‌شناسی می‌تواند به دقیق‌تر شدن پیشنهادهای متقابل کمک کند. انتخاب استفاده از آن با شماست.
+
+فعال باشد؛ از شخصیت‌شناسی من در مچینگ استفاده شود.
+
+فعلاً استفاده نشود؛ فقط سایر معیارها اعمال شوند.
+
+هر زمان بخواهید می‌توانید انتخاب خود را تغییر دهید.
+
+ثبت انتخاب نمونه
+
+### **متن‌هایی که در پیشنهادها نمایش می‌دهیم**
+
+| وضعیت                          | پیام                                     |
+| ------------------------------ | ---------------------------------------- |
+| رضایت داده، ارزیابی معتبر دارد | مچینگ با درنظرگرفتن شخصیت‌شناسی          |
+| رضایت نداده                    | شخصیت‌شناسی به انتخاب شما غیرفعال است    |
+| هنوز ارزیابی نکرده             | مچینگ بدون شخصیت‌شناسی انجام شده است     |
+| ارزیابی نامعتبر یا ناقص        | اطلاعات شخصیت‌شناسی برای مچینگ کافی نیست |
+
+### **قاعده مهم محاسباتی**
+
+اگر شخصیت‌شناسی فعال نباشد، سهم آن از امتیاز حذف می‌شود و وزن سایر معیارهای معتبر متناسب‌سازی می‌شود. بنابراین کاربر به‌خاطر انتخاب نکردن شخصیت‌شناسی جریمه نمی‌شود.
+
+همچنین این انتخاب باید مستقل از شخصیت طرف مقابل باشد: برای محاسبه تطبیق شخصیتی، اطلاعات معتبر و رضایت هر دو نفر لازم است. اگر یکی موافق نباشد، آن بخش از تطبیق برای آن زوج اعمال نمی‌شود.
+
+**پیشنهاد اجرایی من:** این تصمیم را در AI-004 برای رضایت و صلاحیت داده، و در AI-001 برای الگوریتم تطبیق دوطرفه پیاده کنیم. AI-022 هم بعداً وضعیت و دلایل قابل‌فهم پیشنهاد را در کارت موبایل نمایش دهد. شناسه‌ها و ساختار مانیفست دست‌نخورده می‌مانند.
+
+<!-- AI-004 PACKAGE 1 — CONSENT EPOCH — 2026-12-15 -->
+## AI-004 — Package 1 completion record — 2026-12-15
+
+- **Package:** Consent epoch enforcement for text analysis and OCEAN assessments.
+- **Repository:** `yarsalam/mobApp`.
+- **Branch:** `ai-004/personality-matching`.
+- **Commit pushed:** `9d70d6c4ead05fb63829bf5b815fb7372862c2fd` (`fix(ai): enforce personality consent epochs`).
+- **Scope:** `src/personality/personality.service.ts`; `src/personality/personality.service.spec.ts`.
+- **Delivered:** expected consent epoch is captured and checked under the user-row lock before persistence; every stored assessment carries its consent epoch; old latest assessments are preserved in assessment history on replacement; stale-epoch assessments are excluded from current estimate exposure and text-source Matching eligibility; re-grant generates a unique monotonic epoch.
+- **Verification:** targeted Jest suite 17/17 PASS; TypeScript build check PASS; `git diff --check` PASS.
+- **Package status:** implementation and bounded verification complete.
+- **Overall AI-004 status:** OPEN. Packages covering account access and cache/Qdrant/sentiment-emotion behavior remain separate and unverified by this record. No full runtime, HTTP, mobile, or production acceptance is claimed.
+
+<!-- AI-004-PACKAGE-2-ACCOUNT-ACCESS-2026-12-15 -->
+## AI-004 — Package 2 completion record — 2026-12-15
+
+### Account Access implementation evidence
+
+Commits pushed to `yarsalam/mobApp`, branch `ai-004/personality-matching`:
+- `7e537f2d73316edd9fe6d3b0927d2abb5f80fcb0` — account access eligibility.
+- `75766a8dd5154658607265f9f56ac61f6a39e7d6` — completed profile filtering and registration conflict handling.
+- `ea1c1dfc6d49f4c87f9f78bebad66fa4336483e4` — strict registration state guards and dedicated tests.
+
+Policy implemented:
+- Ordinary access requires active status and completed profile.
+- Blocked, suspended, resigned, null, unknown, and invalid states are ineligible for ordinary user access.
+- Incomplete registration continuation requires exactly null status and `isCompleted === false`.
+- Already completed registration returns HTTP 409 Conflict.
+- Verification rejects invalid account state before issuing a temporary token.
+- Successful profile completion is responsible for activating the account.
+- Admin access remains separately permission-controlled.
+
+### Evidence
+
+- Registration account-access Jest spec: 18/18 PASS.
+- Previously recorded Package 2 run after filtering: 7 suites / 67 tests PASS.
+- TypeScript build check: PASS.
+- `git diff --check`: PASS.
+- Latest branch push verified: local and remote HEAD `ea1c1dfc6d49f4c87f9f78bebad66fa4336483e4`.
+
+### Remaining gates
+
+Package 2 is not fully accepted yet. HTTP acceptance and isolated MySQL integration remain pending, including temporary-token route isolation and the real DB atomic transition to active + completed. Unit/Mock results are not substitutes for these gates.
+
+AI-004 overall remains OPEN until remaining packages and their acceptance evidence are complete.
+
+
+<!-- AI-004-PACKAGE-2-HTTP-MYSQL-2026-12-15 -->
+### AI-004 — Package 2 Account Access: HTTP and MySQL evidence update (2026-12-15)
+
+**Status:** Bounded acceptance evidence recorded; AI-004 overall remains OPEN.
+
+- Test commit: `87fb339` — `test(account): add HTTP and MySQL acceptance coverage`.
+- HTTP acceptance: 12/12 PASS. Covers ordinary/temporary token route isolation, account eligibility, and rejection after account-state changes.
+- Isolated MySQL integration: 4/4 PASS on MySQL 8.0.46. Covers valid activation, invalid-state rejection, protected-field filtering, and concurrent single-winner completion.
+- TypeScript build check and `git diff --check`: PASS.
+
+**Qualification:** The MySQL suite uses the production service with a limited EntitySchema projection, not the full production User entity/relations/migrations. HTTP acceptance is a NestJS/Supertest test module, not deployed-environment E2E. No production DB/data was used.
+
+**Remaining technical areas explicitly identified in the current AI-004 record:** cache/Redis/Qdrant invalidation after consent or eligibility changes; sentiment/emotion read-path privacy after text-analysis consent revocation. Confirm the approved package breakdown and roadmap scope before assigning a definitive total package count. AI-004 remains OPEN; no release approval is implied.
+
+
+<!-- AI-004-PERSONALITY-UNIT-24-2026-12-15 -->
+## AI-004 — Personality service bounded verification — 2026-12-15
+
+- Test-fix commit: `7272f20`.
+- `personality.service.spec.ts`: PASS.
+- `bfi29-fa.config.spec.ts`: PASS.
+- `feature-store.service.spec.ts`: PASS.
+- Aggregate: 3 suites, 24/24 tests PASS.
+- `npm run build` (`nest build`): PASS.
+- Evidence fixture corrected to `{ sourceIndex, quote }`.
+- Production evidence validation, consent checks, and Tier-C eligibility controls were not weakened.
+
+**Boundary:** Unit tests and build only. This does not establish scientific Tier-C validation, HTTP/E2E, operational DB/Redis/Qdrant, or production readiness. BFI-29 remains provisional and `matchingEligible: false`. AI-004 remains OPEN.
+
+<!-- AI-004-STRICT-ANALYSIS-CONSENT-REFRESH-2026-12-17 -->
+## AI-004 — Strict analysis and consent-refresh progress — 2026-12-17
+
+- **Repository:** `yarsalam/mobApp`
+- **Branch:** `ai-004/group4-matching-source-tests`
+- **Commit pushed:** `7b67e37c95f7efb2b7d2ddaa0214741a6f07e9ff`
+- **Delivered:** strict LLM failure handling for personality text analysis; bounded evidence collection (up to 30 eligible user messages and 30 assistant prompts); dependent Matching-consent revocation; consent-change refresh event; and sentiment/emotion JWT guards with service-level consent and epoch checks.
+- **Verification:** 6 focused Jest suites, 59/59 tests PASS; TypeScript check PASS; `git diff --check` PASS.
+- **Audit correction:** sentiment/emotion POST routes have `JwtAuthGuard`; service paths check text-analysis consent and re-check its epoch after AI processing.
+- **Retention qualification:** revoked/old-epoch assessments are excluded from current valid use; this record does not claim physical deletion of assessment history or historical Redis entries.
+- **Remaining:** deployed HTTP acceptance, real Redis/Qdrant invalidation and stale-vector re-upsert protection, pairwise Matching and concurrency acceptance, remaining mobile acceptance, independent Tier-C validation and Persian benchmark/calibration.
+- **Questionnaire qualification:** BFI-29 remains provisional and is not independently Tier-C validated or Matching-eligible.
+- **Overall status:** AI-004 remains OPEN. This progress record is not production or release approval.
+
+
+<!-- AI-004-CONSENT-REVOCATION-QDRANT-2026-12-17 -->
+
+### Supplemental execution update — 2026-12-17
+
+**Repository:** `yarsalam/mobApp`
+**Branch:** `fix/auth-device-verification-order-20261130`
+**Implementation commit:** `31c0b92c0231ae4043d01dea79edf94e62995416`
+**Commit message:** `fix(ai-004): clear personality vectors on consent revocation`
+**Remote:** Successfully pushed to `origin/fix/auth-device-verification-order-20261130`.
+
+**Updated implementation evidence**
+- Per-user Redis lock now includes a 60-second ownership-token heartbeat.
+- Ownership is checked before the relevant database, cache and Qdrant writes.
+- A failed ownership check blocks the next guarded write.
+- Revocation preserves the existing Qdrant point and payload while clearing the five personality dimensions.
+- A 32-dimensional all-zero vector is accepted; malformed vectors fail closed.
+- Preference updates retain personality evidence only when Matching eligibility is established.
+
+**Latest bounded verification**
+- `feature-store.personality-consent-revocation.ai-004.spec.ts`: **1 suite, 9/9 tests PASS**.
+- `npx nest build`: **PASS, exit code 0**.
+- `git diff --check`: **PASS**.
+- `git diff --cached --check`: **PASS**.
+
+**Evidence boundary**
+The focused tests use mocks. They do not establish live Redis/Qdrant integration, distributed concurrency under real infrastructure, deployed HTTP/Mobile acceptance, or production runtime behavior. Redis ownership verification and an external Qdrant write are not atomic; a fencing token enforced by the write target is still needed for a stronger stale-writer guarantee.
+
+**Disposition:** Incremental implementation and bounded test evidence only. **AI-004 remains OPEN.** No production-readiness or release approval is implied.
+
+## AI-004 — Matching-consent revocation and Qdrant vector safety — 2026-12-17
+
+- **Repository:** `yarsalam/mobApp`
+- **Branch:** `fix/auth-device-verification-order-20261130`
+- **Base commit:** `c384045`
+- **Implementation:** Matching-consent revocation emits an event after persistence. FeatureStore serializes revocation with relevant refresh and preference vector writes using a per-user Redis lock.
+- **Vector safety:** The existing `user_vectors` Qdrant point is preserved. Only the five personality dimensions are zeroed; the non-personality dimensions and payload remain. Preference updates re-check Matching eligibility and fail closed to a zero personality vector if eligibility cannot be established.
+- **Verification:** Focused Jest 1 suite, 5/5 tests PASS; `npx nest build` PASS; `git diff --check` PASS.
+- **TypeScript qualification:** `npx tsc --noEmit --incremental false` reported errors in two unrelated test files: missing Jest globals in `admin-actor.guard.spec.ts` and an outdated `ModerationService` constructor call in `moderation-preview.spec.ts`.
+- **Remaining:** Real Redis/Qdrant integration, distributed concurrency verification, deployed HTTP acceptance, and production stale-vector protection.
+- **Overall status:** AI-004 remains OPEN. This progress record is not production or release approval.
+
+
+---
+
+## 10. Release execution plan — Packages 0–15 (owner-approved sequence, 2026-12-17)
+
+This package sequence is the execution order for the coordinated release. The workstreams in Section 4 remain the architecture/dependency map; they are not a parallel release plan. Preserve all 41 identifiers (AI-001..AI-036 and AUD-001..AUD-005) and all 17 Packs.
+
+| Package | Scope | Main target / exit condition |
+|---|---|---|
+| 0 | Baseline and release scope | Freeze Backend/Mobile/Admin branch, HEAD, dirty worktree, inventory, evidence and Release-1 blockers; update the five QA/roadmap references without overstating historical PASS results. |
+| 1 | Matching and recommendation core | AI-001, AI-002, AI-003, AI-020, AI-035; validate the existing retrieval → RevenueScorer → MMR → enrichment path, feature availability, pairwise personality eligibility and ranking invariants. |
+| 2 | API, security and configuration | AI-001, AI-020, AI-036; settle Nest/Python contracts, JWT-derived identity, DTO/limits, service credentials, explicit unavailable behavior and secure configuration. |
+| 3 | Mobile/Admin connection to the primary AI path | AI-001, AI-022, AI-026, AI-033, AI-036; connect only stable contracts and ensure incomplete/unavailable features are hidden or clearly unavailable. |
+| 4 | Release-1 deployment and acceptance | Execute the approved minimum release scope, deployment smoke checks and cross-surface acceptance. No unresolved P0 security or product blocker may be silently waived. |
+| 5 | Personality and Matching Consent | Complete AI-004: questionnaire API/persistence, independent consent, validation, pairwise eligibility, revocation, Redis/Qdrant behavior, stale-writer protection and mobile acceptance. |
+| 6 | Assistant and Conversation Intelligence | Complete the assistant/advice/chat and conversation intelligence scope with ownership, consent, provenance and draft-only guarantees. |
+| 7 | Safety, Moderation and Verification | Complete moderation, image safety and verification flows, severity contracts, consent, ownership, audit and fail-closed behavior. |
+| 8 | Feedback and Model Learning | Complete feedback consent, output/model linkage, ingestion, evaluation and human-reviewed model promotion. |
+| 9 | SEO and AEO | Complete SEO forecast/recommendation, AEO tracking, provenance, provider failure states and repeatable history. |
+| 10 | Support Intelligence | Complete ticket analysis, confidence/provenance, AI reply drafts and aggregate support analytics. |
+| 11 | Monetization and Revenue | Complete commercial ranking separation, revenue attribution, LTV and conversion reconciliation without changing compatibility or financial facts. |
+| 12 | AI Ops and Configuration | Complete health/error visibility, model lifecycle, permissions, secrets, rollout, drift and rollback. |
+| 13 | Audience Intelligence | Complete AUD-001..AUD-005 using governed aggregate events and revenue data, minimum cohort sizes and privacy controls. |
+| 14 | Advanced product features | Complete remaining advanced product-facing AI capabilities and their consumer acceptance without weakening the earlier release contracts. |
+| 15 | Full Acceptance | Verify all AI-001..AI-036, AUD-001..AUD-005 and all 17 Packs against their applicable end-to-end, security, privacy, operational and product acceptance criteria. |
+
+**Release gates:** Packages 0–3 prepare the Release-1 path; Package 4 is Release-1 acceptance; Packages 5–14 complete the remaining product scope incrementally; Package 15 is Full Acceptance. A Package 1 unit/service PASS does not close Package 1 or AI-001 by itself.
+
+## 11. Current local baseline and reconciliation addendum — 2026-12-17
+
+The following is a user-reported local snapshot, not a fresh remote-ref certification. The earlier baseline in Section 1 is retained as historical source-audit context.
+
+| Repository | Local branch / HEAD | Worktree observations at last user check |
+|---|---|---|
+| Backend `yarsalam/mobApp` | `fix/auth-device-verification-order-20261130` / `aca99a804e94a7c94843f9edf2076358f1bce9c1` | Tracked changes included `tools/dependency-graph.json` (in scope), `docker-compose.yml` and `whatsapp_listener/*` (out of current coordination scope); numerous untracked backups/QA artifacts. Four QA documents were clean at the last scoped status check. |
+| Mobile `yarsalam/mobile` | `ai-004/text-evidence-engine` / `d828c4c0b4c661786fcdcebfcd83fe7aca971a72` | Tracked change in `src/api/mutations/personality/useBfi29Questionnaire.ts`; untracked tests, APK artifacts and backups. |
+| Admin `yarsalam/admin-panel` | `ai-004/text-evidence-engine` / `1118794556d0191afa9ff9d8849ae70b270d1a94` | No tracked changes reported; untracked backup files/directories. |
+
+The earlier `0 0` ahead/behind output was against cached upstream-tracking refs. It does not certify the current GitHub branch tip. Run `git fetch origin` and inspect the actual comparison before pushing; do not stage unrelated, untracked, Compose or WhatsApp files. Do not stash/reset/clean or delete backups as part of this reconciliation.
+
+## 12. Package 0/1 execution evidence and findings — 2026-12-17
+
+### 12.1 Existing Matching consumer path
+
+Source review established the active Suggestions path as:
+
+`GET /suggestions` → `SuggestionService.getSuggestionsForUser()` → semantic/boost/SQL candidate retrieval → `RevenueScorerService.scoreBatch()` → `DiversityOptimizerService.optimizeWithMMR()` → enrichment and filtering → Mobile `SuggestionsList`.
+
+Mobile `SuggestionsList` calls the suggestions API and renders the returned profile cards/actions. The orchestration QA-01 test exercises the service pipeline with mocked dependencies; it is not deployed HTTP or live database/Qdrant acceptance.
+
+The active `findCandidates()` path uses semantic retrieval and does not call the legacy structured-vector `findSimilarUsers()` method. Personality is deliberately excluded from retrieval; it is applied later through FeatureStore-backed scoring/MMR eligibility. FeatureStore returns ordinary features while zeroing personality when either current Matching eligibility cannot be established or the eligibility lookup fails. The RevenueScorer and MMR unit tests mock FeatureStore, so this is not live Redis/Qdrant proof.
+
+### 12.2 Executed Package 1 bounded tests
+
+Developer-reported local execution on 2026-12-17:
+
+| Test file | Result | Boundary |
+|---|---:|---|
+| `src/suggestion/retrieval/vector-search.service.spec.ts` | PASS | Unit/Mock retrieval contract |
+| `src/suggestion/scoring/revenue-scorer.service.spec.ts` | PASS | Unit/Mock scoring and missing-snapshot behavior |
+| `src/suggestion/optimization/diversity-optimizer.service.spec.ts` | PASS | Unit/Mock pairwise MMR personality behavior |
+| `src/feed/suggestions.services.qa-01.integration.spec.ts` | PASS | Service orchestration with mocks; despite the filename, not live HTTP/DB/Qdrant |
+
+**Aggregate: 4 suites, 16/16 tests PASS.** The first command covered 3 suites / 12 tests; the second covered 1 suite / 4 tests. The expected warning for a missing/invalid primary feature snapshot corresponds to a test asserting that scoring is skipped, not to a test failure.
+
+The orchestration cases cover blocked/duplicate/wrong-city/moderated Feed candidates; MMR order and blocked/wrong-gender/moderated Suggestions filtering; passing only valid Scorer candidates into MMR/enrichment; and invalid user ID returning an empty result without external calls.
+
+**Evidence boundary:** These results do not prove deployed HTTP, actual MySQL, live Redis/Qdrant, Python provider operation, emulator behavior or production ranking quality. Keep AI-001 OPEN and AI-035 PARTIAL.
+
+### 12.3 Package 1 issues still open
+
+- RevenueScorer currently has fallback values for missing/invalid match, response and purchase probabilities (0.2, 0.3 and 0.1). Missing behavior/geo vectors can also flow through neutral 0.5 similarity defaults, and missing trust can use a default value. These paths need an explicit missing-feature policy and tests proving unavailable inputs do not silently become fabricated evidence.
+- The existing revenue-separation test varies `avgLTV`; it demonstrates that LTV does not change compatibility/decision score. It does not independently vary `purchaseProbability`. Add a focused invariant test before claiming the full commercial-signal separation criterion.
+- Confirm that every optional feature contributes only when valid and that active weights are normalized over available evidence. Preserve hard constraints before ranking.
+- Pairwise personality use is bounded by both users having valid non-zero five-axis vectors. Existing tests prove the mocked scorer/MMR behavior when personality is absent/present, but do not prove live FeatureStore/DB/Redis eligibility wiring.
+- The existing Redis lock and Qdrant revocation tests are mock-based. A Qdrant-enforced fencing/version mechanism remains open for a stronger stale-writer guarantee.
+
+### 12.4 BFI-29 Release-1 gate
+
+The Mobile `Bfi29QuestionnaireCard` is mounted in `SettingsScreen` and calls GET `/personality/questionnaire/bfi29-fa`, PATCH `/personality/questionnaire-consent` and POST `/personality/questionnaire/bfi29-fa`. In the inspected Backend Personality module/controller, these questionnaire routes and a validated-questionnaire persistence writer were not found; the whole-repository grep did not complete, so this is a bounded source finding rather than proof of global absence.
+
+BFI-29 remains provisional, not independently Tier-C validated, and `matchingEligible: false`. Until the Backend contract, persistence, consent, validation and HTTP acceptance exist, the card must be hidden/feature-gated for Release-1 or explicitly rendered as unavailable without issuing unsupported requests. Matching must continue to work without personality data and must not penalize a user for not consenting or not completing the questionnaire.
+
+## 13. Release-1 disposition
+
+Release-1 must rely on the existing Suggestions pipeline only to the extent its hard constraints, missing-data behavior, API/security contract and Mobile consumer are accepted. Personality is not a Release-1 prerequisite if Matching works correctly without it. Do not ship the currently mounted BFI-29 card as an active workflow until its Backend API/persistence contract is implemented and accepted. AI-001, AI-004 and AI-035 retain their current OPEN / OPEN / PARTIAL states respectively; the 16 passing tests are bounded evidence, not identifier closure or release approval.
+
+## 14. Final Package 0 documentation commit and push reconciliation — 2026-12-17
+
+### 14.1 Backend QA documentation commit
+
+The four tracked QA references listed below were updated with the Package 0/1 evidence and committed together. The commit was pushed successfully to the coordinated Backend branch.
+
+- **Repository:** `yarsalam/mobApp`
+- **Branch:** `fix/auth-device-verification-order-20261130`
+- **Commit:** `18b9c3325f4ad5bf547f328d7cdd14f8707c42d8`
+- **Commit message:** `docs(qa): record Release-1 package 1 evidence`
+- **Push confirmation:** remote branch advanced from `aca99a8` to `18b9c33`.
+- **Committed diff:** 4 files, 107 insertions(+), 4 deletions(-); staged diff check passed.
+
+Files included:
+
+1. `docs/qa/AI_INVENTORY_MATRIX.md`
+2. `docs/qa/RELEASE_QA_SPECIFICATION.md`
+3. `docs/qa/RELEASE_QA_COVERAGE_MATRIX_2026-12-01.md`
+4. `docs/qa/RELEASE_QA_ACCEPTANCE_LEDGER_2026-12-01.md`
+
+The post-push user-reported check showed local HEAD at `18b9c3325f4ad5bf547f328d7cdd14f8707c42d8`, branch tracking `origin/fix/auth-device-verification-order-20261130`, and `0 0` ahead/behind against the upstream-tracking ref. This is the observed local comparison; it is not a new independent fetch-based certification.
+
+### 14.2 Post-push local working-tree boundary
+
+The Backend working tree is **not clean**. The latest user-reported `git status -sb` still shows these tracked modifications:
+
+- `tools/dependency-graph.json` — in the coordinated project scope; its local diff has not yet been reviewed or reconciled in this record.
+- `docker-compose.yml` and `whatsapp_listener/*` — outside the current three-repository coordination scope and intentionally excluded from the documentation commit.
+
+Numerous untracked backups, QA artifacts, scripts, manual SQL files, and `whatsapp_listener/node_modules/` also remain. `.env.mobile-test` is present as an untracked file; its contents must remain private and must not be printed, copied into documentation, staged, or committed. No untracked files or backups were included in the documentation commit. Do not use `git clean`, broad reset, stash, or backup deletion as part of this reconciliation.
+
+Git also reported permission warnings for `private/user-images/12/` and `private/user-images/3/`. These warnings did not prevent the push; no recursive permission changes are authorized by this record.
+
+### 14.3 Package 0 disposition after documentation push
+
+- The four Backend QA documents are updated, reviewed, committed and pushed at the SHA above.
+- The updated Roadmap is the fifth reference and must be copied to the user's `~/Downloads/AI_IMPLEMENTATION_ROADMAP.md`; this generated file is the delivery copy, not a Backend repository commit.
+- The last reported Mobile and Admin baselines remain the snapshots in Section 11; they have not been freshly rechecked in this final reconciliation.
+- Package 0 is not declared fully closed until the user replaces the local Downloads Roadmap and the in-scope `tools/dependency-graph.json` change is reviewed/reconciled.
+- Package 1 remains in progress. The 4 suites / 16 tests PASS are bounded unit/mock/service-orchestration evidence only. AI-001 remains OPEN, AI-035 remains PARTIAL, and AI-004 remains OPEN. No Release-1 or Full Acceptance approval is implied.
+
+**Next execution:** finish the Package 0 Roadmap replacement and the focused dependency-graph review, then continue Package 1 on the existing Suggestions path. Do not restart completed source reviews or rerun the already reported 16 tests without a relevant code change.
