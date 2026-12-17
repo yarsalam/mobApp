@@ -2477,3 +2477,44 @@ The HTTP suite uses a NestJS/Supertest test module with mocked repository/servic
 **Correction:** The invalid-evidence test fixture now returns source-indexed evidence objects containing `sourceIndex` and `quote`. The production quote-substring/source-index verification was preserved; no relaxation of consent checks or Tier-C requirements was made.
 
 **Acceptance boundary:** Unit/Mock coverage and compilation only. No live HTTP/E2E, full production-schema DB, Redis, Qdrant migration/backfill, scientific validation dataset, independent psychometric assessment, or production Matching comparison is evidenced by this run. BFI-29 remains provisional and `matchingEligible: false` pending independent Tier-C validation. AI-004 remains OPEN; this ledger entry is not release approval.
+
+<!-- AI-004-STRICT-ANALYSIS-CONSENT-REFRESH-2026-12-17 -->
+## 2026-12-17 — AI-004: Strict Personality Analysis and Consent Refresh
+
+**Repository:** `yarsalam/mobApp`
+**Branch:** `ai-004/group4-matching-source-tests`
+**Commit pushed:** `7b67e37c95f7efb2b7d2ddaa0214741a6f07e9ff`
+**Commit message:** `fix(ai): enforce strict personality analysis and consent refresh`
+
+### Implementation recorded
+
+- Text evidence collection is bounded to at most 30 eligible user messages and 30 assistant prompts.
+- Personality text analysis uses a strict LLM call path. Missing providers and provider failures return an unavailable-service error rather than silently using a rule-based fallback.
+- Questionnaire consent revocation disables dependent Matching consent when its source depends on questionnaire evidence.
+- Consent changes emit the Matching refresh event after persistence.
+- A failed refresh does not restore revoked consent.
+- Sentiment and emotion POST controller routes have `JwtAuthGuard`.
+- Sentiment and emotion service paths validate account eligibility, text-analysis consent, message ownership and moderation state, and re-check the consent epoch after AI processing.
+- Consent-scoped cache keys separate different consent epochs. This is not evidence that historical Redis entries are physically deleted.
+- The implementation commit changed the OpenRouter client, its tests, PersonalityService, its tests, and PersonalityEvidenceService.
+
+### Executed verification
+
+- Focused Jest run: **6 suites passed, 59/59 tests passed**.
+- `npx tsc --noEmit --incremental false` — **PASS**.
+- `git diff --check` — **PASS**.
+- Local HEAD and upstream branch HEAD matched at `7b67e37c95f7efb2b7d2ddaa0214741a6f07e9ff`.
+
+### Corrections to earlier audit findings
+
+The earlier statement that sentiment/emotion routes lacked visible JWT guards is stale: both POST routes currently use `JwtAuthGuard`. Their service paths also enforce text-analysis consent and re-check its epoch.
+
+Revocation does not physically delete retained text assessment history. Older assessments are excluded from current valid exposure/use when their consent epoch no longer matches. Cache scope separation must not be described as physical cache deletion.
+
+### Evidence boundary
+
+These are bounded source-level and Unit/Mock checks. They do not prove deployed HTTP acceptance for every personality route, real Redis/Qdrant invalidation, prevention of every possible stale-vector re-upsert, pairwise Matching correctness, production database behavior, or production readiness.
+
+BFI-29 remains provisional and is not independently Tier-C validated. No calibrated or Matching-eligible claim is made for it.
+
+**Disposition:** This implementation and its bounded verification are recorded. **AI-004 remains OPEN.** No release approval is implied.

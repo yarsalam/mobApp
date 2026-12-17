@@ -1519,3 +1519,31 @@ Bounded backend verification recorded for test-fix commit `7272f20`:
 The evidence fixture now follows the source-indexed quote contract (`sourceIndex`, `quote`). Production quote verification, consent checks, and Tier-C eligibility controls were not relaxed.
 
 Acceptance remains bounded to the named unit suites and build. No HTTP/E2E, operational database/cache/vector-store, scientific validation, or production-readiness claim is made. BFI-29 remains provisional and excluded from Matching until independent Tier-C validation. AI-004 remains OPEN.
+
+<!-- AI-004-STRICT-ANALYSIS-CONSENT-REFRESH-2026-12-17 -->
+## AI-004 — Strict personality analysis and consent refresh — 2026-12-17
+
+**Implementation reference:** `yarsalam/mobApp`, branch `ai-004/group4-matching-source-tests`, commit `7b67e37c95f7efb2b7d2ddaa0214741a6f07e9ff`.
+
+### Scope recorded
+
+- Strict LLM execution for personality text analysis; provider absence/failure does not silently fall back to rule-based output.
+- Maximum 30 eligible user messages and 30 assistant prompts for the bounded text evidence path.
+- Questionnaire consent revocation propagates to dependent Matching consent when applicable.
+- Matching consent changes trigger the feature refresh event after persistence; revocation remains persisted if refresh fails.
+- Sentiment/emotion POST routes are JWT-guarded; service paths check account eligibility, text consent, eligible messages and consent epoch before and after AI processing.
+
+### Verification
+
+- Focused Jest: **6 suites, 59/59 tests PASS**.
+- `npx tsc --noEmit --incremental false`: **PASS**.
+- `git diff --check`: **PASS**.
+- Commit and upstream branch SHA verified equal: `7b67e37c95f7efb2b7d2ddaa0214741a6f07e9ff`.
+
+### Qualification
+
+The Jest evidence is bounded Unit/Mock coverage. Cache-key separation by consent epoch is not proof of physical Redis deletion. Event-handler/unit evidence is not proof of successful real Redis/Qdrant invalidation or end-to-end stale-vector protection. The route guards and service checks are source-review findings, not a substitute for deployed HTTP acceptance.
+
+Text assessment history is retained; an assessment from an invalidated consent epoch is excluded from current valid exposure/use rather than physically deleted.
+
+BFI-29 remains provisional and unvalidated for Tier-C Matching. Production database/runtime, full pairwise Matching behavior, and release readiness are not established. **AI-004 remains OPEN.**
