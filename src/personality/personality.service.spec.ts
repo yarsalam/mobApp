@@ -85,7 +85,7 @@ describe('PersonalityService text consent and OCEAN safeguards', () => {
 
   it('stores and revokes Matching consent independently without changing text consent or assessment', async () => {
     const { service, userRepo, personalityRepo } = createService();
-    const user = {
+    const user: { id: number; metadata: Record<string, any> } = {
       id: 31,
       metadata: {
         personalityTextAnalysisConsent: { enabled: true, policyVersion: 'ocean-text-v1' },
@@ -136,7 +136,10 @@ describe('PersonalityService text consent and OCEAN safeguards', () => {
     userRepo.findOne.mockResolvedValueOnce({
       id: 12,
       metadata: {
-        personalityTextAnalysisConsent: { enabled: true },
+        personalityTextAnalysisConsent: {
+          enabled: true,
+          policyVersion: 'ocean-text-v2-assistant-user-prompts',
+        },
         personalityTextAnalysis: { latestAssessment: assessment },
       },
     });
@@ -169,7 +172,7 @@ describe('PersonalityService text consent and OCEAN safeguards', () => {
       metadata: {
         personalityTextAnalysisConsent: {
           enabled: true,
-          policyVersion: 'ocean-text-v1',
+          policyVersion: 'ocean-text-v2-assistant-user-prompts',
         },
       },
     };

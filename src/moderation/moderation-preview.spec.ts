@@ -32,6 +32,10 @@ function makeService(aiRequest: any) {
     })),
   };
 
+  const dataSource: any = {
+    transaction: jest.fn(),
+  };
+
   const service = new ModerationService(
     userRepo,
     messageRepo,
@@ -41,6 +45,7 @@ function makeService(aiRequest: any) {
     notificationService,
     moderationQueue,
     penaltyService,
+    dataSource,
   );
 
   return {
@@ -49,6 +54,7 @@ function makeService(aiRequest: any) {
     userEventService,
     moderationQueue,
     penaltyService,
+    dataSource,
   };
 }
 
@@ -82,12 +88,11 @@ describe('Moderation preview side-effect boundary', () => {
     expect(h.penaltyService.applyViolation).not.toHaveBeenCalled();
     expect(h.userEventService.log).not.toHaveBeenCalled();
     expect(h.moderationQueue.add).not.toHaveBeenCalled();
+    expect(h.dataSource.transaction).not.toHaveBeenCalled();
   });
 
   it('does not enqueue a retry when the AI request fails in preview mode', async () => {
-    const h = makeService(
-      throwError(() => new Error('synthetic AI outage')),
-    );
+    const h = makeService(throwError(() => new Error('synthetic AI outage')));
 
     const result = await h.service.moderateMessage(
       'ordinary synthetic message',
@@ -103,5 +108,6 @@ describe('Moderation preview side-effect boundary', () => {
     expect(h.moderationQueue.add).not.toHaveBeenCalled();
     expect(h.logRepo.save).not.toHaveBeenCalled();
     expect(h.penaltyService.applyViolation).not.toHaveBeenCalled();
+    expect(h.dataSource.transaction).not.toHaveBeenCalled();
   });
 });
