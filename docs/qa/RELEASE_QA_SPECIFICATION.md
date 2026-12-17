@@ -1599,3 +1599,39 @@ The focused tests use mocks. They do not establish live Redis/Qdrant integration
 The focused tests use mocks. They do not establish successful operation against live Redis or Qdrant, distributed lock behavior under real concurrency, deployed HTTP behavior, or production stale-vector protection. The Nest build establishes compilation/build success, not runtime acceptance.
 
 AI-004 remains **OPEN**. This entry does not imply production readiness or release approval.
+
+<!-- RELEASE-1-PACKAGE-0-15-SPEC-2026-12-17 -->
+## Release-1 execution gates and Package 0–15 sequence — 2026-12-17
+
+The owner-approved package sequence is the release execution order; existing QA workstreams remain the dependency map. Packages 0–3 prepare Release-1, Package 4 is Release-1 deployment/acceptance, Packages 5–14 complete the remaining scope incrementally, and Package 15 is Full Acceptance.
+
+| Package | Scope |
+|---|---|
+| 0 | Baseline: Backend/Mobile/Admin branch, HEAD, dirty worktree, 41 identifiers, 17 Packs, evidence boundaries, Release-1 blockers and five-document reconciliation. |
+| 1 | Matching core: AI-001, AI-002, AI-003, AI-020, AI-035; existing retrieval → RevenueScorer → MMR path, feature availability, pairwise personality eligibility and ranking invariants. |
+| 2 | API/security/config: AI-001, AI-020, AI-036; Nest/Python contracts, JWT identity, DTO/limits, service credentials and explicit unavailable states. |
+| 3 | Mobile/Admin primary AI connection: AI-001, AI-022, AI-026, AI-033, AI-036; stable contracts only, with unavailable/incomplete features hidden or honestly represented. |
+| 4 | Release-1 deployment and acceptance. |
+| 5 | Personality and Matching Consent (AI-004). |
+| 6 | Assistant and Conversation Intelligence. |
+| 7 | Safety, Moderation and Verification. |
+| 8 | Feedback and Model Learning. |
+| 9 | SEO and AEO. |
+| 10 | Support Intelligence. |
+| 11 | Monetization and Revenue. |
+| 12 | AI Ops and secure configuration. |
+| 13 | Audience Intelligence (AUD-001..AUD-005). |
+| 14 | Remaining advanced product features. |
+| 15 | Full Acceptance for AI-001..AI-036, AUD-001..AUD-005 and all 17 Packs. |
+
+### Package 1 evidence recorded on 2026-12-17
+- VectorSearch, RevenueScorer and MMR: **3 suites / 12 tests PASS**.
+- Feed/Suggestions orchestration QA-01: **1 suite / 4 tests PASS**.
+- Aggregate: **4 suites / 16 tests PASS**.
+- All results are bounded Unit/Mock or service-orchestration evidence. They do not prove deployed HTTP, real MySQL, live Redis/Qdrant, Python provider runtime or production ranking quality.
+- The active Suggestions path is `GET /suggestions` → retrieval → RevenueScorer → MMR → enrichment/filtering → Mobile SuggestionsList.
+- Missing/ineligible personality must not penalize Matching. FeatureStore eligibility wiring still needs real infrastructure/consumer acceptance.
+- RevenueScorer's fallback probabilities (0.2/0.3/0.1), neutral 0.5 defaults for missing vectors and default trust value require an explicit missing-data policy and regression tests. The current LTV-separation test does not independently test `purchaseProbability` isolation.
+- BFI-29 is mounted in Mobile Settings, but the inspected Backend Personality controller/module did not expose its questionnaire endpoints or persistence writer. Treat as bounded SOURCE GAP; keep BFI-29 provisional and `matchingEligible=false`. Hide/feature-gate the active card for Release-1 until its Backend contract and HTTP acceptance exist.
+
+**No status promotion:** AI-001 remains OPEN, AI-004 remains OPEN, AI-035 remains PARTIAL. Unit/service PASS does not close an identifier or authorize Release-1.

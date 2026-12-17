@@ -1,6 +1,6 @@
 # ماتریس موجودی محصولی و شکاف‌های AI یارسلام
 
-نسخه: 2026-12-09
+نسخه: 2026-12-17 (افزوده تکمیلی؛ سوابق قبلی حفظ شده)
 وضعیت: Inventory اجرایی — Draft / بدون مجوز انتشار
 مخزن مرجع اسناد: yarsalam/mobApp — شاخه `docs/release-qa-execution-2026-12-09`
 مخازن محصول بررسی‌شده: yarsalam/mobApp، yarsalam/mobile، yarsalam/admin-panel
@@ -23,10 +23,10 @@
 
 | شناسه | قابلیت/جریان | Pack | مصرف‌کننده محصولی | وضعیت پیاده‌سازی/اتصال مشاهده‌شده | QA | اولویت | شکاف اصلی / معیار پایان |
 |---|---|---|---|---|---|---|---|
-| AI-001 | Recommendation | Matching | Backend → Mobile Suggestions | مسیر پایه موجود؛ صحت retrieval، قیود پیش از ranking، داده ناقص، وزن‌دهی پویا و کیفیت رتبه‌بندی زوجی نیازمند تکمیل است | OPEN | P0 | تکمیل قرارداد Nest/Python و fallback؛ اعمال قیود سخت پیش از retrieval/ranking؛ ترجیحات مثبت/منفی دوطرفه؛ حذف مؤلفه فاقد داده و بازتنظیم وزن؛ صلاحیت Personality زوجی پیش از اثرگذاری در retrieval و scoring؛ Geo بدون sentinel؛ جداسازی سیگنال تجاری؛ اعتبار cache/Qdrant؛ تنوع و آزمون مصرف‌کننده واقعی |
+| AI-001 | Recommendation | Matching | Backend → Mobile Suggestions | مسیر پایه موجود؛ صحت retrieval، قیود پیش از ranking، داده ناقص، وزن‌دهی پویا و کیفیت رتبه‌بندی زوجی نیازمند تکمیل است | OPEN | P0 | تکمیل قرارداد Nest/Python و fallback؛ اعمال قیود سخت پیش از retrieval/ranking؛ ترجیحات مثبت/منفی دوطرفه؛ حذف مؤلفه فاقد داده و بازتنظیم وزن؛ صلاحیت Personality زوجی پیش از اثرگذاری در retrieval و scoring؛ Geo بدون sentinel؛ جداسازی سیگنال تجاری؛ اعتبار cache/Qdrant؛ تنوع و آزمون مصرف‌کننده واقعی؛ Package 1: مسیر Suggestions تا Retrieval→RevenueScorer→MMR→enrichment بررسی شد؛ 4 suite/16 test PASS در Unit/Mock و service orchestration، اما HTTP/DB/live Redis-Qdrant و missing-feature policy هنوز باز است؛ وضعیت OPEN حفظ شود |
 | AI-002 | Embedding | Matching | Backend → Python → `VectorSearchService.findSemanticUsers` | PASS — پذیرش محدود: زنجیرهٔ زنده NestJS `/ai/embed` → ML `/api/embed` → Embedded AI `/embed`؛ JWT و کلیدهای سرویس؛ بردار 384تایی finite؛ metadata مدل `minilm-local-v1`؛ timeout، خطا و Trace ID؛ تست‌های HTTP DTO و محافظت endpoint Refresh؛ فیلتر دقیق نسخه/ابعاد در بازیابی معنایی؛ سیاست بردارهای قدیمی و Refresh تدریجی بررسی و تست شد | PASS — bounded scope | P0 | کیفیت end-to-end رتبه‌بندی Matching، backfill تضمین‌شدهٔ همهٔ کاربران و آمادگی انتشار Production در این پذیرش ادعا نمی‌شود؛ AI-001 مستقل باقی می‌ماند |
 | AI-003 | Similarity | Matching | مصرف‌کننده نهایی اثبات نشده | مسیر/قرارداد کامل در source review اثبات نشده | SOURCE GAP | P1 | مسیر واقعی، مالکیت داده و خروجی قابل مصرف |
-| AI-004 | Personality/OCEAN | Matching | Backend + Mobile | رضایت مستقل Matching، چرخه لغو رضایت، کنترل صلاحیت و مسیرهای تحلیل متن با کنترل رضایت پیاده‌سازی شده‌اند؛ پذیرش عملیاتی بی‌اثرشدن Redis/Qdrant، صلاحیت زوجی و هم‌زمانی هنوز کامل نیست | OPEN | P0 | پذیرش HTTP و Mobile؛ اعتبارسنجی مستقل Tier-C پرسش‌نامه؛ صلاحیت واقعی هر دو عضو زوج؛ Fail-Closed در تغییر و لغو رضایت؛ آزمون عملیاتی Redis/Qdrant و جلوگیری از upsert مجدد غیرمجاز؛ آزمون race و هم‌زمانی؛ بررسی سیاست نگهداری و حذف داده در محدوده مصوب |
+| AI-004 | Personality/OCEAN | Matching | Backend + Mobile | رضایت مستقل Matching، چرخه لغو رضایت، کنترل صلاحیت و مسیرهای تحلیل متن با کنترل رضایت پیاده‌سازی شده‌اند؛ پذیرش عملیاتی بی‌اثرشدن Redis/Qdrant، صلاحیت زوجی و هم‌زمانی هنوز کامل نیست | OPEN | P0 | پذیرش HTTP و Mobile؛ اعتبارسنجی مستقل Tier-C پرسش‌نامه؛ صلاحیت واقعی هر دو عضو زوج؛ Fail-Closed در تغییر و لغو رضایت؛ آزمون عملیاتی Redis/Qdrant و جلوگیری از upsert مجدد غیرمجاز؛ آزمون race و هم‌زمانی؛ بررسی سیاست نگهداری و حذف داده در محدوده مصوب؛ BFI-29 card در SettingsScreen mount شده و hookهای GET/PATCH/POST دارد؛ در PersonalityController/Module بررسی‌شده route و writer متناظر دیده نشد؛ BFI-29 provisional و matchingEligible=false؛ برای Release-1 feature-gate/hide تا API acceptance |
 | AI-005 | Assistant Analysis | Matching | مصرف‌کننده یکپارچه اثبات نشده | کد/endpoint پایه؛ اتصال واقعی AssistantClientService اثبات نشده | SOURCE GAP | P1 | callsite، خروجی، provenance و مسیر بازگشت |
 | AI-006 | Assistant Advice/Chat | Matching | Backend + Mobile | مسیر Advice و chat مشاهده شده؛ کیفیت/تاریخچه/runtime محدود | PARTIAL | P0 | منبع داده، پاسخ قابل اعتماد، خطا و مسیر مصرف واقعی |
 | AI-007 | Feedback/Learning | Revenue / Learning | Backend queue/training | ingestion/queue پایه موجود؛ contract و provenance ناسازگار/ناقص | PARTIAL | P1 | consent، payload contract، نتیجه واقعی و pipeline قابل ردیابی |
@@ -57,7 +57,7 @@
 | AI-032 | Model Lifecycle / Drift / Rollback | AI Ops | Admin AI Ops + Backend model runtime | کنترل Packها موجود؛ registry، drift و rollback کامل اثبات نشده | OPEN | P2 | نسخه مدل، ارزیابی، انتشار مرحله‌ای، drift alert و rollback قابل ممیزی |
 | AI-033 | Mobile Feedback Widget | Feedback/Learning | Mobile + Backend Feedback | AI-007 ingestion پایه دارد؛ widget و حلقه بازخورد در Mobile اثبات نشده | OPEN | P1 | رضایت، ثبت مفید/نامفید، علت اختیاری و اتصال قابل ردیابی به خروجی مدل |
 | AI-034 | Pricing / Conversion Experiments | Revenue | Admin Revenue/Executive + Backend | Revenue analytics موجود؛ آزمایش قیمت/تبدیل مستقل اثبات نشده | OPEN | P2 | گروه کنترل، قیمت/واحد شفاف، عدم دستکاری مالی واقعی و تحلیل conversion واقعی |
-| AI-035 | Recommendation Diversity | Matching | Backend ranking → Mobile Suggestions | MMR ordering در شواهد ID-019 وجود دارد؛ کیفیت تنوع واقعی و کنترل تکرار در چرخه‌های متوالی اثبات نشده است | PARTIAL | P1 | حفظ قیود سخت و relevance؛ سنجش تنوع واقعی نه صرفاً فاصله برداری؛ سنجش تکرار یک کاربر در چرخه‌های متوالی؛ اعمال سیاست تعامل برای موارد ردشده/نامناسب؛ ارزیابی lambda و توازن exploration/exploitation؛ آزمون چندچرخه‌ای روی خروجی مصرف‌کننده |
+| AI-035 | Recommendation Diversity | Matching | Backend ranking → Mobile Suggestions | MMR ordering در شواهد ID-019 وجود دارد؛ کیفیت تنوع واقعی و کنترل تکرار در چرخه‌های متوالی اثبات نشده است | PARTIAL | P1 | حفظ قیود سخت و relevance؛ سنجش تنوع واقعی نه صرفاً فاصله برداری؛ سنجش تکرار یک کاربر در چرخه‌های متوالی؛ اعمال سیاست تعامل برای موارد ردشده/نامناسب؛ ارزیابی lambda و توازن exploration/exploitation؛ آزمون چندچرخه‌ای روی خروجی مصرف‌کننده؛ 3 suite/12 test در VectorSearch/RevenueScorer/MMR به‌علاوه 1 suite/4 test orchestration، جمعاً 4 suite/16 test PASS؛ همه Unit/Mock یا service orchestration؛ تنوع چندچرخه‌ای و live acceptance باز؛ PARTIAL حفظ شود |
 | AI-036 | Secure AI Service Configuration | AI Ops | Admin AI Pack Control Center + Backend | کنترل runtime/Pack در سورس مشاهده شده؛ تست پذیرش مستقل برای پیکربندی امن و audit ثبت نشده | OPEN | P1 | نقش/مجوز، allowlist، secret isolation، validation، audit و rollback تنظیمات |
 
 ## 3. Audience Intelligence — AUD-001..AUD-005
@@ -232,3 +232,21 @@ The focused tests use mocks. They do not establish live Redis/Qdrant integration
 - **Verification:** Focused Jest test — 1 suite, 5/5 tests PASS; `nest build` PASS; `git diff --check` PASS.
 - **Evidence boundary:** Unit/Mock tests only. Real Redis/Qdrant behavior, distributed concurrency, deployed HTTP behavior, and production runtime remain unverified.
 - **Disposition:** This is incremental implementation evidence. AI-004 remains OPEN; no release approval is implied.
+
+<!-- PACKAGE-0-1-MATCHING-UPDATE-2026-12-17 -->
+## Package 0/1 — Current Matching and Release-1 review — 2026-12-17
+
+### Evidence added (bounded)
+- `src/suggestion/retrieval/vector-search.service.spec.ts`: PASS.
+- `src/suggestion/scoring/revenue-scorer.service.spec.ts`: PASS.
+- `src/suggestion/optimization/diversity-optimizer.service.spec.ts`: PASS.
+- `src/feed/suggestions.services.qa-01.integration.spec.ts`: PASS.
+- Aggregate: **4 suites / 16 tests PASS** (first run: 3 suites / 12 tests; orchestration run: 1 suite / 4 tests).
+- The QA-01 orchestration spec uses mocks; its filename does not make it live HTTP/DB/Qdrant integration.
+- Active flow reviewed: authenticated `GET /suggestions` → SuggestionService → candidate retrieval → RevenueScorer → MMR → enrichment/filtering → Mobile SuggestionsList.
+- Personality is excluded from active semantic retrieval and is applied later through FeatureStore-backed scoring/MMR eligibility. Missing/ineligible personality must not penalize Matching.
+- Revenue-separation evidence varies `avgLTV`, not `purchaseProbability`. Missing/invalid probability defaults and neutral 0.5 vector fallbacks remain explicit Package 1 review items; do not call them validated missing-data behavior.
+- BFI-29 card is mounted in Mobile Settings and calls questionnaire GET/PATCH/POST routes. The inspected Backend Personality controller/module did not expose matching questionnaire routes or a writer. The whole-repository search was incomplete; record this as a bounded source gap.
+- BFI-29 remains provisional, not Tier-C validated, and `matchingEligible: false`. Hide/feature-gate the active card for Release-1 until Backend API, persistence and HTTP acceptance are complete.
+
+**Status disposition:** AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. No historical PASS is upgraded and no Release-1 approval is implied.

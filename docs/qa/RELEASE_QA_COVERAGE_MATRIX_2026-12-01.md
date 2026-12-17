@@ -1016,3 +1016,22 @@ The focused tests use mocks. They do not establish live Redis/Qdrant integration
 **Evidence boundary:** No live Redis/Qdrant integration, distributed concurrency test, deployed HTTP acceptance, or production runtime verification is claimed. Full `tsc --noEmit` remains non-clean because of errors in two unrelated test files.
 
 **Disposition:** Incremental evidence only. AI-004 remains **OPEN**; no production or release approval is implied.
+
+<!-- PACKAGE-1-MATCHING-COVERAGE-2026-12-17 -->
+## Package 1 — Matching bounded coverage update — 2026-12-17
+
+| Coverage area | Executed evidence | Result | Boundary / remaining work |
+|---|---|---|---|
+| Semantic candidate retrieval contract | `vector-search.service.spec.ts` | PASS | Unit/Mock; not live Qdrant |
+| RevenueScorer behavior and missing primary snapshot | `revenue-scorer.service.spec.ts` | PASS | Unit/Mock; explicit probability/vector/trust fallback policy remains open |
+| Pairwise personality use in MMR | `diversity-optimizer.service.spec.ts` | PASS | Unit/Mock FeatureStore; does not prove live eligibility wiring |
+| Feed/Suggestions orchestration | `feed/suggestions.services.qa-01.integration.spec.ts` | PASS — 4/4 | Service orchestration with mocks; not HTTP/DB integration |
+| Aggregate Package 1 run | 4 suites / 16 tests | PASS | 3 suites / 12 tests plus 1 suite / 4 tests; bounded evidence only |
+
+### Current Matching disposition
+- **AI-001: OPEN.** Existing Suggestions consumer path is verified at source/service level; hard constraints, missing-feature normalization, API/security, HTTP and live data boundaries remain.
+- **AI-035: PARTIAL.** MMR ordering and pairwise personality gating have bounded unit evidence; multi-cycle diversity/repetition and live consumer acceptance remain.
+- **AI-004: OPEN.** BFI-29 Mobile card is mounted in Settings and calls questionnaire endpoints; corresponding Backend questionnaire routes/writer were not found in the inspected Personality controller/module. Whole-repository search did not complete. BFI-29 remains provisional and not Matching-eligible.
+- **Release-1 Mobile gate:** hide/feature-gate BFI-29 until its Backend API, persistence, consent and HTTP acceptance are available. Suggestions must continue to work without personality and must not penalize users who do not consent or have no validated assessment.
+
+These results do not establish deployed HTTP, real MySQL, live Redis/Qdrant, Python provider runtime, emulator acceptance or production ranking quality. No identifier status is upgraded by this update.

@@ -2574,3 +2574,33 @@ The focused tests use mocks. They do not establish live Redis/Qdrant integration
 The focused Jest tests use mocks and do not establish live Redis/Qdrant operation, distributed lock behavior under real concurrency, deployed HTTP acceptance, or production stale-vector protection. No production database or user-data change is claimed.
 
 **Disposition:** This entry records bounded implementation and test evidence only. **AI-004 remains OPEN.** No release approval is implied.
+
+<!-- PACKAGE-1-MATCHING-EXECUTION-2026-12-17 -->
+## 2026-12-17 — Package 1 Matching and Suggestions bounded execution evidence
+
+**Repository:** `yarsalam/mobApp`
+**Local branch / HEAD reported:** `fix/auth-device-verification-order-20261130` / `aca99a804e94a7c94843f9edf2076358f1bce9c1`
+
+### Executed commands and results
+
+1. `npm test -- --runInBand src/suggestion/retrieval/vector-search.service.spec.ts src/suggestion/scoring/revenue-scorer.service.spec.ts src/suggestion/optimization/diversity-optimizer.service.spec.ts`
+   - **PASS — 3 suites, 12/12 tests.**
+2. `npm test -- --runInBand src/feed/suggestions.services.qa-01.integration.spec.ts`
+   - **PASS — 1 suite, 4/4 tests.**
+
+**Aggregate:** **4 suites, 16/16 tests PASS.** The missing/invalid primary feature snapshot warning was expected by a test that asserts scoring is skipped.
+
+### What these tests establish
+- Semantic retrieval query contract at the mocked service boundary.
+- RevenueScorer bounded behavior, including skipping scoring when the primary feature snapshot is missing.
+- MMR pairwise personality behavior when both users have valid personality vectors and safe behavior when personality is unavailable.
+- Feed/Suggestions service orchestration: blocked/duplicate/wrong-city/moderated filtering; MMR order preservation; only valid Scorer candidates reaching MMR/enrichment; invalid user ID returns an empty result without external calls.
+
+### Source findings and open gates
+- Active product path: `GET /suggestions` → SuggestionService → retrieval → RevenueScorer → MMR → enrichment/filtering → Mobile `SuggestionsList`.
+- The QA-01 file uses mocked dependencies; despite its `integration.spec.ts` filename, it is not deployed HTTP, real DB, Redis or Qdrant integration.
+- RevenueScorer fallback probabilities 0.2/0.3/0.1, neutral 0.5 defaults for missing vectors and default trust value remain a missing-data policy concern. The existing LTV-separation test varies `avgLTV`; it does not independently vary `purchaseProbability`.
+- FeatureStore eligibility is checked before personality is used, but the Scorer/MMR tests mock FeatureStore. Live DB/Redis/Qdrant wiring and stale-vector behavior remain unverified.
+- BFI-29 card is mounted in Mobile Settings and calls questionnaire GET/PATCH/POST hooks. The inspected Backend Personality controller/module did not expose matching questionnaire routes or a persistence writer; the whole-repository grep did not complete. BFI-29 remains provisional and `matchingEligible=false`. Gate the active card from Release-1 until the Backend contract and HTTP acceptance exist.
+
+**Disposition:** This entry records bounded Package 1 test evidence only. AI-001 remains OPEN, AI-035 remains PARTIAL, AI-004 remains OPEN. No production, Full Acceptance or Release-1 approval is implied.
