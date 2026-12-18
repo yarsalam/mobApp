@@ -2885,3 +2885,69 @@ Defects / limitations:
 - Local `Report.confirmedBy` metadata fix is not yet committed to GitHub.
 
 Disposition: Package 1 IN PROGRESS. These checks do not constitute release approval.
+
+<!-- PACKAGE-1-MOBILE-RUNTIME-RECOVERY-2026-12-18 -->
+## Package 1 — Mobile-test runtime recovery checkpoint (2026-12-18)
+
+### Verified results
+- `Report.confirmedBy` metadata correction is committed and pushed in
+  `93143b719700a6080d502d5391d383655fe3e85e`
+  (`fix(report-block): declare confirmedBy varchar and record runtime QA`).
+- Backend branch `fix/auth-device-verification-order-20261130`
+  was reported synchronized with origin at that commit.
+- Qdrant container `backend-qdrant-1` was manually started.
+  `/healthz` returned HTTP 200; collections were visible; backend Qdrant
+  health check completed its upsert+search+delete round trip successfully.
+- Mobile-test database `yarsalam_mobile_test` was backed up before schema
+  changes. The gzip archive passed `gzip -t`.
+- The two missing tables, `admin_user_blocks` and
+  `admin_user_block_actions`, were created manually in the mobile-test
+  database using reviewed DDL matching the TypeORM entities and integration
+  fixture. Their foreign keys use `ON DELETE RESTRICT`.
+- Both tables were subsequently visible in `yarsalam_mobile_test`;
+  observed row counts were zero. No existing rows were deleted.
+- A later one-minute log check showed no new AdminUserBlock expiry-job or
+  missing-table error. Earlier 08:33 log entries predated or coincided with
+  schema recovery and are retained as historical evidence.
+- Backend `/ops/health` returned HTTP 200 with `overall: healthy`, including
+  MySQL, Redis, BullMQ, Qdrant, and the listed AI services.
+
+### Scope and acceptance boundary
+- The table creation was a manual change to the local mobile-test database;
+  it does not establish that a versioned production migration exists.
+- Qdrant was manually started; automatic restart behavior was not changed.
+- Zero row counts do not constitute a functional AdminUserBlock workflow test.
+- Unauthenticated Feed and Suggestions requests previously returned HTTP 401.
+  This confirms the authentication boundary only.
+- Authenticated Feed/Suggestions requests, HTTP-to-Mobile integration,
+  emulator/device acceptance, and full Package 1 acceptance remain unverified.
+- No `DB_SYNC=true`, table drop, row deletion, or production schema change
+  was performed.
+- **Package 1 remains IN PROGRESS. Do not transition to Package 2 or infer
+  Release-1 / Full Acceptance from this checkpoint.**
+
+<!-- PACKAGE-1-MAIN-DB-MOBILE-ACCEPTANCE-2026-12-18 -->
+## Package 1 — Main database schema recovery and Mobile smoke acceptance — 2026-12-18
+
+### Change and safety evidence
+- Target database was explicitly verified as `yarsalam`, used by the main Backend on port 5001.
+- A full database backup was created before DDL execution and passed `gzip -t`.
+- Reviewed DDL: `database/manual-migrations/20261218_create_admin_user_blocks.sql`.
+- The migration created `admin_user_blocks` and `admin_user_block_actions`.
+- Both tables were verified with their expected primary/unique keys and foreign keys; both foreign keys use `ON DELETE RESTRICT`.
+- Both tables had zero rows at verification time. No existing application/user rows were deleted or modified by this table creation.
+- `DB_SYNC=false` remained unchanged; no automatic TypeORM synchronization was enabled.
+
+### Runtime evidence
+- Main Backend `/ops/health` returned HTTP 200 with `overall: healthy`.
+- The Android emulator is configured to reach `http://10.0.2.2:5001`, which routes to the main Backend and database `yarsalam`.
+- User-reported manual acceptance: profile access succeeded; logout followed by login succeeded.
+- A filtered Backend log review found no matching AdminUserBlock missing-table or expiry-job errors in the checked interval.
+
+### Evidence classification and remaining work
+- Schema/health checks are bounded infrastructure evidence.
+- Profile and logout/login results are user-reported manual smoke acceptance, not automated end-to-end tests.
+- Authenticated Feed/Suggestions, remaining product flows, and full Package 1 exit criteria remain OPEN.
+- This checkpoint supersedes earlier statements that the active emulator path was using `yarsalam_mobile_test`; those statements remain historical records of the earlier isolated test setup.
+- AI-001 remains OPEN; AI-035 remains PARTIAL; AI-004 remains OPEN.
+- **Package 1 remains IN PROGRESS. No transition to Package 2 or Release approval is implied.**

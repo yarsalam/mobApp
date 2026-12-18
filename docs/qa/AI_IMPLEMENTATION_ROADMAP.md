@@ -825,3 +825,66 @@ Next gates before mobile acceptance:
 4. Only then configure the development app to use `http://10.0.2.2:5002` and perform emulator acceptance.
 
 Package 1 remains IN PROGRESS. AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No release approval.
+
+<!-- PACKAGE-1-MOBILE-RUNTIME-RECOVERY-2026-12-18 -->
+## Package 1 — Mobile-test runtime recovery checkpoint (2026-12-18)
+
+### Verified results
+- `Report.confirmedBy` metadata correction is committed and pushed in
+  `93143b719700a6080d502d5391d383655fe3e85e`
+  (`fix(report-block): declare confirmedBy varchar and record runtime QA`).
+- Backend branch `fix/auth-device-verification-order-20261130`
+  was reported synchronized with origin at that commit.
+- Qdrant container `backend-qdrant-1` was manually started.
+  `/healthz` returned HTTP 200; collections were visible; backend Qdrant
+  health check completed its upsert+search+delete round trip successfully.
+- Mobile-test database `yarsalam_mobile_test` was backed up before schema
+  changes. The gzip archive passed `gzip -t`.
+- The two missing tables, `admin_user_blocks` and
+  `admin_user_block_actions`, were created manually in the mobile-test
+  database using reviewed DDL matching the TypeORM entities and integration
+  fixture. Their foreign keys use `ON DELETE RESTRICT`.
+- Both tables were subsequently visible in `yarsalam_mobile_test`;
+  observed row counts were zero. No existing rows were deleted.
+- A later one-minute log check showed no new AdminUserBlock expiry-job or
+  missing-table error. Earlier 08:33 log entries predated or coincided with
+  schema recovery and are retained as historical evidence.
+- Backend `/ops/health` returned HTTP 200 with `overall: healthy`, including
+  MySQL, Redis, BullMQ, Qdrant, and the listed AI services.
+
+### Scope and acceptance boundary
+- The table creation was a manual change to the local mobile-test database;
+  it does not establish that a versioned production migration exists.
+- Qdrant was manually started; automatic restart behavior was not changed.
+- Zero row counts do not constitute a functional AdminUserBlock workflow test.
+- Unauthenticated Feed and Suggestions requests previously returned HTTP 401.
+  This confirms the authentication boundary only.
+- Authenticated Feed/Suggestions requests, HTTP-to-Mobile integration,
+  emulator/device acceptance, and full Package 1 acceptance remain unverified.
+- No `DB_SYNC=true`, table drop, row deletion, or production schema change
+  was performed.
+- **Package 1 remains IN PROGRESS. Do not transition to Package 2 or infer
+  Release-1 / Full Acceptance from this checkpoint.**
+
+<!-- PACKAGE-1-MAIN-DB-MOBILE-ACCEPTANCE-2026-12-18 -->
+## Package 1 — Main DB and Mobile runtime recovery checkpoint (2026-12-18)
+
+### Verified
+1. The active emulator API path is `http://10.0.2.2:5001` → main Backend → MySQL database `yarsalam`.
+2. Before schema execution, a full `yarsalam` backup was created and its gzip integrity was verified.
+3. Reviewed manual migration `database/manual-migrations/20261218_create_admin_user_blocks.sql` was applied to `yarsalam`.
+4. `admin_user_blocks` and `admin_user_block_actions` exist in `yarsalam`; their foreign keys use `ON DELETE RESTRICT`; both tables had zero rows at verification.
+5. Main Backend runtime retained `DB_SYNC=false`.
+6. Main Backend `/ops/health` returned HTTP 200 with `overall: healthy`.
+7. The user confirmed successful profile access and a successful logout/login cycle in the emulator.
+8. The checked Backend logs contained no matching AdminUserBlock missing-table or expiry-job errors in the reviewed interval.
+
+### Corrected environment reference
+Earlier checkpoints describing the isolated `yarsalam_mobile_test` database are historical. They are not evidence for the active emulator path. The current runtime acceptance target is `yarsalam`.
+
+### Remaining Package 1 exit criteria
+- Authenticated Feed and Suggestions acceptance through the active app/API path.
+- Remaining required product-flow and AI acceptance criteria, with evidence recorded at their actual scope.
+- Do not repeat already-passed infrastructure checks without a relevant change.
+
+**Disposition:** Runtime recovery and the reported profile/logout/login smoke flow are PASS within their bounded scope. AI-001 remains OPEN; AI-035 remains PARTIAL; AI-004 remains OPEN. Package 1 remains IN PROGRESS. No Package 2 transition or Release-1 / Full Acceptance approval.
