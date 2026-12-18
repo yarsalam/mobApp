@@ -634,8 +634,7 @@ export class FeatureStoreService implements OnModuleInit {
 
   async getPreferenceVector(userId: number): Promise<number[] | null> {
     const features = await this.getUserFeatures(userId);
-    // preferenceVector را برگردان، اگر نبود از profileVector استفاده کن
-    return features?.preferenceVector ?? features?.profileVector ?? null;
+    return features?.preferenceVector ?? null;
   }
 
   // ─── Vector Building ──────────────────────────────────────────────────────
@@ -918,39 +917,109 @@ export class FeatureStoreService implements OnModuleInit {
     const personalityVector = await this.encodePersonality(personality);
     const geoVector = this.encodeGeo(user);
 
-    // حفظ ترجیحات آموخته‌شده؛ refresh نباید یادگیری قبلی را پاک کند.
-    const positivePreferenceVector =
-      existing?.positivePreferenceVector?.length === VECTOR_DIMS.preference
-        ? [...existing.positivePreferenceVector]
-        : existing?.preferenceVector?.length === VECTOR_DIMS.preference
-          ? [...existing.preferenceVector]
-          : [...profileVector];
+    // Invalid historical counts must not be silently normalized to zero:
+    // doing so could overwrite preference evidence or a legacy combined vector.
+    const readPreferenceCount = (
+      value: unknown,
+      field: string,
+    ): number => {
+      if (value == null) return 0;
 
-    const negativePreferenceVector =
-      existing?.negativePreferenceVector?.length === VECTOR_DIMS.preference
-        ? [...existing.negativePreferenceVector]
-        : new Array(VECTOR_DIMS.preference).fill(0);
+      if (
+        typeof value !== 'number' ||
+        !Number.isSafeInteger(value) ||
+        value < 0
+      ) {
+        throw new Error(`Invalid ${field} for user ${userId}`);
+      }
 
-    const preferenceVector = this.buildPreferenceVector(
-      positivePreferenceVector,
-      negativePreferenceVector,
-    );
+      return value;
+    };
+
+    let positivePreferenceCount: number;
+    let negativePreferenceCount: number;
+
+    try {
+      positivePreferenceCount = readPreferenceCount(
+        existing?.positivePreferenceCount,
+        'positivePreferenceCount',
+      );
+      negativePreferenceCount = readPreferenceCount(
+        existing?.negativePreferenceCount,
+        'negativePreferenceCount',
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Feature refresh skipped for user ${userId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return false;
+    }
+
+    // Preference vectors must come from preference evidence, never profile fallback.
+    const hasValidPositive =
+      Array.isArray(existing?.positivePreferenceVector) &&
+      existing.positivePreferenceVector.length === VECTOR_DIMS.preference &&
+      existing.positivePreferenceVector.every(Number.isFinite);
+    const hasValidNegative =
+      Array.isArray(existing?.negativePreferenceVector) &&
+      existing.negativePreferenceVector.length === VECTOR_DIMS.preference &&
+      existing.negativePreferenceVector.every(Number.isFinite);
+    const hasLegacyCombined =
+      Array.isArray(existing?.preferenceVector) &&
+      existing.preferenceVector.length === VECTOR_DIMS.preference &&
+      existing.preferenceVector.every(Number.isFinite);
+
+    // A legacy combined vector with recorded history is retained for retrieval,
+    // but is never reinterpreted as a positive-preference vector.
+    const preserveLegacyCombined =
+      !hasValidPositive &&
+      !hasValidNegative &&
+      hasLegacyCombined &&
+      positivePreferenceCount + negativePreferenceCount > 0;
+
+    const hasMissingCountedComponent =
+      (positivePreferenceCount > 0 && !hasValidPositive) ||
+      (negativePreferenceCount > 0 && !hasValidNegative);
+
+    // Fully legacy-only rows remain readable, but partially split or damaged
+    // counted evidence must not be silently replaced with zero vectors.
+    if (hasMissingCountedComponent && !preserveLegacyCombined) {
+      this.logger.warn(
+        `Feature refresh skipped for user ${userId}: counted preference evidence has no valid component vector`,
+      );
+      return false;
+    }
+
+    const positivePreferenceVector = hasValidPositive && positivePreferenceCount > 0
+      ? [...existing!.positivePreferenceVector!]
+      : new Array(VECTOR_DIMS.preference).fill(0);
+    const negativePreferenceVector = hasValidNegative && negativePreferenceCount > 0
+      ? [...existing!.negativePreferenceVector!]
+      : new Array(VECTOR_DIMS.preference).fill(0);
+
+    const preferenceVector = preserveLegacyCombined
+      ? [...existing!.preferenceVector!]
+      : this.buildPreferenceVector(
+          positivePreferenceVector,
+          negativePreferenceVector,
+        );
 
     const snapshot: Partial<UserFeatureSnapshot> = {
       userId,
       profileVector,
       preferenceVector,
-      positivePreferenceVector,
-      negativePreferenceVector,
+      // Keep legacy-only rows distinguishable; do not manufacture component vectors.
+      positivePreferenceVector: preserveLegacyCombined
+        ? undefined
+        : positivePreferenceVector,
+      negativePreferenceVector: preserveLegacyCombined
+        ? undefined
+        : negativePreferenceVector,
 
-      positivePreferenceCount: Math.max(
-        0,
-        existing?.positivePreferenceCount ?? 0,
-      ),
-      negativePreferenceCount: Math.max(
-        0,
-        existing?.negativePreferenceCount ?? 0,
-      ),
+      positivePreferenceCount,
+      negativePreferenceCount,
 
       behaviorVector,
       personalityVector,
@@ -1057,11 +1126,12 @@ export class FeatureStoreService implements OnModuleInit {
     const safeCount = Math.max(0, signalCount);
 
     // saturation:
-    // count=0  => 0
-    // count=1  => 0.18
-    // count=5  => 0.63
-    // count=10 => 0.86
-    // count=20 => 0.98
+    // calculatePreferenceConfidence includes a 0.55 baseline:
+    // count=0  => 0.550
+    // count=1  => 0.632
+    // count=5  => 0.834
+    // count=10 => 0.939
+    // count=20 => 0.992
     const saturation = 1 - Math.exp(-safeCount / 5);
 
     // اجازه نمی‌دهیم اولین سیگنال بیش از حد ضعیف شود.
@@ -1124,21 +1194,15 @@ export class FeatureStoreService implements OnModuleInit {
     const features = await this.getUserFeatures(userId);
 
     if (
+      (features?.positivePreferenceCount ?? 0) > 0 &&
       features?.positivePreferenceVector &&
-      features.positivePreferenceVector.length === VECTOR_DIMS.preference
+      features.positivePreferenceVector.length === VECTOR_DIMS.preference &&
+      features.positivePreferenceVector.every(Number.isFinite)
     ) {
       return features.positivePreferenceVector;
     }
 
-    // backward compatibility
-    if (
-      features?.preferenceVector &&
-      features.preferenceVector.length === VECTOR_DIMS.preference
-    ) {
-      return features.preferenceVector;
-    }
-
-    return features?.profileVector ?? new Array(VECTOR_DIMS.preference).fill(0);
+    return new Array(VECTOR_DIMS.preference).fill(0);
   }
 
   /**
@@ -1266,29 +1330,80 @@ export class FeatureStoreService implements OnModuleInit {
         return [...value];
       };
 
-      const positiveSource =
-        features.positivePreferenceVector ??
-        features.preferenceVector ??
-        features.profileVector;
+      const readPreferenceCount = (
+        value: unknown,
+        field: string,
+      ): number => {
+        if (value == null) return 0;
 
-      const positive = validateExistingVector(
-        positiveSource,
+        if (
+          typeof value !== 'number' ||
+          !Number.isSafeInteger(value) ||
+          value < 0
+        ) {
+          throw new Error(
+            `Invalid ${field} for preference learning user ${userId}`,
+          );
+        }
+
+        return value;
+      };
+
+      const positiveCount = readPreferenceCount(
+        features.positivePreferenceCount,
+        'positivePreferenceCount',
+      );
+      const negativeCount = readPreferenceCount(
+        features.negativePreferenceCount,
+        'negativePreferenceCount',
+      );
+      const hasPositiveComponent = features.positivePreferenceVector != null;
+      const hasNegativeComponent = features.negativePreferenceVector != null;
+      const hasLegacyCombined =
+        Array.isArray(features.preferenceVector) &&
+        features.preferenceVector.length === dimension &&
+        features.preferenceVector.every(Number.isFinite);
+
+      // The old combined vector cannot be split into positive/negative evidence.
+      // Preserve it for retrieval and stop learning rather than silently overwrite it.
+      if (
+        !hasPositiveComponent &&
+        !hasNegativeComponent &&
+        hasLegacyCombined &&
+        positiveCount + negativeCount > 0
+      ) {
+        throw new Error(
+          `Ambiguous legacy preference vector for user ${userId}; manual migration is required before further preference learning`,
+        );
+      }
+
+      if (positiveCount > 0 && features.positivePreferenceVector == null) {
+        throw new Error(
+          `Missing positive preference vector for counted history of user ${userId}`,
+        );
+      }
+
+      if (negativeCount > 0 && features.negativePreferenceVector == null) {
+        throw new Error(
+          `Missing negative preference vector for counted history of user ${userId}`,
+        );
+      }
+
+      const storedPositive = validateExistingVector(
+        features.positivePreferenceVector,
         'positive preference vector',
       );
-
-      const negative = validateExistingVector(
+      const storedNegative = validateExistingVector(
         features.negativePreferenceVector,
         'negative preference vector',
       );
 
-      const isPositive = direction === 'positive';
+      // A component with a zero event count may be an old profile-derived fallback.
+      const positive = positiveCount > 0 ? storedPositive : new Array(dimension).fill(0);
+      const negative = negativeCount > 0 ? storedNegative : new Array(dimension).fill(0);
 
-      const previousCount = Math.max(
-        0,
-        isPositive
-          ? (features.positivePreferenceCount ?? 0)
-          : (features.negativePreferenceCount ?? 0),
-      );
+      const isPositive = direction === 'positive';
+      const previousCount = isPositive ? positiveCount : negativeCount;
 
       const historyMultiplier =
         this.calculatePreferenceConfidence(previousCount);

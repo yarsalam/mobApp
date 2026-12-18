@@ -11,23 +11,22 @@ export interface RevenueScore {
   compatibilityScore: number;
   decisionScore: number;
   expectedRevenue: number;
+  revenueEvidenceAvailable: boolean;
   components: {
-    mutualPreferenceFit: number;
-    profileFit: number;
-    personalityFit: number;
-    behaviorFit: number;
-    geoFit: number;
-    trustFit: number;
-    matchProbability: number;
-    responseProbability: number;
-    purchaseProbability: number;
-    phaseMultiplier: number;
-    businessSignal: number;
+    mutualPreferenceFit: number | null;
+    profileFit: number | null;
+    personalityFit: number | null;
+    behaviorFit: number | null;
+    geoFit: number | null;
+    trustFit: number | null;
+    matchProbability: number | null;
+    responseProbability: number | null;
+    purchaseProbability: number | null;
+    phaseMultiplier: number | null;
+    businessSignal: number | null;
   };
   confidence: number;
 }
-
-
 
 @Injectable()
 export class RevenueScorerService {
@@ -106,180 +105,166 @@ export class RevenueScorerService {
 
     if (eligibleCandidateIds.length === 0) return [];
 
-    /*
-     * Cache محلی برای همین batch:
-     * چند کاندید با ترکیب فاز یکسان فقط یک بار ضریب فاز را می‌خوانند.
-     */
-    const phaseCache = new Map<string, Promise<number>>();
-
-    const getCachedPhaseMultiplier = (
-      userPhase: string,
-      candidatePhase: string,
-    ): Promise<number> => {
-      const key = `${userPhase}_${candidatePhase}`;
-
-      let pending = phaseCache.get(key);
-
-      if (!pending) {
-        pending = this.getPhaseMultiplier(userPhase, candidatePhase);
-
-        phaseCache.set(key, pending);
-      }
-
-      return pending;
-    };
-
     const scores = await Promise.all(
-      eligibleCandidateIds.map(async (candidateId): Promise<RevenueScore> => {
-        const candidate = this.prepareSnapshot(featuresMap.get(candidateId))!;
+      eligibleCandidateIds.map(
+        async (candidateId): Promise<RevenueScore | null> => {
+          const candidate = this.prepareSnapshot(featuresMap.get(candidateId))!;
 
-        const userPhase = userFeatures.phase ?? 'cold';
-        const candidatePhase = candidate.phase ?? 'cold';
+          // Missing evidence is represented by null, never by a neutral 0.5.
+          const mutualPreferenceFit = this.calculateMutualPreferenceFit(
+            userFeatures,
+            candidate,
+          );
 
-        const [mutualPreferenceFit, phaseMultiplier] = await Promise.all([
-          Promise.resolve(
-            this.calculateMutualPreferenceFit(userFeatures, candidate),
-          ),
-          getCachedPhaseMultiplier(userPhase, candidatePhase),
-        ]);
+          const profileFit = this.cosine01(
+            userFeatures.profileVector,
+            candidate.profileVector,
+          );
 
-        const profileFit = this.cosine01(
-          userFeatures.profileVector ?? [],
-          candidate.profileVector ?? [],
-        );
+          const personalityEligible =
+            this.hasPersonalityEvidence(userFeatures.personalityVector) &&
+            this.hasPersonalityEvidence(candidate.personalityVector);
 
-        const personalityEligible =
-          this.hasPersonalityEvidence(userFeatures.personalityVector) &&
-          this.hasPersonalityEvidence(candidate.personalityVector);
-        const personalityFit = personalityEligible
-          ? this.vectorAgreement(
-              userFeatures.personalityVector ?? [],
-              candidate.personalityVector ?? [],
-            )
-          : 0;
+          const personalityFit = personalityEligible
+            ? this.vectorAgreement(
+                userFeatures.personalityVector!,
+                candidate.personalityVector!,
+              )
+            : null;
 
-        const behaviorFit = this.cosine01(
-          userFeatures.behaviorVector ?? [],
-          candidate.behaviorVector ?? [],
-        );
+          const behaviorFit = this.cosine01(
+            userFeatures.behaviorVector,
+            candidate.behaviorVector,
+          );
 
-        const geoFit = this.calculateGeoFit(
-          userFeatures.geoVector ?? [],
-          candidate.geoVector ?? [],
-        );
+          const geoFit = this.calculateGeoFit(
+            userFeatures.geoVector,
+            candidate.geoVector,
+          );
 
-        const trustFit = this.clamp(
-          this.safeNumber(candidate.trustScore, 50) / 100,
-          0,
-          1,
-        );
+          // Only observed relationship evidence participates in compatibility.
+          // Trust defaults, phase priors and commercial probabilities are excluded.
+          const weightedFeatures = [
+            { value: mutualPreferenceFit, weight: 0.35 },
+            { value: profileFit, weight: 0.15 },
+            { value: personalityFit, weight: 0.15 },
+            { value: behaviorFit, weight: 0.1 },
+            { value: geoFit, weight: 0.1 },
+          ];
 
-        const matchProbability = this.probability(
-          candidate.matchProbability,
-          0.2,
-        );
+          const totalFeatureWeight = 0.85;
+          const availableWeight = weightedFeatures.reduce(
+            (total, feature) =>
+              feature.value === null ? total : total + feature.weight,
+            0,
+          );
 
-        const responseProbability = this.probability(
-          candidate.responseProbability,
-          0.3,
-        );
+          // A candidate with no comparable evidence must not receive a synthetic score.
+          if (availableWeight === 0) {
+            return null;
+          }
 
-        const purchaseProbability = this.probability(
-          candidate.purchaseProbability,
-          0.1,
-        );
+          const weightedTotal = weightedFeatures.reduce(
+            (total, feature) =>
+              feature.value === null
+                ? total
+                : total + feature.value * feature.weight,
+            0,
+          );
 
-        const probabilityFit =
-          matchProbability * 0.5 + responseProbability * 0.5;
+          const compatibilityScore = this.clamp(
+            weightedTotal / availableWeight,
+            0,
+            1,
+          );
 
-        const phaseFit = this.clamp(phaseMultiplier / 1.05, 0, 1);
+          // Snapshot currently has no provenance/counter fields proving that
+          // commercial rates are observed rather than default zero values.
+          // Keep revenue outputs unavailable until that provenance is persisted.
+          const matchProbability: number | null = null;
+          const responseProbability: number | null = null;
+          const purchaseProbability: number | null = null;
+          const revenueEvidenceAvailable = false;
+          const expectedRevenue = 0;
+          const businessSignal: number | null = null;
 
-        const activeWeightTotal = personalityEligible ? 1 : 0.85;
-        const compatibilityScore = this.clamp(
-          (mutualPreferenceFit * 0.35 +
-            profileFit * 0.15 +
-            (personalityEligible ? personalityFit * 0.15 : 0) +
-            behaviorFit * 0.1 +
-            geoFit * 0.1 +
-            trustFit * 0.05 +
-            probabilityFit * 0.07 +
-            phaseFit * 0.03) / activeWeightTotal,
-          0,
-          1,
-        );
+          // Monetization, trust and phase do not alter relationship compatibility.
+          const decisionScore = compatibilityScore;
 
-        const ltv = Math.max(0, this.safeNumber(candidate.avgLTV, 0));
+          const confidence = this.calculateConfidence(
+            availableWeight,
+            totalFeatureWeight,
+          );
 
-        // اگر LTV معتبر نداریم، درآمد موردانتظار را صفر نگه می‌داریم.
-        // مقدار جایگزین 1 باعث ساختن سیگنال درآمد مصنوعی می‌شد.
-        const expectedRevenue =
-          ltv > 0
-            ? matchProbability * responseProbability * purchaseProbability * ltv
-            : 0;
-
-        // Monetization is retained as a separate business-intelligence signal.
-        // It must never improve or reduce a person's match ranking.
-        const businessSignal =
-          ltv > 0 ? this.clamp(Math.log1p(expectedRevenue) / 10, 0, 1) : 0;
-
-        // Candidate ordering is exclusively relationship compatibility.
-        // Revenue, LTV and purchase probability are intentionally excluded.
-        const decisionScore = compatibilityScore;
-
-        const confidence = this.calculateConfidence(userFeatures, candidate, personalityEligible);
-
-        return {
-          userId: safeUserId,
-          candidateId,
-          compatibilityScore,
-          decisionScore,
-          expectedRevenue,
-          components: {
-            mutualPreferenceFit,
-            profileFit,
-            personalityFit,
-            behaviorFit,
-            geoFit,
-            trustFit,
-            matchProbability,
-            responseProbability,
-            purchaseProbability,
-            phaseMultiplier,
-            businessSignal,
-          },
-          confidence,
-        };
-      }),
+          return {
+            userId: safeUserId,
+            candidateId,
+            compatibilityScore,
+            decisionScore,
+            expectedRevenue,
+            revenueEvidenceAvailable,
+            components: {
+              mutualPreferenceFit,
+              profileFit,
+              personalityFit,
+              behaviorFit,
+              geoFit,
+              trustFit: null,
+              matchProbability,
+              responseProbability,
+              purchaseProbability,
+              phaseMultiplier: null,
+              businessSignal,
+            },
+            confidence,
+          };
+        },
+      ),
     );
 
-    return scores.sort((a, b) => b.decisionScore - a.decisionScore);
+    return scores
+      .filter((score): score is RevenueScore => score !== null)
+      .sort((a, b) => b.decisionScore - a.decisionScore);
   }
 
   private isValidVector(value: unknown, dimension: number): value is number[] {
     return (
       Array.isArray(value) &&
       value.length === dimension &&
-      value.every(
-        (item) => typeof item === 'number' && Number.isFinite(item),
-      )
+      value.every((item) => typeof item === 'number' && Number.isFinite(item))
     );
   }
 
   private prepareSnapshot(
     snapshot?: UserFeatureSnapshot,
   ): UserFeatureSnapshot | null {
-    if (!snapshot || !this.isValidVector(snapshot.profileVector, VECTOR_DIMS.profile)) {
+    if (
+      !snapshot ||
+      !this.isValidVector(snapshot.profileVector, VECTOR_DIMS.profile)
+    ) {
       return null;
     }
 
     return {
       ...snapshot,
+      // Legacy combined preferenceVector is not positive-preference evidence.
       preferenceVector: this.isValidVector(
         snapshot.preferenceVector,
         VECTOR_DIMS.preference,
       )
         ? snapshot.preferenceVector
         : undefined,
+      positivePreferenceVector: this.isValidVector(
+        snapshot.positivePreferenceVector,
+        VECTOR_DIMS.preference,
+      )
+        ? snapshot.positivePreferenceVector
+        : undefined,
+      positivePreferenceCount:
+        Number.isSafeInteger(snapshot.positivePreferenceCount) &&
+        snapshot.positivePreferenceCount > 0
+          ? snapshot.positivePreferenceCount
+          : 0,
       personalityVector: this.isValidVector(
         snapshot.personalityVector,
         VECTOR_DIMS.personality,
@@ -301,32 +286,53 @@ export class RevenueScorerService {
   private calculateMutualPreferenceFit(
     user: UserFeatureSnapshot,
     candidate: UserFeatureSnapshot,
-  ): number {
-    const userPreference = user.preferenceVector?.length
-      ? user.preferenceVector
-      : (user.profileVector ?? []);
-
-    const candidatePreference = candidate.preferenceVector?.length
-      ? candidate.preferenceVector
-      : (candidate.profileVector ?? []);
+  ): number | null {
+    // Only explicit, counted positive-preference evidence is eligible.
+    // Legacy combined vectors and negative preferences are never substituted.
+    if (
+      (user.positivePreferenceCount ?? 0) <= 0 ||
+      (candidate.positivePreferenceCount ?? 0) <= 0 ||
+      !this.isValidVector(
+        user.positivePreferenceVector,
+        VECTOR_DIMS.preference,
+      ) ||
+      !this.isValidVector(
+        candidate.positivePreferenceVector,
+        VECTOR_DIMS.preference,
+      )
+    ) {
+      return null;
+    }
 
     const userLikesCandidate = this.cosine01(
-      userPreference,
-      candidate.profileVector ?? [],
+      user.positivePreferenceVector,
+      candidate.profileVector,
     );
 
     const candidateLikesUser = this.cosine01(
-      candidatePreference,
-      user.profileVector ?? [],
+      candidate.positivePreferenceVector,
+      user.profileVector,
     );
+
+    if (userLikesCandidate === null || candidateLikesUser === null) {
+      return null;
+    }
 
     return Math.sqrt(
       Math.max(0, userLikesCandidate) * Math.max(0, candidateLikesUser),
     );
   }
 
-  private calculateGeoFit(a: number[], b: number[]): number {
-    if (a.length < 2 || b.length < 2) return 0.5;
+  private calculateGeoFit(a?: number[], b?: number[]): number | null {
+    // [0, 0] is the current FeatureStore sentinel for unavailable coordinates.
+    if (
+      !this.isValidVector(a, VECTOR_DIMS.geo) ||
+      !this.isValidVector(b, VECTOR_DIMS.geo) ||
+      a.every((value) => value === 0) ||
+      b.every((value) => value === 0)
+    ) {
+      return null;
+    }
 
     const latA = this.clamp(a[0], -1, 1);
     const lngA = this.clamp(a[1], -1, 1);
@@ -369,67 +375,47 @@ export class RevenueScorerService {
     return this.clamp(1 - totalDifference / length, 0, 1);
   }
 
-  private cosine01(a: number[], b: number[]): number {
-    if (!a.length || !b.length) return 0.5;
-
-    const length = Math.min(a.length, b.length);
+  private cosine01(a?: number[], b?: number[]): number | null {
+    if (
+      !Array.isArray(a) ||
+      !Array.isArray(b) ||
+      a.length === 0 ||
+      a.length !== b.length ||
+      !a.every(Number.isFinite) ||
+      !b.every(Number.isFinite)
+    ) {
+      return null;
+    }
 
     let dot = 0;
     let normA = 0;
     let normB = 0;
 
-    for (let i = 0; i < length; i++) {
-      const av = this.safeNumber(a[i], 0);
-      const bv = this.safeNumber(b[i], 0);
-
-      dot += av * bv;
-      normA += av * av;
-      normB += bv * bv;
+    for (let i = 0; i < a.length; i++) {
+      dot += a[i] * b[i];
+      normA += a[i] * a[i];
+      normB += b[i] * b[i];
     }
 
     const denominator = Math.sqrt(normA) * Math.sqrt(normB);
 
-    if (!denominator) return 0.5;
+    // A zero vector carries no directional similarity evidence.
+    if (denominator === 0) return null;
 
     return this.clamp((dot / denominator + 1) / 2, 0, 1);
   }
 
-  private probability(value: unknown, fallback: number): number {
-    const parsed = Number(value);
-
-    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
-      return fallback;
-    }
-
-    return parsed;
-  }
 
   private calculateConfidence(
-    user: UserFeatureSnapshot,
-    candidate: UserFeatureSnapshot,
-    personalityEligible: boolean,
+    availableWeight: number,
+    totalWeight: number,
   ): number {
-    const personalityHasEvidence = (vector?: number[]) =>
-      this.isValidVector(vector, VECTOR_DIMS.personality) &&
-      vector.some((value) => value !== 0);
+    if (!Number.isFinite(availableWeight) || totalWeight <= 0) {
+      return 0;
+    }
 
-    const checks = [
-      this.isValidVector(user.profileVector, VECTOR_DIMS.profile) &&
-        this.isValidVector(candidate.profileVector, VECTOR_DIMS.profile),
-      this.isValidVector(user.preferenceVector, VECTOR_DIMS.preference) &&
-        this.isValidVector(candidate.preferenceVector, VECTOR_DIMS.preference),
-      personalityEligible &&
-        personalityHasEvidence(user.personalityVector) &&
-        personalityHasEvidence(candidate.personalityVector),
-      this.isValidVector(user.behaviorVector, VECTOR_DIMS.behavior) &&
-        this.isValidVector(candidate.behaviorVector, VECTOR_DIMS.behavior),
-      this.isValidVector(user.geoVector, VECTOR_DIMS.geo) &&
-        this.isValidVector(candidate.geoVector, VECTOR_DIMS.geo),
-    ];
-
-    const available = checks.filter(Boolean).length;
-
-    return this.clamp(0.25 + (available / checks.length) * 0.75, 0, 1);
+    // Confidence is the weighted coverage of available relationship evidence.
+    return this.clamp(availableWeight / totalWeight, 0, 1);
   }
 
   private async getPhaseMultiplier(
@@ -485,11 +471,6 @@ export class RevenueScorerService {
     );
   }
 
-  private safeNumber(value: unknown, fallback: number): number {
-    const parsed = Number(value);
-
-    return Number.isFinite(parsed) ? parsed : fallback;
-  }
 
   private clamp(value: number, min: number, max: number): number {
     if (!Number.isFinite(value)) return min;

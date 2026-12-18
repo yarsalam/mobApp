@@ -336,3 +336,124 @@ The QA-01 suite is mocked service-orchestration coverage, not live HTTP, databas
 - Complete real HTTP-to-Mobile and isolated Redis/Qdrant acceptance.
 
 **Disposition unchanged:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No Release-1 or Full Acceptance approval.
+
+## Package 1 — Preference provenance and evidence-aware scoring (2026-12-18)
+
+<!-- PACKAGE-1-PREFERENCE-AND-SCORER-EVIDENCE-2026-12-18 -->
+Phase-scoring cleanup (2026-12-18):
+- Removed the unused phase-multiplier Redis lookup from `scoreBatch`; phase priors do not participate in compatibility ranking.
+- `components.phaseMultiplier` is now `null` because no phase multiplier is applied by this scorer.
+- Preserved `getPhaseMultiplier` and `adjustPhaseMultiplier` for the separate phase-learning operation.
+- Renamed the zero-probability test to clarify that default numeric zeros are not observed revenue evidence.
+- Re-ran the six targeted Jest suites: 6 suites passed, 38 tests passed.
+- TypeScript check and `git diff --check` were re-run; no diagnostics or diff-check errors appeared in the supplied terminal output. The exit status should be explicitly reconfirmed before staging.
+
+<!-- PACKAGE-1-POSITIVE-PREFERENCE-SCORING-2026-12-18 -->
+Positive-preference provenance in RevenueScorer (2026-12-18):
+- Matching mutual-preference evidence now uses only an explicit, valid positivePreferenceVector with a positive, valid positivePreferenceCount.
+- The legacy combined preferenceVector is not reinterpreted as positive preference evidence by RevenueScorer.
+- A zero/missing positive count or a missing/malformed positive component vector makes mutual-preference evidence unavailable; it does not create a fabricated score.
+- Focused verification after this change: 2 Jest suites passed, 21 tests passed:
+  - revenue-scorer.service.spec.ts
+  - feature-store.preference-learning.ai-001.spec.ts
+- The same command sequence completed git diff --check and the TypeScript build check:
+  npx tsc --noEmit --incremental false -p tsconfig.build.json
+- The synthetic Qdrant outage log was emitted by an intentional failure-path test; the FeatureStore suite passed.
+
+Evidence boundary:
+- This is a focused local unit/service test rerun, not a cumulative addition to the earlier 6-suite / 38-test run.
+- No live Redis, Qdrant, database, HTTP-to-Mobile, or Mobile acceptance is established by these 2 suites.
+- No database migration or deletion was performed.
+- Package 1 remains IN PROGRESS; do not transition to Package 2.
+
+Acceptance boundary unchanged:
+- Package 1 remains IN PROGRESS.
+- No live HTTP-to-Mobile, real DB, Redis, or Qdrant acceptance is claimed.
+- No database migration or deletion was performed.
+- Do not transition to Package 2 until remaining Package 1 acceptance is completed and documented.
+**Status: IN PROGRESS — not accepted as complete.**
+
+Local implementation updates:
+- FeatureStore no longer substitutes the profile vector for a missing preference vector.
+- When positive and negative preference counts are both zero, preference components are treated as absent and represented by zero vectors.
+- A legacy combined preference vector with historical counts is preserved for retrieval without reinterpreting it as a positive preference.
+- Learning is blocked for an ambiguous legacy-only vector until a separately reviewed manual migration is available. No database rows are deleted or migrated by this patch.
+- RevenueScorer calculates compatibility only from available relationship evidence and normalizes over the available compatibility weights. Missing evidence does not receive fabricated component scores.
+- Commercial probabilities and revenue signals are currently marked unavailable because stored defaults cannot yet be distinguished from observed measurements. Revenue is not used to influence compatibility ranking.
+
+Verification: 6 Jest suites / 38 tests passed; TypeScript build check passed; `git diff --check` passed.
+
+Scope limitation: these are local unit/mock and orchestration tests. Live HTTP, database, Redis, Qdrant and Mobile acceptance have not been established by this run. Package 1 remains open.
+
+<!-- PACKAGE-1-POSITIVE-SCORER-VERIFICATION-2026-12-18 -->
+
+### Package 1 — Positive-preference scorer verification (2026-12-18)
+
+- RevenueScorer mutual-preference evidence now requires both a valid
+  `positivePreferenceVector` and a positive `positivePreferenceCount`
+  for each participant.
+- Legacy combined `preferenceVector` is not treated as positive evidence.
+  Missing, zero-count, or invalid positive evidence yields no
+  mutual-preference score.
+- Legacy scorer fixtures were aligned with the explicit positive-evidence
+  contract.
+- Verification: 3 Jest suites passed, 27 tests passed:
+  - `revenue-scorer.service.spec.ts`
+  - `feature-store.preference-learning.ai-001.spec.ts`
+  - `feature-store.refresh-skip.ai-002.spec.ts`
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: PASS.
+- `git diff --check`: PASS.
+- The synthetic Qdrant outage log is an intentional failure-path test;
+  the relevant suite passed.
+- These are local unit/mock test results only. Live Redis, Qdrant, MySQL,
+  HTTP-to-Mobile, and Mobile acceptance remain unverified.
+- No database migration or destructive data operation was performed.
+- Package 1 remains IN PROGRESS; this evidence does not authorize
+  transition to Package 2.
+
+<!-- PACKAGE-1-PREFERENCE-COUNT-VALIDATION-2026-12-18 -->
+### Package 1 — Preference count validation (2026-12-18)
+
+**Scope:** FeatureStore preference refresh and event-based preference learning.
+
+- `refreshSingle` no longer silently clamps invalid preference counts to zero.
+- Nullish legacy count values remain compatible as zero.
+- Negative, fractional, non-numeric, and non-finite counts cause refresh to stop before persistence or vector writes.
+- `learnPreferenceSignal` rejects invalid positive or negative counters inside the database transaction; feature and receipt writes are not performed.
+- Existing idempotency receipt lookup remains before count validation, preserving replay/repair behavior.
+- Legacy combined preference vectors remain distinct from positive/negative evidence; no automatic split or destructive migration was performed.
+
+**Verification (focused local tests):**
+- Jest: 3 suites passed, 43 tests passed.
+- Suites:
+  - `feature-store.preference-learning.ai-001.spec.ts`
+  - `feature-store.refresh-skip.ai-002.spec.ts`
+  - `revenue-scorer.service.spec.ts`
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: PASS.
+- `git diff --check`: PASS.
+- Synthetic Qdrant outage is an intentional failure-path fixture; the test suite passed.
+
+**Acceptance boundary:**
+- These are local unit/mock tests only.
+- Live MySQL transaction acceptance, Redis behavior, Qdrant persistence/recovery, HTTP-to-Mobile integration, and Mobile UI acceptance are not established by this run.
+- No database migration, row deletion, or destructive data operation was performed.
+- Package 1 remains **IN PROGRESS**; this evidence does not establish end-to-end or release acceptance.
+
+<!-- PACKAGE-1-MISSING-COUNTED-VECTOR-FAIL-CLOSED-2026-12-18 -->
+### Package 1 — Counted preference vectors fail-closed verification (2026-12-18)
+
+- `refreshSingle` now skips persistence and vector writes when a positive or negative preference count is nonzero but its corresponding component vector is missing or invalid.
+- Exception retained: a fully legacy-only row with a valid combined `preferenceVector`, both component vectors unavailable, and recorded history preserves the exact combined vector for retrieval. It is not split or reinterpreted.
+- Partially split legacy rows with counted evidence missing a component fail closed; the combined vector is not rebuilt from incomplete evidence.
+- `learnPreferenceSignal` now rejects missing positive/negative component vectors when the corresponding persisted count is nonzero. Validation occurs before feature/receipt persistence and before Redis/Qdrant side effects.
+- Existing invalid-count validation, idempotency receipt ordering, and zero-count behavior remain covered.
+- Focused verification: **3 Jest suites, 48 tests passed**:
+  - `feature-store.preference-learning.ai-001.spec.ts`
+  - `feature-store.refresh-skip.ai-002.spec.ts`
+  - `revenue-scorer.service.spec.ts`
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: PASS.
+- `git diff --check`: PASS.
+- The synthetic Qdrant outage logged during the test is an intentional failure-path fixture; the suite passed.
+- Scope limitation: these are local unit/mock tests. They do not establish live MySQL, Redis, Qdrant, HTTP-to-Mobile, or Mobile acceptance.
+- No database deletion, schema migration, or automatic legacy-vector conversion was performed.
+- **Package 1 remains IN PROGRESS.** This evidence does not establish full Package 1 or Release-1 acceptance.

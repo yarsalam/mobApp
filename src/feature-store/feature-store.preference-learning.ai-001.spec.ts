@@ -68,6 +68,8 @@ function harness(options?: {
   };
 
   const redis = {
+    set: jest.fn(async () => 'OK'),
+    eval: jest.fn(async (..._args: any[]) => 1),
     del: jest.fn(async () => 1),
   };
 
@@ -136,6 +138,76 @@ describe('FeatureStoreService AI-001 preference learning integrity', () => {
     expect(h.dataSource.transaction).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['positivePreferenceCount', -1],
+    ['positivePreferenceCount', 1.5],
+    ['positivePreferenceCount', '2'],
+    ['positivePreferenceCount', Number.NaN],
+    ['negativePreferenceCount', -1],
+    ['negativePreferenceCount', 1.5],
+    ['negativePreferenceCount', '2'],
+    ['negativePreferenceCount', Number.NaN],
+  ])(
+    'rejects invalid persisted %s (%s) without saving',
+    async (field, invalidValue) => {
+      const snapshot = makeSnapshot();
+      (snapshot as any)[field] = invalidValue;
+      const h = harness({ snapshot });
+
+      await expect(
+        h.service.learnPositivePreference(
+          USER_ID,
+          Array(DIM).fill(0.2),
+          0.5,
+          EVENT_ID,
+        ),
+      ).rejects.toThrow(`Invalid ${field}`);
+
+      expect(h.featureSave).not.toHaveBeenCalled();
+      expect(h.receiptSave).not.toHaveBeenCalled();
+      expect(h.redis.del).not.toHaveBeenCalled();
+      expect(h.qdrant.upsert).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    {
+      method: 'learnPositivePreference',
+      vectorField: 'positivePreferenceVector',
+      countField: 'positivePreferenceCount',
+      error: 'Missing positive preference vector',
+    },
+    {
+      method: 'learnNegativePreference',
+      vectorField: 'negativePreferenceVector',
+      countField: 'negativePreferenceCount',
+      error: 'Missing negative preference vector',
+    },
+  ])(
+    'rejects counted history with a missing $vectorField without writes',
+    async ({ method, vectorField, countField, error }) => {
+      const snapshot = makeSnapshot();
+      snapshot.preferenceVector = null as any;
+      snapshot.positivePreferenceCount = 0;
+      snapshot.negativePreferenceCount = 0;
+      (snapshot as any)[vectorField] = null;
+      (snapshot as any)[countField] = 2;
+
+      const h = harness({ snapshot });
+      const learn = (h.service as any)[method].bind(h.service);
+
+      await expect(
+        learn(USER_ID, Array(DIM).fill(0.3), 0.5, EVENT_ID),
+      ).rejects.toThrow(error);
+
+      expect(h.featureSave).not.toHaveBeenCalled();
+      expect(h.receiptCreate).not.toHaveBeenCalled();
+      expect(h.receiptSave).not.toHaveBeenCalled();
+      expect(h.redis.del).not.toHaveBeenCalled();
+      expect(h.qdrant.upsert).not.toHaveBeenCalled();
+    },
+  );
+
   it('rejects a malformed persisted preference vector without saving', async () => {
     const snapshot = makeSnapshot();
     snapshot.positivePreferenceVector = Array(9).fill(0.1);
@@ -193,5 +265,76 @@ describe('FeatureStoreService AI-001 preference learning integrity', () => {
     expect(h.receiptSave).toHaveBeenCalledTimes(1);
     expect(h.redis.del).toHaveBeenCalledTimes(1);
     expect(h.qdrant.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not seed positive preference from profile or a legacy combined vector', async () => {
+    const snapshot = makeSnapshot();
+    snapshot.positivePreferenceVector = null as any;
+    snapshot.negativePreferenceVector = null as any;
+    snapshot.positivePreferenceCount = 0;
+    snapshot.negativePreferenceCount = 0;
+    snapshot.preferenceVector = Array(DIM).fill(0.9);
+    const h = harness({ snapshot });
+
+    await h.service.learnPositivePreference(
+      USER_ID,
+      Array(DIM).fill(0.3),
+      0.5,
+      EVENT_ID,
+    );
+
+    const saved = h.featureSave.mock.calls[0][0];
+    expect(saved.positivePreferenceVector[0]).toBeLessThan(0.1);
+    expect(saved.positivePreferenceVector[0]).toBeGreaterThan(0);
+    expect(saved.preferenceVector[0]).toBe(saved.positivePreferenceVector[0]);
+  });
+
+  it('refuses to rewrite an ambiguous legacy combined vector during new learning', async () => {
+    const snapshot = makeSnapshot();
+    snapshot.positivePreferenceVector = null as any;
+    snapshot.negativePreferenceVector = null as any;
+    snapshot.positivePreferenceCount = 2;
+    snapshot.negativePreferenceCount = 1;
+    snapshot.preferenceVector = Array(DIM).fill(0.4);
+    const h = harness({ snapshot });
+
+    await expect(
+      h.service.learnPositivePreference(
+        USER_ID,
+        Array(DIM).fill(0.3),
+        0.5,
+        EVENT_ID,
+      ),
+    ).rejects.toThrow('Ambiguous legacy preference vector');
+
+    expect(h.featureSave).not.toHaveBeenCalled();
+    expect(h.receiptSave).not.toHaveBeenCalled();
+    expect(h.qdrant.upsert).not.toHaveBeenCalled();
+  });
+
+  it('does not expose profile fallback as a positive preference vector', async () => {
+    const h = harness();
+    const snapshot = {
+      profileVector: Array(DIM).fill(0.7),
+      preferenceVector: Array(DIM).fill(0.6),
+      positivePreferenceVector: null,
+      positivePreferenceCount: 0,
+    };
+    jest.spyOn(h.service, 'getUserFeatures').mockResolvedValue(snapshot as any);
+
+    await expect(h.service.getPositivePreferenceVector(USER_ID))
+      .resolves.toEqual(Array(DIM).fill(0));
+    await expect(h.service.getPreferenceVector(USER_ID))
+      .resolves.toEqual(snapshot.preferenceVector);
+  });
+
+  it('returns null rather than profile data when no preference vector exists', async () => {
+    const h = harness();
+    jest.spyOn(h.service, 'getUserFeatures').mockResolvedValue({
+      profileVector: Array(DIM).fill(0.8),
+      preferenceVector: null,
+    } as any);
+
+    await expect(h.service.getPreferenceVector(USER_ID)).resolves.toBeNull();
   });
 });
