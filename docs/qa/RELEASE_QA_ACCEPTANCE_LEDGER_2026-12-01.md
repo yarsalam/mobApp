@@ -2631,3 +2631,70 @@ The focused Jest tests use mocks and do not establish live Redis/Qdrant operatio
 4. Rerun only the affected focused suites, then record exact output before updating status.
 
 **Disposition:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No new PASS, no code implementation claimed, no Release-1 approval.
+
+<!-- PACKAGE-1-HARD-CONSTRAINT-PREFILTER-2026-12-18 -->
+## Package 1 — Hard-constraint pre-ranking implementation evidence — 2026-12-18
+
+**Repository:** Backend `yarsalam/mobApp`
+**Base HEAD:** `2f235e212a9babb17497c50103ca52f8ef0d5315`
+**Implementation files:** `suggestion.service.ts` and `suggestions.services.qa-01.integration.spec.ts` (local changes; not yet committed).
+
+### Change recorded
+Suggestion candidate eligibility is now evaluated before `RevenueScorer.scoreBatch()` and MMR. The prefilter checks safe candidate IDs, duplicate/self IDs, user existence and active status, target gender, optional city, blocked relation and `canAppearInFeed()`. Retrieval order is retained. Eligibility lookup exceptions fail closed. Enrichment keeps final checks to guard against eligibility changes after prefiltering.
+
+### Verification evidence
+- Focused test command covering QA-01, VectorSearch, RevenueScorer and MMR: **4 suites / 16 tests PASS**.
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: PASS.
+- Prettier check for both implementation/spec files: PASS.
+- `git diff --check`: PASS.
+
+QA-01 now asserts that blocked, wrong-gender and non-feed-eligible candidates do not reach Scorer/MMR. This is mocked service-orchestration evidence, not live integration evidence.
+
+### Outstanding gates
+1. Add a dedicated wrong-city pre-ranking regression test.
+2. Add explicit fail-closed lookup-error coverage.
+3. Resolve missing/invalid probability and optional-feature evidence semantics.
+4. Normalize score weights over actually available feature evidence.
+5. Test purchase-probability/LTV isolation from compatibility and decision ranking.
+6. Verify real HTTP, MySQL, Redis and Qdrant behavior before claiming infrastructure acceptance.
+
+**Ledger disposition:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No identifier promotion, Release-1 approval or Full Acceptance.
+
+<!-- PACKAGE-1-HARD-CONSTRAINTS-EXECUTION-2026-12-18 -->
+## 2026-12-18 — Package 1: hard constraints before ranking
+
+**Repository:** `yarsalam/mobApp`
+**Branch:** `fix/auth-device-verification-order-20261130`
+
+### Implementation
+`SuggestionService` now performs candidate eligibility checks before RevenueScorer and MMR. The checks cover active status, requested target gender, optional city, effective block relation and moderation eligibility through `canAppearInFeed()`. Candidate IDs are sanitized/deduplicated and eligible order is retained.
+
+An incomplete relation batch, user lookup failure or relation lookup failure fails closed before scoring. Final enrichment rejects a candidate if its relation record is missing or blocked.
+
+### Executed commands and results
+Focused Jest run:
+- `src/feed/suggestions.services.qa-01.integration.spec.ts`
+- `src/suggestion/retrieval/vector-search.service.spec.ts`
+- `src/suggestion/scoring/revenue-scorer.service.spec.ts`
+- `src/suggestion/optimization/diversity-optimizer.service.spec.ts`
+
+**Result: 4 suites / 20 tests PASS.**
+
+Additional QA-01 cases cover:
+- Incomplete pre-ranking relation batch.
+- Pre-ranking user lookup failure.
+- Pre-ranking relation lookup failure.
+- Incomplete final relation batch.
+
+Other checks:
+- Prettier on the two changed files: completed.
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: **TSC_EXIT=0**.
+- `git diff --check`: **DIFF_CHECK_EXIT=0**.
+
+### Evidence boundary
+QA-01 uses mocked dependencies and is not live HTTP/DB integration. No live Redis/Qdrant, Mobile runtime, deployed server, production ranking quality or Release-1 acceptance is claimed. No production database or user-data mutation is claimed.
+
+### Remaining Package 1 work
+Missing probability provenance and no-observation semantics, available-feature-only weight normalization, purchase probability/LTV isolation, MMR missing-segment invariants, live Redis/Qdrant tests and HTTP-to-Mobile acceptance remain open.
+
+**Disposition:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No Full Acceptance or Release-1 approval.

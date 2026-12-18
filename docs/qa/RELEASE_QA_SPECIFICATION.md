@@ -1651,3 +1651,57 @@ Audited `yarsalam/mobApp` branch `fix/auth-device-verification-order-20261130` a
 **Required Package 1 acceptance additions:** assert blocked, moderated and city-ineligible candidates are removed before `scoreBatch` and MMR; assert absent/invalid probability and feature evidence does not silently become fabricated scoring input; independently test that changing purchase probability/LTV cannot change compatibility or decision ranking; retain pairwise personality tests.
 
 **Status:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No identifier promotion or release approval.
+
+<!-- PACKAGE-1-HARD-CONSTRAINT-PREFILTER-2026-12-18 -->
+## Package 1 — Hard constraints before ranking implementation — 2026-12-18
+
+**Base Backend HEAD:** `2f235e212a9babb17497c50103ca52f8ef0d5315`
+**Changed local files:**
+- `src/suggestion/suggestion.service.ts`
+- `src/feed/suggestions.services.qa-01.integration.spec.ts`
+
+The Suggestions flow now performs candidate eligibility checks before RevenueScorer and MMR. The prefilter rejects invalid/duplicate/self IDs, missing or inactive users, target-gender mismatches, optional-city mismatches, blocked relations and users failing `canAppearInFeed()`. Candidate retrieval order is preserved. Errors during the eligibility lookup fail closed. Final checks remain in enrichment to catch eligibility changes between ranking and response construction.
+
+### Executed verification
+- QA-01 + VectorSearch + RevenueScorer + MMR: **4 suites / 16 tests PASS**.
+- Build TypeScript check using `tsconfig.build.json`: PASS.
+- Prettier check for both changed files: PASS.
+- `git diff --check`: PASS.
+
+### Remaining acceptance boundaries
+- Current QA-01 regression proves blocked, wrong-gender and non-feed-eligible candidates are excluded before Scorer/MMR.
+- Add a dedicated wrong-city pre-ranking assertion and explicit lookup-failure regression coverage.
+- Missing/invalid probability and feature evidence, available-feature weight normalization, purchase-probability ranking isolation, and MMR missing-segment behavior remain open.
+- No live HTTP, database, Redis, Qdrant, emulator or production-quality acceptance is inferred from these tests.
+
+**Status:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No release approval.
+
+<!-- PACKAGE-1-HARD-CONSTRAINTS-EXECUTION-2026-12-18 -->
+## Package 1 — Hard-constraint implementation and verification — 2026-12-18
+
+### Required behavior now implemented
+The Suggestions pipeline applies hard eligibility constraints before ranking:
+1. Candidate IDs are sanitized, deduplicated and the requesting user is excluded.
+2. Candidate records must exist and have active account status.
+3. Target gender and optional city constraints are enforced when supplied.
+4. Effective relation data must exist for every candidate; incomplete relation batches fail closed.
+5. Blocked candidates and candidates failing `canAppearInFeed()` are excluded before RevenueScorer and MMR.
+6. User/relation lookup failures fail closed and do not proceed to scoring.
+7. Final enrichment independently rejects missing or blocked relation records.
+
+Eligible candidate order is retained.
+
+### Verification record
+- Focused Jest command covering QA-01, VectorSearch, RevenueScorer and MMR: **4 suites / 20 tests PASS**.
+- QA-01 includes additional cases for incomplete pre-ranking relation data, user lookup failure, relation lookup failure and incomplete final relation data.
+- Prettier completed for `suggestion.service.ts` and `suggestions.services.qa-01.integration.spec.ts`.
+- TypeScript check: `npx tsc --noEmit --incremental false -p tsconfig.build.json` — **exit 0**.
+- `git diff --check` — **exit 0**.
+
+### Acceptance boundary
+These results establish focused local Jest and TypeScript evidence only. They do not establish live HTTP/API acceptance, real database behavior, Redis/Qdrant integration, Mobile runtime acceptance, deployed operation or production ranking quality.
+
+### Outstanding gates
+Probability provenance and no-observation semantics, available-feature-only score normalization, purchase-probability/LTV isolation, MMR missing-segment behavior, live infrastructure and HTTP-to-Mobile acceptance remain open.
+
+**Status:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No status promotion or release approval.

@@ -90,7 +90,22 @@ export class SuggestionService {
       return [];
     }
 
-    const scores = await this.revenueScorer.scoreBatch(userId, candidates);
+    // Hard constraints must be applied before scoring and MMR.
+    const eligibleCandidateIds = await this.filterEligibleCandidates(
+      userId,
+      candidates,
+      targetGender,
+      opts?.city,
+    );
+
+    if (eligibleCandidateIds.length === 0) {
+      return [];
+    }
+
+    const scores = await this.revenueScorer.scoreBatch(
+      userId,
+      eligibleCandidateIds,
+    );
 
     if (scores.length === 0) {
       return [];
@@ -182,6 +197,72 @@ export class SuggestionService {
     return result;
   }
 
+  private async filterEligibleCandidates(
+    userId: number,
+    candidateIds: number[],
+    targetGender?: string,
+    city?: string,
+  ): Promise<number[]> {
+    const safeIds = [
+      ...new Set(
+        (candidateIds ?? []).filter(
+          (id) => Number.isSafeInteger(id) && id > 0 && id !== userId,
+        ),
+      ),
+    ];
+
+    if (safeIds.length === 0) {
+      return [];
+    }
+
+    try {
+      const [users, relations] = await Promise.all([
+        this.usersService.findByIds(safeIds, {
+          select: [
+            'id',
+            'status',
+            'gender',
+            'city',
+            'canSendMessage',
+            'restrictedUntil',
+          ],
+        }),
+        this.relationStatus.getEffectiveRelationsBatch(userId, safeIds),
+      ]);
+
+      if (safeIds.some((candidateId) => !relations.has(candidateId))) {
+        this.logger.warn(
+          'Could not verify candidate eligibility before ranking: incomplete relation batch',
+        );
+        return [];
+      }
+
+      const userMap = new Map(users.map((user) => [user.id, user]));
+
+      // Preserve retrieval order; never replace it with database order.
+      return safeIds.filter((candidateId) => {
+        const user = userMap.get(candidateId);
+        if (!user || user.status !== 'active') return false;
+        if (targetGender && user.gender !== targetGender) return false;
+        if (city && user.city !== city) return false;
+        const relation = relations.get(candidateId);
+        if (!relation || relation.isBlocked) return false;
+        if (!canAppearInFeed(user)) return false;
+
+        return true;
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Could not verify candidate eligibility before ranking: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+
+      // Do not rank candidates whose hard constraints could not be verified.
+      return [];
+    }
+  }
+
   private async enrichResults(
     userId: number,
     candidateIds: number[],
@@ -197,6 +278,7 @@ export class SuggestionService {
       relations: ['userImages', 'boost', 'devices'],
       select: [
         'id',
+        'status',
         'nickname',
         'city',
         'gender',
@@ -231,12 +313,13 @@ export class SuggestionService {
       const score = scoreMap.get(candidateId);
 
       if (!user || !score) continue;
-      if (user.id === userId || user.gender !== targetGender) continue;
+      if (user.id === userId || user.status !== 'active') continue;
+      if (targetGender && user.gender !== targetGender) continue;
       if (city && user.city !== city) continue;
 
       const relation = relationsMap.get(user.id);
 
-      if (relation?.isBlocked) continue;
+      if (!relation || relation.isBlocked) continue;
       if (!canAppearInFeed(user)) continue;
 
       const freshnessBoost = calculateFreshnessBoost(user.createdAt);

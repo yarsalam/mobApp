@@ -278,3 +278,61 @@ The focused tests use mocks. They do not establish live Redis/Qdrant integration
 **Next Package 1 work:** move block/moderation/city hard filters ahead of scoring and MMR; define evidence-aware scoring for absent probability/vector/trust inputs; add regression tests proving excluded candidates never reach Scorer/MMR and missing inputs do not become fabricated score evidence.
 
 **Disposition unchanged:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No Release-1 or Full Acceptance approval.
+
+<!-- PACKAGE-1-HARD-CONSTRAINT-PREFILTER-2026-12-18 -->
+## Package 1 — Hard-constraint pre-ranking implementation — 2026-12-18
+
+**Base repository HEAD:** `2f235e212a9babb17497c50103ca52f8ef0d5315`
+**Implementation state:** local, not yet committed.
+
+### Implemented
+- `SuggestionService` now filters candidate IDs before `RevenueScorer.scoreBatch()` and MMR.
+- Invalid, duplicate and self IDs are excluded; candidate retrieval order is preserved.
+- Candidate account status, target gender, optional city, block relation and `canAppearInFeed()` are checked before ranking.
+- Eligibility lookup errors fail closed: candidates are not sent to ranking when verification throws.
+- `enrichResults()` retains final eligibility checks, including active account status, as a second check before response construction.
+- QA-01 was updated to assert that blocked, wrong-gender and non-feed-eligible candidates do not reach Scorer/MMR.
+
+### Verification executed on 2026-12-18
+- Focused Package 1 run: **4 suites / 16 tests PASS**.
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: **PASS**.
+- Prettier check for both changed files: **PASS**.
+- `git diff --check`: **PASS**.
+
+**Evidence boundary:** unit/mock and mocked service orchestration only. No live HTTP, MySQL, Redis, Qdrant, Mobile runtime or production ranking acceptance is claimed. The optional-city prefilter is implemented but still needs a dedicated regression assertion proving a wrong-city candidate never reaches Scorer/MMR.
+
+**Disposition unchanged:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. Package 1 remains in progress; no Release-1 or Full Acceptance approval.
+
+<!-- PACKAGE-1-HARD-CONSTRAINTS-EXECUTION-2026-12-18 -->
+## Package 1 — Hard constraints before ranking: execution evidence — 2026-12-18
+
+### Implementation recorded
+- `SuggestionService` now filters candidate eligibility before calling `RevenueScorerService.scoreBatch()` and before MMR.
+- Pre-ranking eligibility checks include candidate identity/deduplication, active account status, target gender when specified, optional city, block relation and `canAppearInFeed()` moderation eligibility.
+- An incomplete effective-relation batch fails closed before scoring.
+- User lookup or relation lookup exceptions fail closed before scoring.
+- Final enrichment also rejects candidates whose relation record is missing or blocked.
+- Retrieval order is preserved for eligible candidates.
+
+### Executed verification
+- `suggestions.services.qa-01.integration.spec.ts`: PASS.
+- `vector-search.service.spec.ts`: PASS.
+- `revenue-scorer.service.spec.ts`: PASS.
+- `diversity-optimizer.service.spec.ts`: PASS.
+- Aggregate: **4 suites / 20 tests PASS**.
+- QA-01 includes four additional hard-constraint/fail-closed tests.
+- Prettier completed for the two changed source/spec files.
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: **PASS, exit 0**.
+- `git diff --check`: **PASS, exit 0**.
+
+### Evidence boundary
+The QA-01 suite is mocked service-orchestration coverage, not live HTTP, database, Redis or Qdrant integration. No Mobile runtime, deployed API, production ranking-quality or Release-1 acceptance is claimed.
+
+### Remaining Package 1 work
+- Define observed-versus-unavailable probability semantics and remove fabricated fallback evidence.
+- Normalize score weights over actually available feature dimensions.
+- Prove independently that purchase probability and LTV cannot alter compatibility/decision ranking.
+- Add missing-feature invariants for MMR optional segments.
+- Complete real HTTP-to-Mobile and isolated Redis/Qdrant acceptance.
+
+**Disposition unchanged:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No Release-1 or Full Acceptance approval.

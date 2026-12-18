@@ -566,3 +566,61 @@ The developer previously reported **4 suites / 16 tests PASS**: 3 suites / 12 te
 5. Re-run only affected focused suites and record exact output. Do not promote AI-001 or AI-035 based on the existing 16 tests.
 
 **Current disposition:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. Package 1 remains in progress. No Release-1 or Full Acceptance approval is implied.
+
+<!-- PACKAGE-1-HARD-CONSTRAINT-PREFILTER-2026-12-18 -->
+## 15.5 Package 1 — Hard constraints moved before ranking — 2026-12-18
+
+**Base Backend HEAD:** `2f235e212a9babb17497c50103ca52f8ef0d5315`
+
+### Implemented in the local working tree
+- Added a pre-ranking eligibility stage in `SuggestionService`, before RevenueScorer and MMR.
+- The stage sanitizes candidate IDs, removes duplicates and the requesting user, checks account existence/status, target gender, optional city, blocked relations and feed eligibility, and preserves retrieval order.
+- Lookup exceptions fail closed.
+- Kept final enrichment checks as a second eligibility boundary.
+- Updated QA-01 to verify that blocked, wrong-gender and non-feed-eligible candidates are excluded before Scorer/MMR.
+
+### Verification
+- 4 focused suites / 16 tests PASS after formatting.
+- TypeScript build check (`tsconfig.build.json`) PASS.
+- Prettier and `git diff --check` PASS.
+
+### Remaining Package 1 work
+1. Add a dedicated wrong-city pre-ranking test and an explicit lookup-error test.
+2. Resolve missing/invalid probability semantics and distinguish observed zero from unavailable evidence.
+3. Normalize scoring weights over available features only.
+4. Add missing-feature and purchase-probability/LTV ranking-isolation regressions.
+5. Verify the complete consumer path with real HTTP and required infrastructure.
+
+**Evidence boundary:** current results are Unit/Mock and mocked service orchestration. They do not prove live DB/Redis/Qdrant, deployed HTTP, Mobile runtime or production ranking quality.
+
+**Status unchanged:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. Package 1 remains in progress. Do not restart the completed source audit or rerun the same 16 tests without a relevant code change.
+
+<!-- PACKAGE-1-HARD-CONSTRAINTS-EXECUTION-2026-12-18 -->
+## 16. Package 1 hard-constraint implementation checkpoint — 2026-12-18
+
+### 16.1 Implementation completed in this checkpoint
+The active Suggestions flow now filters eligible candidates before RevenueScorer and MMR. The pre-ranking filter checks candidate identity, active account status, target gender when specified, optional city, effective block relation and moderation eligibility through `canAppearInFeed()`.
+
+The relation batch must contain an entry for every candidate. Incomplete relation data, user lookup errors and relation lookup errors fail closed before scoring. Final enrichment also rejects candidates with missing or blocked relation records. Eligible candidate ordering is preserved.
+
+### 16.2 Executed evidence
+- Focused Jest run: **4 suites / 20 tests PASS**.
+- Covered suites: Feed/Suggestions QA-01, VectorSearch, RevenueScorer and DiversityOptimizer/MMR.
+- QA-01 adds four regression tests for incomplete pre-ranking relation data, user lookup failure, relation lookup failure and incomplete final relation data.
+- Prettier completed for the two changed files.
+- TypeScript: `npx tsc --noEmit --incremental false -p tsconfig.build.json` — **exit 0**.
+- `git diff --check` — **exit 0**.
+
+### 16.3 Evidence boundary
+These are bounded local Jest and static TypeScript results. QA-01 uses mocked dependencies. They do not establish live HTTP, real DB, Redis/Qdrant, Mobile runtime, deployed server or production ranking-quality acceptance.
+
+### 16.4 Remaining Package 1 exit criteria
+1. Establish observed-versus-unavailable semantics and provenance for match/response/purchase probabilities.
+2. Remove fabricated missing-feature fallbacks and normalize weights over actually available dimensions.
+3. Prove purchaseProbability and LTV cannot change compatibility or decision ranking.
+4. Add MMR missing-optional-segment invariants.
+5. Complete isolated live Redis/Qdrant verification.
+6. Complete authenticated HTTP-to-Mobile Suggestions acceptance and document output quality evidence.
+
+### 16.5 Status and transition
+AI-001 remains OPEN; AI-035 remains PARTIAL; AI-004 remains OPEN. The 20 passing tests do not close these identifiers and do not authorize Release-1. **Package 1 remains active; do not transition to Package 2 yet.**

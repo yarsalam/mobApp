@@ -66,26 +66,27 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
     };
 
     const relationStatus = {
-      getEffectiveRelationsBatch: jest.fn(async (_viewerId: number, ids: number[]) =>
-        new Map(
-          ids.map((id) => [
-            id,
-            {
-              isBlocked: id === 40,
-              blockedByMe: id === 40,
-              blockedMe: false,
-              hasLiked: false,
-              hasSuperLiked: false,
-              likedByThem: false,
-              superLikedByThem: false,
-              isMatch: false,
-              hasReported: false,
-              hasMessaged: false,
-              hasViewed: false,
-              effectiveState: id === 40 ? 'blocked' : 'none',
-            },
-          ]),
-        ),
+      getEffectiveRelationsBatch: jest.fn(
+        async (_viewerId: number, ids: number[]) =>
+          new Map(
+            ids.map((id) => [
+              id,
+              {
+                isBlocked: id === 40,
+                blockedByMe: id === 40,
+                blockedMe: false,
+                hasLiked: false,
+                hasSuperLiked: false,
+                likedByThem: false,
+                superLikedByThem: false,
+                isMatch: false,
+                hasReported: false,
+                hasMessaged: false,
+                hasViewed: false,
+                effectiveState: id === 40 ? 'blocked' : 'none',
+              },
+            ]),
+          ),
       ),
     };
 
@@ -206,6 +207,7 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
 
     const makeUser = (id: number, overrides: Record<string, any> = {}) => ({
       id,
+      status: 'active',
       nickname: `Synthetic-${id}`,
       gender: 'female',
       city: 'Synthetic City',
@@ -249,7 +251,9 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
     };
 
     const revenueScorer = {
-      scoreBatch: jest.fn(async () => scores),
+      scoreBatch: jest.fn(async (_userId: number, ids: number[]) =>
+        scores.filter((score) => ids.includes(score.candidateId)),
+      ),
     };
 
     const interactionsService = {
@@ -258,24 +262,23 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
 
     const diversityOptimizer = {
       getAdaptiveEpsilon: jest.fn(() => 0.3),
-      optimizeWithMMR: jest.fn(async () => [
-        { id: 21, score: 0.9 },
-        { id: 20, score: 0.8 },
-        { id: 24, score: 0.7 },
-        { id: 22, score: 0.6 },
-        { id: 23, score: 0.5 },
-      ]),
+      optimizeWithMMR: jest.fn(
+        async (items: { id: number; score: number }[]) => items,
+      ),
     };
 
     const relationStatus = {
-      getEffectiveRelationsBatch: jest.fn(async () =>
-        new Map([
-          [20, { isBlocked: true, effectiveState: 'blocked' }],
-          [21, { isBlocked: false, effectiveState: 'none' }],
-          [22, { isBlocked: false, effectiveState: 'none' }],
-          [23, { isBlocked: false, effectiveState: 'none' }],
-          [24, { isBlocked: false, effectiveState: 'none' }],
-        ]),
+      getEffectiveRelationsBatch: jest.fn(
+        async (_viewerId: number, ids: number[]) =>
+          new Map(
+            ids.map((id) => [
+              id,
+              {
+                isBlocked: id === 20,
+                effectiveState: id === 20 ? 'blocked' : 'none',
+              },
+            ]),
+          ),
       ),
     };
 
@@ -318,25 +321,30 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
         200,
         'female',
       );
-      expect(revenueScorer.scoreBatch).toHaveBeenCalledWith(
-        viewerId,
-        candidateIds,
-      );
+      expect(revenueScorer.scoreBatch).toHaveBeenCalledWith(viewerId, [21, 24]);
       expect(interactionsService.getUserInteractions).toHaveBeenCalledWith(
         viewerId,
       );
       expect(diversityOptimizer.optimizeWithMMR).toHaveBeenCalledWith(
-        scores.map((score) => ({
-          id: score.candidateId,
-          score: score.decisionScore,
-        })),
-        5,
+        scores
+          .filter((score) => [21, 24].includes(score.candidateId))
+          .map((score) => ({
+            id: score.candidateId,
+            score: score.decisionScore,
+          })),
+        2,
         0.72,
       );
 
-      expect(relationStatus.getEffectiveRelationsBatch).toHaveBeenCalledWith(
+      expect(relationStatus.getEffectiveRelationsBatch).toHaveBeenNthCalledWith(
+        1,
         viewerId,
-        [21, 20, 24, 22, 23],
+        candidateIds,
+      );
+      expect(relationStatus.getEffectiveRelationsBatch).toHaveBeenNthCalledWith(
+        2,
+        viewerId,
+        [21, 24],
       );
 
       expect(result.map((item) => item.id)).toEqual([21, 24]);
@@ -380,13 +388,16 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
     };
     const diversityOptimizer = {
       getAdaptiveEpsilon: jest.fn(() => 0),
-      optimizeWithMMR: jest.fn(async (items: { id: number; score: number }[]) =>
-        items,
+      optimizeWithMMR: jest.fn(
+        async (items: { id: number; score: number }[]) => items,
       ),
     };
     const relationStatus = {
-      getEffectiveRelationsBatch: jest.fn(async () =>
-        new Map([[20, { isBlocked: false, effectiveState: 'none' }]]),
+      getEffectiveRelationsBatch: jest.fn(
+        async (_viewerId: number, ids: number[]) =>
+          new Map(
+            ids.map((id) => [id, { isBlocked: false, effectiveState: 'none' }]),
+          ),
       ),
     };
     const userEventService = {
@@ -394,6 +405,7 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
     };
     const user = {
       id: 20,
+      status: 'active',
       nickname: 'Synthetic-20',
       gender: 'female',
       city: 'Synthetic City',
@@ -410,7 +422,9 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
     };
     const usersService = {
       findById: jest.fn(),
-      findByIds: jest.fn(async () => [user]),
+      findByIds: jest.fn(async (ids: number[]) =>
+        ids.includes(20) ? [user] : [],
+      ),
     };
     const imageAccess = {
       isPublicApprovedImage: jest.fn(() => false),
@@ -479,5 +493,199 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
     ).resolves.toEqual([]);
 
     expect(vectorSearch.findCandidates).not.toHaveBeenCalled();
+  });
+
+  const createHardConstraintHarness = (
+    options: {
+      relationBatches?: Map<number, any>[];
+      relationError?: boolean;
+      userLookupError?: boolean;
+    } = {},
+  ) => {
+    const viewerId = 10;
+    const candidateId = 20;
+
+    const user = {
+      id: candidateId,
+      status: 'active',
+      nickname: 'Synthetic-20',
+      gender: 'female',
+      city: 'Synthetic City',
+      birth_year: '1370',
+      birth_month: '1',
+      birth_day: '1',
+      createdAt: new Date('2025-01-01T00:00:00Z'),
+      trustScore: 80,
+      canSendMessage: true,
+      restrictedUntil: null,
+      hobbies_self: [],
+      values_self: [],
+      devices: [],
+      userImages: [],
+    };
+
+    const vectorSearch = {
+      findCandidates: jest.fn(async () => [candidateId]),
+    };
+
+    const revenueScorer = {
+      scoreBatch: jest.fn(async () => [
+        {
+          userId: viewerId,
+          candidateId,
+          compatibilityScore: 0.8,
+          decisionScore: 0.8,
+          expectedRevenue: 0,
+          confidence: 0.4,
+          components: {},
+        },
+      ]),
+    };
+
+    const interactionsService = {
+      getUserInteractions: jest.fn(async () => []),
+    };
+
+    const diversityOptimizer = {
+      getAdaptiveEpsilon: jest.fn(() => 0),
+      optimizeWithMMR: jest.fn(
+        async (items: { id: number; score: number }[]) => items,
+      ),
+    };
+
+    const usersService = {
+      findById: jest.fn(),
+      findByIds: jest.fn(async (ids: number[]) => {
+        if (options.userLookupError) {
+          throw new Error('synthetic user lookup failure');
+        }
+        return ids.includes(candidateId) ? [user] : [];
+      }),
+    };
+
+    const relationStatus = {
+      getEffectiveRelationsBatch: jest.fn(
+        async (_viewerId: number, ids: number[]) => {
+          if (options.relationError) {
+            throw new Error('synthetic relation lookup failure');
+          }
+
+          const supplied = options.relationBatches?.shift();
+          return (
+            supplied ??
+            new Map(
+              ids.map((id) => [
+                id,
+                { isBlocked: false, effectiveState: 'none' },
+              ]),
+            )
+          );
+        },
+      ),
+    };
+
+    const userEventService = {
+      log: jest.fn(async () => undefined),
+    };
+
+    const imageAccess = {
+      isPublicApprovedImage: jest.fn(() => false),
+    };
+
+    const service = new SuggestionService(
+      usersService as any,
+      interactionsService as any,
+      userEventService as any,
+      vectorSearch as any,
+      revenueScorer as any,
+      diversityOptimizer as any,
+      relationStatus as any,
+      imageAccess as any,
+    );
+
+    return {
+      service,
+      revenueScorer,
+      diversityOptimizer,
+      relationStatus,
+      usersService,
+      viewerId,
+    };
+  };
+
+  it('fails closed before scoring when the relation batch is incomplete', async () => {
+    const harness = createHardConstraintHarness({
+      relationBatches: [new Map()],
+    });
+
+    await expect(
+      harness.service.getSuggestionsForUser(harness.viewerId, {
+        limit: 10,
+        city: 'Synthetic City',
+        targetGender: 'female',
+      }),
+    ).resolves.toEqual([]);
+
+    expect(harness.revenueScorer.scoreBatch).not.toHaveBeenCalled();
+    expect(harness.diversityOptimizer.optimizeWithMMR).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the pre-ranking user lookup fails', async () => {
+    const harness = createHardConstraintHarness({
+      userLookupError: true,
+    });
+
+    await expect(
+      harness.service.getSuggestionsForUser(harness.viewerId, {
+        limit: 10,
+        city: 'Synthetic City',
+        targetGender: 'female',
+      }),
+    ).resolves.toEqual([]);
+
+    expect(harness.revenueScorer.scoreBatch).not.toHaveBeenCalled();
+    expect(harness.diversityOptimizer.optimizeWithMMR).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the pre-ranking relation lookup fails', async () => {
+    const harness = createHardConstraintHarness({
+      relationError: true,
+    });
+
+    await expect(
+      harness.service.getSuggestionsForUser(harness.viewerId, {
+        limit: 10,
+        city: 'Synthetic City',
+        targetGender: 'female',
+      }),
+    ).resolves.toEqual([]);
+
+    expect(harness.revenueScorer.scoreBatch).not.toHaveBeenCalled();
+    expect(harness.diversityOptimizer.optimizeWithMMR).not.toHaveBeenCalled();
+  });
+
+  it('does not expose a candidate when the final relation batch is incomplete', async () => {
+    const harness = createHardConstraintHarness({
+      relationBatches: [
+        new Map([[20, { isBlocked: false, effectiveState: 'none' }]]),
+        new Map(),
+      ],
+    });
+
+    await expect(
+      harness.service.getSuggestionsForUser(harness.viewerId, {
+        limit: 10,
+        city: 'Synthetic City',
+        targetGender: 'female',
+      }),
+    ).resolves.toEqual([]);
+
+    expect(harness.revenueScorer.scoreBatch).toHaveBeenCalledWith(
+      harness.viewerId,
+      [20],
+    );
+    expect(
+      harness.relationStatus.getEffectiveRelationsBatch,
+    ).toHaveBeenCalledTimes(2);
   });
 });

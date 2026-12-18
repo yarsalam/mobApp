@@ -1053,3 +1053,55 @@ These results do not establish deployed HTTP, real MySQL, live Redis/Qdrant, Pyt
 **Execution evidence:** unchanged at 4 suites / 16 tests PASS from 2026-12-17. This 2026-12-18 source audit did not execute new tests or modify production code.
 
 **Disposition:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. Existing test PASS scope is preserved; no HTTP, live DB/Redis/Qdrant, Mobile runtime or Release-1 acceptance is inferred.
+
+<!-- PACKAGE-1-HARD-CONSTRAINT-PREFILTER-2026-12-18 -->
+## Package 1 — Pre-ranking hard-constraint implementation coverage — 2026-12-18
+
+| Coverage area | Implementation / executed evidence | Result | Remaining boundary |
+|---|---|---|---|
+| Invalid, duplicate and self candidate IDs | Sanitized and deduplicated before eligibility lookup | Implemented; covered by code path | Add focused edge-case assertions if not already covered |
+| Active account status | Checked before Scorer/MMR and again during enrichment | Implemented | Live DB behavior not verified |
+| Target gender | Checked before Scorer/MMR and again during enrichment | Implemented; QA-01 regression | Live retrieval/HTTP not verified |
+| Block relation | Checked before Scorer/MMR | PASS in QA-01 mock regression | Live relation store not verified |
+| Feed eligibility / moderation | `canAppearInFeed()` checked before Scorer/MMR | PASS in QA-01 mock regression | Live moderation state not verified |
+| Optional city constraint | Checked before Scorer/MMR and again during enrichment | Implemented | Dedicated wrong-city pre-ranking regression still required |
+| Eligibility lookup error | Fails closed and returns no eligible candidates | Implemented | Explicit failure-path regression still required |
+| Candidate order | Preserved from retrieval through filtering | Implemented | Bounded service test only |
+| Focused Package 1 tests | QA-01, VectorSearch, RevenueScorer, MMR | **4 suites / 16 tests PASS** | Unit/Mock and mocked orchestration only |
+| TypeScript build | `tsconfig.build.json` | PASS | Does not type-check Jest specs |
+| Formatting / whitespace | Prettier and `git diff --check` | PASS | Scoped to the two changed files |
+
+**Execution date:** 2026-12-18. The 16 tests were rerun after formatting.
+
+**Disposition:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No live HTTP, MySQL, Redis, Qdrant, Mobile or Release-1 acceptance is claimed.
+
+<!-- PACKAGE-1-HARD-CONSTRAINTS-EXECUTION-2026-12-18 -->
+## Package 1 — Hard constraints before ranking: coverage update — 2026-12-18
+
+| Coverage area | Executed evidence | Result | Boundary |
+|---|---|---|---|
+| Retrieval contract | `vector-search.service.spec.ts` | PASS | Unit/Mock |
+| Revenue scoring | `revenue-scorer.service.spec.ts` | PASS | Unit/Mock; missing-data policy remains open |
+| MMR and pairwise personality behavior | `diversity-optimizer.service.spec.ts` | PASS | Unit/Mock; live FeatureStore wiring unverified |
+| Suggestions orchestration and pre-ranking eligibility | `suggestions.services.qa-01.integration.spec.ts` | PASS | Mocked service orchestration |
+| Incomplete pre-ranking relation batch | QA-01 regression test | PASS | Fail-closed before scoring |
+| Pre-ranking user lookup failure | QA-01 regression test | PASS | Fail-closed before scoring |
+| Pre-ranking relation lookup failure | QA-01 regression test | PASS | Fail-closed before scoring |
+| Incomplete final relation batch | QA-01 regression test | PASS | Candidate not exposed |
+| Aggregate focused run | 4 suites / 20 tests | PASS | Local Jest only |
+| TypeScript | `tsc --noEmit --incremental false -p tsconfig.build.json` | PASS, exit 0 | Static compilation check |
+| Diff hygiene | `git diff --check` | PASS, exit 0 | Whitespace validation |
+
+### Implementation disposition
+Block, moderation, active-account, target-gender and optional city eligibility are now checked before RevenueScorer/MMR in the inspected Suggestions flow. Missing relation data and lookup failures fail closed. Final enrichment retains a relation safety check.
+
+### Still uncovered
+- Live HTTP and authenticated API acceptance.
+- Real database, Redis and Qdrant integration.
+- Mobile SuggestionsList runtime acceptance.
+- Probability observation/provenance and missing-value policy.
+- Available-feature-only weight normalization.
+- Independent purchaseProbability/LTV compatibility invariants.
+- MMR missing optional-feature segment invariants and production ranking quality.
+
+**Disposition:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No identifier promotion and no Release-1 approval.
