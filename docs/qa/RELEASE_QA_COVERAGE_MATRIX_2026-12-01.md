@@ -1228,3 +1228,25 @@ Coverage boundary: this run does not establish live HTTP, database, Redis, Qdran
 - Scope limitation: these are local unit/mock tests. They do not establish live MySQL, Redis, Qdrant, HTTP-to-Mobile, or Mobile acceptance.
 - No database deletion, schema migration, or automatic legacy-vector conversion was performed.
 - **Package 1 remains IN PROGRESS.** This evidence does not establish full Package 1 or Release-1 acceptance.
+
+<!-- PACKAGE-1-MOBILE-ERROR-HTTP-BOUNDARY-2026-12-18 -->
+## Package 1 — HTTP limit and Mobile request-state coverage — 2026-12-18
+
+| Area | Verification | Result | Boundary |
+|---|---|---|---|
+| Backend suggestions HTTP | QA-01 controller acceptance | **1 suite / 11 tests PASS** | Synthetic guard and mocked services |
+| Invalid/blank query limits | `limit=abc`, `limit=`, and whitespace-only `limit=%20%20` use service default | PASS | Controller trims input; service owns default 20 and clamp 1..100 |
+| Backend TypeScript | `tsc --noEmit --incremental false -p tsconfig.build.json` | PASS | Static type check |
+| Backend diff hygiene | `git diff --check` | PASS | Whitespace/conflict-marker check |
+| Mobile LoadingWrapper | Request-state component tests | **1 suite / 4 tests PASS** | Component-level tests |
+| Mobile TypeScript | `npx tsc --noEmit` | PASS | Static type check |
+| Mobile diff hygiene | `git diff --check` | PASS | Whitespace/conflict-marker check |
+
+Coverage limitations:
+- HTTP tests use a synthetic guard and mocked dependencies; no live JWT, DB, Redis, Qdrant, or deployed API acceptance is established.
+- LoadingWrapper tests do not independently exercise retry callbacks in SuggestionsList or FeedSlider and are not device/runtime acceptance.
+- No HTTP-to-Mobile end-to-end run is claimed.
+- Package 1 remains IN PROGRESS; no Release-1 approval or identifier promotion.
+
+### HTTP invalid-limit input coverage clarification
+- Explicit cases: `limit=abc`, `limit=`, and `limit=%20%20` (whitespace-only). All pass `undefined` to the service, preserving the service-owned default and clamp.

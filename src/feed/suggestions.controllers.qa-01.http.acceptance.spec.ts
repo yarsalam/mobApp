@@ -195,6 +195,24 @@ describe('QA-01 — Feed and Suggestions HTTP controller boundaries', () => {
       expect(response.body[0]).not.toHaveProperty('userImages');
     });
 
+    it.each(['abc', '', '%20%20'])(
+      'uses the service default when limit is invalid or blank (%s)',
+      async limit => {
+        await request(app.getHttpServer())
+          .get(`/suggestions?limit=${limit}`)
+          .set('x-qa-auth', 'allow')
+          .expect(200);
+
+        expect(suggestionService.getSuggestionsForUser).toHaveBeenCalledWith(
+          123,
+          {
+            limit: undefined,
+            city: undefined,
+          },
+        );
+      },
+    );
+
     it('passes through a service failure instead of returning suggestions', async () => {
       suggestionService.getSuggestionsForUser.mockRejectedValueOnce(
         new Error('relation lookup failed'),

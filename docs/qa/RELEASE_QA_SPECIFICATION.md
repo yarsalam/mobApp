@@ -1829,3 +1829,21 @@ Not covered: live API/HTTP flow, real database persistence, Redis locking/cache 
 - Scope limitation: these are local unit/mock tests. They do not establish live MySQL, Redis, Qdrant, HTTP-to-Mobile, or Mobile acceptance.
 - No database deletion, schema migration, or automatic legacy-vector conversion was performed.
 - **Package 1 remains IN PROGRESS.** This evidence does not establish full Package 1 or Release-1 acceptance.
+
+<!-- PACKAGE-1-MOBILE-ERROR-HTTP-BOUNDARY-2026-12-18 -->
+## Package 1 — HTTP query boundary and Mobile request-state verification — 2026-12-18
+
+### Verified behavior
+- `GET /suggestions` normalizes invalid and blank limits (`limit=abc`, `limit=`, and whitespace-only `limit=%20%20`) to `undefined` rather than propagating `NaN` or an empty value; the service applies its existing default of 20 and clamps effective values to 1..100.
+- QA-01 HTTP acceptance: **11/11 tests PASS**, including authentication-guard boundary, guarded user ID, response contracts, non-finite limit fallback, and service-error propagation.
+- Mobile `LoadingWrapper` tests: **4/4 PASS** for loading skeleton, request error, successful empty response, and stale-data preservation on failed refresh.
+- Backend build TypeScript check, Mobile TypeScript check, and both repositories' `git diff --check`: PASS.
+
+### Test boundaries
+- Backend HTTP tests use a synthetic test guard and mocked service dependencies; they do not prove real JWT validation or live service/database behavior.
+- The four Mobile tests exercise `LoadingWrapper`; they do not independently prove retry wiring in `SuggestionsList` or `FeedSlider`, nor actual device rendering.
+- Live MySQL, Redis, Qdrant, deployed API, and HTTP-to-Mobile integration remain unverified.
+- Package 1 remains IN PROGRESS; this checkpoint does not promote AI identifiers or authorize Release-1 / Full Acceptance.
+
+### HTTP invalid-limit input coverage clarification
+- Explicit cases: `limit=abc`, `limit=`, and `limit=%20%20` (whitespace-only). All pass `undefined` to the service, preserving the service-owned default and clamp.

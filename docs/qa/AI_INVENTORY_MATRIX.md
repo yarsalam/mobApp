@@ -457,3 +457,21 @@ Scope limitation: these are local unit/mock and orchestration tests. Live HTTP, 
 - Scope limitation: these are local unit/mock tests. They do not establish live MySQL, Redis, Qdrant, HTTP-to-Mobile, or Mobile acceptance.
 - No database deletion, schema migration, or automatic legacy-vector conversion was performed.
 - **Package 1 remains IN PROGRESS.** This evidence does not establish full Package 1 or Release-1 acceptance.
+
+<!-- PACKAGE-1-MOBILE-ERROR-HTTP-BOUNDARY-2026-12-18 -->
+### Package 1 — HTTP limit boundary and Mobile loading/error-state evidence (2026-12-18)
+
+- Backend `SuggestionController` now passes `undefined` to the service for non-finite query limits; the service's existing default and 1..100 clamp remain authoritative.
+- The focused QA-01 HTTP acceptance suite passed: **1 suite / 11 tests**. It covers guarded identity, feed and suggestions response contracts, non-finite suggestions limit fallback, and propagation of service failures.
+- The HTTP suite uses a synthetic test guard and mocked services; it is not live authentication or database integration.
+- Backend `npx tsc --noEmit --incremental false -p tsconfig.build.json`: PASS.
+- Backend `git diff --check`: PASS.
+- Mobile `LoadingWrapper.test.tsx`: **1 suite / 4 tests PASS**, covering initial skeleton, request error, successful empty state, and preservation of existing data during refresh failure.
+- Mobile `npx tsc --noEmit`: PASS.
+- Mobile `git diff --check`: PASS.
+- The `LoadingWrapper` component tests do not independently verify the `SuggestionsList` and `FeedSlider` retry wiring, nor do they establish device/runtime acceptance.
+- No live MySQL, Redis, Qdrant, deployed API, or HTTP-to-Mobile end-to-end acceptance is claimed.
+- Package 1 remains **IN PROGRESS**. No Release-1 approval or transition to Package 2 is implied.
+
+### HTTP invalid-limit input coverage clarification
+- Explicit cases: `limit=abc`, `limit=`, and `limit=%20%20` (whitespace-only). All pass `undefined` to the service, preserving the service-owned default and clamp.

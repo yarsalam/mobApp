@@ -754,3 +754,30 @@ No live integration or Mobile acceptance is claimed by this local test batch. No
 - Scope limitation: these are local unit/mock tests. They do not establish live MySQL, Redis, Qdrant, HTTP-to-Mobile, or Mobile acceptance.
 - No database deletion, schema migration, or automatic legacy-vector conversion was performed.
 - **Package 1 remains IN PROGRESS.** This evidence does not establish full Package 1 or Release-1 acceptance.
+
+<!-- PACKAGE-1-MOBILE-ERROR-HTTP-BOUNDARY-2026-12-18 -->
+## Package 1 — HTTP boundary and Mobile request-state checkpoint — 2026-12-18
+
+### Verified in this checkpoint
+1. Suggestions HTTP query handling:
+   - Non-finite `limit` values are converted to `undefined` before calling the service.
+   - The existing service default remains 20; the service clamps the effective limit to 1..100.
+   - QA-01 HTTP acceptance passed **11/11 tests**.
+2. Mobile request-state component:
+   - `LoadingWrapper` displays the initial skeleton, distinguishes failed requests from successful empty responses, and preserves existing data when refresh fails.
+   - Focused Mobile tests passed **4/4 tests**.
+3. Static checks:
+   - Backend build TypeScript check: PASS.
+   - Mobile TypeScript check: PASS.
+   - `git diff --check` in both repositories: PASS.
+
+### Remaining limitations
+- The HTTP suite uses a synthetic test guard and mocked service dependencies.
+- The LoadingWrapper suite does not independently verify retry callback wiring in SuggestionsList and FeedSlider.
+- No live JWT, MySQL, Redis, Qdrant, deployed API, device/runtime, or HTTP-to-Mobile end-to-end acceptance is established.
+- Continue Package 1 work; do not infer completion of AI-001, AI-035, or AI-004 from these tests.
+
+**Disposition:** Package 1 remains IN PROGRESS. No transition to Package 2, Release-1 approval, or Full Acceptance.
+
+### HTTP invalid-limit input coverage clarification
+- Explicit cases: `limit=abc`, `limit=`, and `limit=%20%20` (whitespace-only). All pass `undefined` to the service, preserving the service-owned default and clamp.

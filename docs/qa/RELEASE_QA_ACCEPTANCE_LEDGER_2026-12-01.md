@@ -2823,3 +2823,28 @@ Not verified by this ledger entry: live HTTP, real DB, Redis, Qdrant, or Mobile 
 - Scope limitation: these are local unit/mock tests. They do not establish live MySQL, Redis, Qdrant, HTTP-to-Mobile, or Mobile acceptance.
 - No database deletion, schema migration, or automatic legacy-vector conversion was performed.
 - **Package 1 remains IN PROGRESS.** This evidence does not establish full Package 1 or Release-1 acceptance.
+
+<!-- PACKAGE-1-MOBILE-ERROR-HTTP-BOUNDARY-2026-12-18 -->
+## 2026-12-18 — Package 1: HTTP boundary and Mobile loading/error-state checkpoint
+
+### Executed evidence
+- Backend command: `npm test -- --runInBand src/feed/suggestions.controllers.qa-01.http.acceptance.spec.ts`
+  - **1 suite passed; 11 tests passed.**
+  - The two `relation lookup failed` Nest exception logs are deliberate failure-path fixtures; their corresponding assertions passed by requiring HTTP 500 rather than a successful response.
+- Backend command: `npx tsc --noEmit --incremental false -p tsconfig.build.json`: PASS.
+- Backend `git diff --check`: PASS.
+- Mobile command: `npx jest --runInBand src/components/LoadingWrapper.test.tsx`
+  - **1 suite passed; 4 tests passed.**
+  - Verified skeleton while initially loading, error instead of empty state after failure, empty state after successful empty response, and retention of existing data when refresh fails.
+- Mobile `npx tsc --noEmit`: PASS.
+- Mobile `git diff --check`: PASS.
+
+### Acceptance boundary and disposition
+- Backend HTTP tests use a synthetic QA guard and mocked service dependencies. They verify controller boundary behavior, not real JWT or live service integration.
+- Mobile tests cover LoadingWrapper behavior only. Retry wiring in SuggestionsList and FeedSlider has not been independently tested in this checkpoint; no device/runtime acceptance is claimed.
+- No live MySQL, Redis, Qdrant, deployed API, or HTTP-to-Mobile end-to-end acceptance is claimed.
+- No database deletion or schema migration is part of this checkpoint.
+- **Package 1 remains IN PROGRESS.** No AI identifier promotion, Release-1 approval, or Full Acceptance is authorized.
+
+### HTTP invalid-limit input coverage clarification
+- Explicit cases: `limit=abc`, `limit=`, and `limit=%20%20` (whitespace-only). All pass `undefined` to the service, preserving the service-owned default and clamp.
