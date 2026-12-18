@@ -781,3 +781,47 @@ No live integration or Mobile acceptance is claimed by this local test batch. No
 
 ### HTTP invalid-limit input coverage clarification
 - Explicit cases: `limit=abc`, `limit=`, and `limit=%20%20` (whitespace-only). All pass `undefined` to the service, preserving the service-owned default and clamp.
+
+<!-- PACKAGE-1-MOBILE-RETRY-WIRING-2026-12-18 -->
+## Package 1 — Mobile Feed and Suggestions retry-wiring checkpoint — 2026-12-18
+
+### Verified in this checkpoint
+1. Feed retry:
+   - Retry invokes `refreshFeed`.
+   - `isRefreshing` participates in the loading condition, preventing a stale error from remaining visible while a retry is fetching and no data is available.
+2. Suggestions retry:
+   - Retry invokes `refetch`.
+   - `isFetching` participates in the loading condition with the same no-data behavior.
+3. Existing data:
+   - The existing `LoadingWrapper` behavior preserves available content during a failed refresh.
+4. Focused verification:
+   - `LoadingWrapper.test.tsx` and `FeedRetry.acceptance.test.tsx`: **2 suites / 8 tests PASS**.
+   - Mobile `npx tsc --noEmit`: PASS.
+   - Mobile `git diff --check`: PASS.
+
+### Remaining limitations
+- Retry wiring tests use mocked hooks and React test renderer; they do not establish real network behavior.
+- No physical-device/runtime, deployed API, live authentication, database, Redis, Qdrant, or HTTP-to-Mobile end-to-end acceptance is established.
+- This checkpoint does not close AI-001, AI-035, or AI-004.
+
+**Disposition:** Package 1 remains IN PROGRESS. Do not transition to Package 2. No Release-1 approval or Full Acceptance is implied.
+
+<!-- PACKAGE-1-MOBILE-BACKEND-RUNTIME-2026-12-18 -->
+### Package 1 — Mobile-test Backend runtime checkpoint (2026-12-18)
+
+Runtime evidence:
+- Local `Report.confirmedBy` TypeORM metadata explicitly uses nullable `varchar(128)`; remote `c545cae` remains unchanged until commit/push.
+- Report/Admin QA-02 acceptance: 33/33 PASS.
+- TypeScript build check: PASS; `git diff --check`: PASS.
+- Mobile-test NestJS started on port 5002 and `/ops/health` returned HTTP 200.
+- MySQL and Redis healthy. Overall health is critical because Qdrant is unavailable.
+- `admin_user_blocks` is absent from `yarsalam_mobile_test`; scheduled expiry job reports the missing table. No migration was run.
+- Unauthenticated Feed and Suggestions requests returned 401. Authenticated requests and real mobile/emulator behavior remain unverified.
+
+Next gates before mobile acceptance:
+1. Inspect Qdrant container exit reason and restore service safely.
+2. Review the intended manual schema/migration history for `admin_user_blocks`; do not enable DB synchronization or improvise a migration.
+3. Verify authenticated Feed and Suggestions requests against the isolated mobile-test backend.
+4. Only then configure the development app to use `http://10.0.2.2:5002` and perform emulator acceptance.
+
+Package 1 remains IN PROGRESS. AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No release approval.

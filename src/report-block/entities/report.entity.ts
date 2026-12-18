@@ -56,7 +56,7 @@ export class Report {
   @Column({ type: 'boolean', default: false })
   confirmed: boolean;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', length: 128, nullable: true })
   confirmedBy?: string | null;
 
   @Column({ type: 'timestamp', nullable: true })

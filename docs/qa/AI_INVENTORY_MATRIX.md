@@ -475,3 +475,33 @@ Scope limitation: these are local unit/mock and orchestration tests. Live HTTP, 
 
 ### HTTP invalid-limit input coverage clarification
 - Explicit cases: `limit=abc`, `limit=`, and `limit=%20%20` (whitespace-only). All pass `undefined` to the service, preserving the service-owned default and clamp.
+
+<!-- PACKAGE-1-MOBILE-RETRY-WIRING-2026-12-18 -->
+### Package 1 — Mobile Feed and Suggestions retry-wiring verification (2026-12-18)
+
+- `FeedSlider` now includes `isRefreshing` in the `LoadingWrapper` loading condition, so a retry/fetch with no available data displays loading rather than leaving the previous error visible.
+- `SuggestionsList` now includes React Query `isFetching` in the same loading condition.
+- Feed retry invokes `refreshFeed`; Suggestions retry invokes `refetch`.
+- Existing data remains visible during a failed background refresh because `LoadingWrapper` only substitutes the loading/error/empty states when there is no data.
+- Focused Mobile verification:
+  - `LoadingWrapper.test.tsx`
+  - `FeedRetry.acceptance.test.tsx`
+  - **2 Jest suites / 8 tests PASS**.
+- The four retry acceptance tests verify both retry callbacks and loading presentation while each request is fetching.
+- Mobile `npx tsc --noEmit`: PASS.
+- Mobile `git diff --check`: PASS.
+- Scope limitation: local React component/test-renderer evidence only. No physical device, production runtime, deployed API, live backend, or HTTP-to-Mobile end-to-end acceptance is established.
+- No backend source, database schema, or database data was changed for this Mobile checkpoint.
+- **Package 1 remains IN PROGRESS.** This evidence does not establish full Package 1 or Release-1 acceptance.
+
+<!-- PACKAGE-1-MOBILE-BACKEND-RUNTIME-2026-12-18 -->
+### Package 1 — Mobile-test Backend runtime checkpoint (2026-12-18)
+
+- Report entity metadata correction: `Report.confirmedBy` now explicitly declares `varchar(128)` and nullable. The GitHub baseline at `c545cae` still contains the previous inferred column declaration; this correction is local and pending commit.
+- `report-block.qa-02.acceptance.spec.ts`: 1 suite, 33 tests PASS.
+- Backend TypeScript build check and `git diff --check`: PASS.
+- Mobile-test NestJS process started successfully on host port 5002. `/ops/health` returned HTTP 200.
+- MySQL and Redis reported healthy. Health aggregate remained `critical` because Qdrant was down (`fetch failed`).
+- `admin_user_blocks` table was missing in `yarsalam_mobile_test`; the expiry job logged SQL errors. No migration or schema mutation was performed.
+- Unauthenticated `/feed` and `/suggestions?limit=10` both returned HTTP 401. This verifies the auth boundary only, not authenticated API behavior or mobile acceptance.
+- Package 1 remains IN PROGRESS. Qdrant availability, test DB schema reconciliation, authenticated HTTP, and real mobile/emulator acceptance remain open.

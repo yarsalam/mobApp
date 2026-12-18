@@ -1250,3 +1250,38 @@ Coverage limitations:
 
 ### HTTP invalid-limit input coverage clarification
 - Explicit cases: `limit=abc`, `limit=`, and `limit=%20%20` (whitespace-only). All pass `undefined` to the service, preserving the service-owned default and clamp.
+
+<!-- PACKAGE-1-MOBILE-RETRY-WIRING-2026-12-18 -->
+## Package 1 — Mobile retry wiring coverage — 2026-12-18
+
+| Area | Verification | Result | Boundary |
+|---|---|---|---|
+| Feed retry callback | `FeedRetry.acceptance.test.tsx` | PASS | Mocked hook; verifies `refreshFeed` invocation |
+| Suggestions retry callback | `FeedRetry.acceptance.test.tsx` | PASS | Mocked hook; verifies `refetch` invocation |
+| Feed retry loading state | `FeedRetry.acceptance.test.tsx` | PASS | Mocked `isRefreshing=true`; component-level |
+| Suggestions retry loading state | `FeedRetry.acceptance.test.tsx` | PASS | Mocked `isFetching=true`; component-level |
+| LoadingWrapper request states | `LoadingWrapper.test.tsx` | **1 suite / 4 tests PASS** | Component-level |
+| Combined Mobile focused tests | Both suites | **2 suites / 8 tests PASS** | Local React test renderer |
+| Mobile TypeScript | `npx tsc --noEmit` | PASS | Static type check |
+| Mobile diff hygiene | `git diff --check` | PASS | Whitespace/conflict-marker check |
+
+Coverage limitations:
+- Retry callbacks are verified with mocked hooks; no real HTTP request is exercised by this suite.
+- No device/runtime, deployed API, or HTTP-to-Mobile end-to-end acceptance is established.
+- No live MySQL, Redis, or Qdrant acceptance is claimed.
+- Package 1 remains IN PROGRESS; no Release-1 approval or identifier promotion.
+
+<!-- PACKAGE-1-MOBILE-BACKEND-RUNTIME-2026-12-18 -->
+### Package 1 — Mobile-test Backend runtime coverage (2026-12-18)
+
+| Area | Evidence | Result | Remaining gap |
+|---|---|---|---|
+| Report entity metadata | Explicit nullable `varchar(128)` for `Report.confirmedBy` in local source | Corrected locally; pending remote commit | Remote baseline still old |
+| Report/Admin QA-02 | 1 Jest suite, 33 tests | PASS | Bounded suite only |
+| TypeScript build check | `tsc --noEmit --incremental false -p tsconfig.build.json` | PASS | Does not prove runtime dependencies |
+| Mobile-test API startup | NestJS startup log and `/ops/health` | HTTP 200; aggregate critical | Qdrant unavailable |
+| MySQL / Redis | Health endpoint | Healthy | `admin_user_blocks` missing from test DB |
+| Feed / Suggestions auth boundary | Unauthenticated GET requests | Both HTTP 401 | Authenticated API and mobile calls not tested |
+| Mobile acceptance | No authenticated emulator request | NOT RUN | Requires healthy dependencies and selected API base URL |
+
+Package 1 remains IN PROGRESS. No release approval is implied.

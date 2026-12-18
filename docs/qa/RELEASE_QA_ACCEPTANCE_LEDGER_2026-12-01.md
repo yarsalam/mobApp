@@ -2848,3 +2848,40 @@ Not verified by this ledger entry: live HTTP, real DB, Redis, Qdrant, or Mobile 
 
 ### HTTP invalid-limit input coverage clarification
 - Explicit cases: `limit=abc`, `limit=`, and `limit=%20%20` (whitespace-only). All pass `undefined` to the service, preserving the service-owned default and clamp.
+
+<!-- PACKAGE-1-MOBILE-RETRY-WIRING-2026-12-18 -->
+## 2026-12-18 — Package 1: Mobile Feed and Suggestions retry-wiring checkpoint
+
+### Executed evidence
+- Mobile command:
+  `npx jest --runInBand src/components/LoadingWrapper.test.tsx src/components/user/FeedRetry.acceptance.test.tsx`
+  - **2 suites passed; 8 tests passed.**
+  - `LoadingWrapper.test.tsx`: 4 tests covering initial skeleton, request error, successful empty state, and preservation of existing data after refresh failure.
+  - `FeedRetry.acceptance.test.tsx`: 4 tests covering Feed `refreshFeed`, Suggestions `refetch`, and loading presentation while each retry is fetching.
+- Mobile `npx tsc --noEmit`: PASS.
+- Mobile `git diff --check`: PASS.
+
+### Acceptance boundary and disposition
+- Retry tests use mocked hooks and React test renderer. They establish local component wiring, not real network or backend behavior.
+- No physical-device/runtime, deployed API, live JWT, MySQL, Redis, Qdrant, or HTTP-to-Mobile end-to-end acceptance is claimed.
+- No backend implementation, database deletion, or schema migration is part of this checkpoint.
+- **Package 1 remains IN PROGRESS.** No AI identifier promotion, Release-1 approval, or Full Acceptance is authorized.
+
+<!-- PACKAGE-1-MOBILE-BACKEND-RUNTIME-2026-12-18 -->
+### Package 1 — Mobile-test Backend runtime acceptance record (2026-12-18)
+
+Commands/evidence:
+- `npx jest --runInBand src/report-block/report-block.qa-02.acceptance.spec.ts` — 1 suite / 33 tests PASS.
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json` — PASS.
+- `git diff --check` — PASS.
+- `docker compose -f docker-compose.mobile-test.yml restart mobile-test-backend` — container remained running; NestJS logged successful startup.
+- `GET /ops/health` — HTTP 200, aggregate `critical`; MySQL and Redis healthy, Qdrant down.
+- Unauthenticated `GET /feed` and `GET /suggestions?limit=10` — HTTP 401 each.
+
+Defects / limitations:
+- Qdrant container was exited; FeatureStore initialization failed with `fetch failed`.
+- Mobile-test database lacks `admin_user_blocks`; expiry job logged table-not-found errors. No DB mutation or migration was performed.
+- Authenticated API calls and actual emulator/mobile acceptance have not been performed.
+- Local `Report.confirmedBy` metadata fix is not yet committed to GitHub.
+
+Disposition: Package 1 IN PROGRESS. These checks do not constitute release approval.

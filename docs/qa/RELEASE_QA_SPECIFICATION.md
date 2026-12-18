@@ -1847,3 +1847,36 @@ Not covered: live API/HTTP flow, real database persistence, Redis locking/cache 
 
 ### HTTP invalid-limit input coverage clarification
 - Explicit cases: `limit=abc`, `limit=`, and `limit=%20%20` (whitespace-only). All pass `undefined` to the service, preserving the service-owned default and clamp.
+
+<!-- PACKAGE-1-MOBILE-RETRY-WIRING-2026-12-18 -->
+## Package 1 — Mobile Feed and Suggestions retry wiring — 2026-12-18
+
+### Verified behavior
+- Feed retry calls `refreshFeed`; the component uses `isRefreshing` to show loading while a request is in flight.
+- Suggestions retry calls `refetch`; the component uses `isFetching` to show loading while a request is in flight.
+- With no existing data, the loading state takes precedence over the stale request error during retry.
+- Existing content is preserved when data is already available.
+- Focused Mobile tests: **2/2 suites, 8/8 tests PASS** (`LoadingWrapper.test.tsx` and `FeedRetry.acceptance.test.tsx`).
+- Mobile TypeScript check (`npx tsc --noEmit`): PASS.
+- Mobile `git diff --check`: PASS.
+
+### Test boundaries
+- The retry acceptance suite uses mocked hooks and React test renderer; it verifies component wiring, not real network requests.
+- No physical-device/runtime rendering, live authentication, deployed API, database, Redis, Qdrant, or HTTP-to-Mobile end-to-end acceptance is claimed.
+- This checkpoint changes no backend implementation or database state.
+- Package 1 remains IN PROGRESS; no AI identifier promotion or Release-1 / Full Acceptance approval is implied.
+
+<!-- PACKAGE-1-MOBILE-BACKEND-RUNTIME-2026-12-18 -->
+### Package 1 — Mobile-test Backend runtime checkpoint (2026-12-18)
+
+Evidence:
+- `Report.confirmedBy` has an explicit nullable `varchar(128)` TypeORM declaration in the local working tree. Remote baseline `c545cae` has not yet received this change.
+- `npx jest --runInBand src/report-block/report-block.qa-02.acceptance.spec.ts`: 1 suite / 33 tests PASS.
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: PASS.
+- `git diff --check`: PASS.
+- Mobile-test Backend started successfully; `GET /ops/health` returned 200. MySQL and Redis were healthy.
+- Overall health was `critical` because Qdrant was unavailable. The scheduled admin block expiry job reported missing table `admin_user_blocks` in the mobile-test database.
+- Unauthenticated Feed and Suggestions requests returned 401, confirming the JWT guard boundary only.
+
+Limitations:
+No authenticated Feed/Suggestions request, real mobile request, emulator acceptance, Qdrant-backed retrieval, or schema migration has been verified. Do not treat startup or unauthenticated 401 checks as release acceptance. Package 1 remains IN PROGRESS.
