@@ -529,3 +529,40 @@ Git also reported permission warnings for `private/user-images/12/` and `private
 - Package 1 remains in progress. The 4 suites / 16 tests PASS are bounded unit/mock/service-orchestration evidence only. AI-001 remains OPEN, AI-035 remains PARTIAL, and AI-004 remains OPEN. No Release-1 or Full Acceptance approval is implied.
 
 **Next execution:** finish the Package 0 Roadmap replacement and the focused dependency-graph review, then continue Package 1 on the existing Suggestions path. Do not restart completed source reviews or rerun the already reported 16 tests without a relevant code change.
+
+
+<!-- PACKAGE-1-SOURCE-AUDIT-ADDENDUM-2026-12-18 -->
+## 15. Package 1 source-audit checkpoint — 2026-12-18
+
+**Audited snapshot:** Backend `yarsalam/mobApp`, branch `fix/auth-device-verification-order-20261130`, commit `26405286d865e93491b839e3ed4910c2120983ac`. The developer reported no local changes in the six scoped Suggestion source/spec files. This does not certify the entire Backend worktree or the Mobile/Admin worktrees.
+
+### 15.1 Confirmed active Suggestions order
+
+`VectorSearchService.findCandidates()` → `RevenueScorerService.scoreBatch()` → `DiversityOptimizerService.optimizeWithMMR()` → `SuggestionService.enrichResults()` → Mobile `SuggestionsList`.
+
+The active retrieval path validates active account status and target gender for semantic, boosted and SQL-fallback candidates. However, the inspected `SuggestionService` applies block status, moderation via `canAppearInFeed()`, and optional city filtering inside `enrichResults()`, after Scorer and MMR. This violates Package 1's hard-constraints-before-ranking requirement: ineligible users can influence score ordering and diversity before being removed from the final response.
+
+The existing QA-01 mocked orchestration test verifies final filtering and MMR order, not that blocked/moderated/city-ineligible candidates are excluded before Scorer/MMR.
+
+### 15.2 Missing-data scoring gaps
+
+- RevenueScorer uses fallback match/response/purchase probabilities of 0.2/0.3/0.1 for missing or invalid values.
+- The feature entity defines these DB columns with default 0. The inspected metrics path can also return zero when a denominator is absent. Without explicit observation counts/provenance, an unobserved probability can be conflated with a measured zero.
+- Missing behavior/geo vectors can contribute neutral 0.5 fits; missing trust can fall back to 50; preference fit can substitute the profile vector.
+- Active score-weight normalization currently excludes personality only when pairwise personality eligibility is absent; other unavailable feature dimensions are not consistently removed from the denominator.
+- MMR constructs fixed-width base vectors with zero-filled optional segments and uses neutral 0.5 similarity when a base representation is unavailable. Add feature-aware missing-segment tests to ensure no artificial similarity/diversity.
+- Preserve the current invariant that personality affects a pair only when both users have eligible, finite, non-zero five-axis representations. Existing tests mock FeatureStore and do not prove live DB/Redis eligibility wiring.
+
+### 15.3 Carried-forward execution evidence
+
+The developer previously reported **4 suites / 16 tests PASS**: 3 suites / 12 tests for VectorSearch, RevenueScorer and MMR; plus 1 suite / 4 tests for mocked Feed/Suggestions orchestration. These are bounded Unit/Mock/service-orchestration results. No new tests or production-code changes were executed in this 2026-12-18 audit checkpoint.
+
+### 15.4 Package 1 exit work still required
+
+1. Move block, moderation and city hard constraints before RevenueScorer and MMR; add tests proving excluded candidates never reach either stage.
+2. Define observed-versus-unavailable probability semantics and remove fabricated fallback evidence.
+3. Include only actually available feature dimensions in score weighting; add tests for missing profile/preference/behavior/geo/trust/probability inputs.
+4. Add an independent invariant test proving purchase probability and LTV cannot alter compatibility/decision ranking.
+5. Re-run only affected focused suites and record exact output. Do not promote AI-001 or AI-035 based on the existing 16 tests.
+
+**Current disposition:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. Package 1 remains in progress. No Release-1 or Full Acceptance approval is implied.

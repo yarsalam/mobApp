@@ -1635,3 +1635,19 @@ The owner-approved package sequence is the release execution order; existing QA 
 - BFI-29 is mounted in Mobile Settings, but the inspected Backend Personality controller/module did not expose its questionnaire endpoints or persistence writer. Treat as bounded SOURCE GAP; keep BFI-29 provisional and `matchingEligible=false`. Hide/feature-gate the active card for Release-1 until its Backend contract and HTTP acceptance exist.
 
 **No status promotion:** AI-001 remains OPEN, AI-004 remains OPEN, AI-035 remains PARTIAL. Unit/service PASS does not close an identifier or authorize Release-1.
+
+
+<!-- PACKAGE-1-MATCHING-SOURCE-AUDIT-2026-12-18 -->
+## Package 1 — Source-audit findings and required implementation gates — 2026-12-18
+
+Audited `yarsalam/mobApp` branch `fix/auth-device-verification-order-20261130` at `26405286d865e93491b839e3ed4910c2120983ac`. The six scoped Suggestion source/spec files were reported clean locally; unrelated worktree state was not certified.
+
+1. **Hard constraints are currently late.** Retrieval filters active accounts and target gender, but `SuggestionService` applies block, moderation (`canAppearInFeed`) and optional city checks in `enrichResults()`, after RevenueScorer and MMR. Package 1 requires these hard constraints before ranking. QA-01's mocked output filtering is not evidence of pre-ranking exclusion.
+2. **Probability defaults need evidence semantics.** RevenueScorer uses 0.2/0.3/0.1 for invalid/missing match, response and purchase probabilities. The feature entity defaults these columns to zero, while metrics can emit zero when no denominator exists. Add explicit evidence/observation semantics before treating a zero as measured evidence or an absent value as a prior.
+3. **Optional feature weights need normalization.** Missing behavior/geo vectors can become neutral 0.5 fits; trust can default to 50; preference fit can substitute profile data. Current active-weight normalization excludes personality only. Define which dimensions are truly observed and normalize only over available evidence.
+4. **MMR needs missing-segment invariants.** Its base representation zero-fills optional segments to fixed width; unavailable base comparisons use neutral 0.5 similarity. Preserve the existing pairwise rule: personality affects a pair only when both users have eligible non-zero five-axis evidence. Add tests for missing ordinary features so zero-fill does not create artificial diversity/similarity.
+5. **Current bounded tests remain unchanged:** 4 suites / 16 tests PASS (3 suites / 12 tests for retrieval/scoring/MMR and 1 suite / 4 tests for mocked Feed/Suggestions orchestration). No new execution is claimed by this audit.
+
+**Required Package 1 acceptance additions:** assert blocked, moderated and city-ineligible candidates are removed before `scoreBatch` and MMR; assert absent/invalid probability and feature evidence does not silently become fabricated scoring input; independently test that changing purchase probability/LTV cannot change compatibility or decision ranking; retain pairwise personality tests.
+
+**Status:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No identifier promotion or release approval.

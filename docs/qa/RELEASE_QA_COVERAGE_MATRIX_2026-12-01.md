@@ -1035,3 +1035,21 @@ The focused tests use mocks. They do not establish live Redis/Qdrant integration
 - **Release-1 Mobile gate:** hide/feature-gate BFI-29 until its Backend API, persistence, consent and HTTP acceptance are available. Suggestions must continue to work without personality and must not penalize users who do not consent or have no validated assessment.
 
 These results do not establish deployed HTTP, real MySQL, live Redis/Qdrant, Python provider runtime, emulator acceptance or production ranking quality. No identifier status is upgraded by this update.
+
+
+<!-- PACKAGE-1-MATCHING-SOURCE-AUDIT-2026-12-18 -->
+## Package 1 — Additional source coverage gaps — 2026-12-18
+
+| Coverage area | Current source behavior | Result | Required evidence |
+|---|---|---|---|
+| Active-account and target-gender retrieval constraints | Applied during semantic/boost/SQL candidate retrieval | Source-reviewed | Existing bounded retrieval tests; live retrieval remains unverified |
+| Block, moderation and optional city hard constraints | Applied in `enrichResults()` after RevenueScorer and MMR | GAP | Test that each ineligible candidate is excluded before `scoreBatch` and MMR |
+| Missing match/response/purchase probability | RevenueScorer defaults to 0.2/0.3/0.1 | GAP | Evidence-aware missing-value policy and regression tests |
+| No-observation probability semantics | Entity columns default to zero; metrics may produce zero for no denominator | GAP | Distinguish observed zero from unavailable/no-denominator data |
+| Missing behavior/geo/trust/preference evidence | Neutral 0.5, default 50, or profile substitution can contribute | GAP | Available-feature-only weight normalization and missing-data tests |
+| MMR optional base segments | Fixed-width zero-filled segments; neutral similarity if base unavailable | GAP | Pairwise tests for missing ordinary features and no artificial diversity |
+| Pairwise personality | Personality used only when both vectors are finite, non-zero five-axis representations | Bounded PASS | Current tests mock FeatureStore; live eligibility wiring remains open |
+
+**Execution evidence:** unchanged at 4 suites / 16 tests PASS from 2026-12-17. This 2026-12-18 source audit did not execute new tests or modify production code.
+
+**Disposition:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. Existing test PASS scope is preserved; no HTTP, live DB/Redis/Qdrant, Mobile runtime or Release-1 acceptance is inferred.

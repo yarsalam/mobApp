@@ -2604,3 +2604,30 @@ The focused Jest tests use mocks and do not establish live Redis/Qdrant operatio
 - BFI-29 card is mounted in Mobile Settings and calls questionnaire GET/PATCH/POST hooks. The inspected Backend Personality controller/module did not expose matching questionnaire routes or a persistence writer; the whole-repository grep did not complete. BFI-29 remains provisional and `matchingEligible=false`. Gate the active card from Release-1 until the Backend contract and HTTP acceptance exist.
 
 **Disposition:** This entry records bounded Package 1 test evidence only. AI-001 remains OPEN, AI-035 remains PARTIAL, AI-004 remains OPEN. No production, Full Acceptance or Release-1 approval is implied.
+
+
+<!-- PACKAGE-1-MATCHING-SOURCE-AUDIT-2026-12-18 -->
+## Package 1 — Source audit checkpoint — 2026-12-18
+
+**Repository snapshot:** `yarsalam/mobApp`, branch `fix/auth-device-verification-order-20261130`, base HEAD `26405286d865e93491b839e3ed4910c2120983ac`.
+**Local scoped status:** developer-reported `git status` and unstaged/cached diffs were empty for the six scoped Suggestion source/spec files. This is not a full-worktree cleanliness claim.
+
+### New source findings (no code change/test run in this checkpoint)
+- The active SuggestionService order is retrieval → RevenueScorer → MMR → enrichment. Active status and target gender are checked during retrieval, but block, moderation and optional city constraints are applied in enrichment after scoring/MMR. This is a Package 1 ordering gap.
+- QA-01's 4 passing mocked orchestration tests assert final filtering and order; they do not assert that hard-ineligible candidates never reach RevenueScorer/MMR.
+- RevenueScorer fallback probabilities remain 0.2/0.3/0.1. The entity defaults probability fields to zero, and metrics can yield zero with no denominator; no observation-count/provenance field was established in the inspected entity.
+- Missing behavior/geo inputs can contribute neutral 0.5; missing trust can default to 50; preference can fall back to profile. Active weight normalization currently excludes personality only.
+- MMR zero-fills optional base-vector segments and uses 0.5 for unavailable base comparisons. Pairwise personality use remains gated on both users having valid non-zero five-axis vectors; its unit tests use mocked FeatureStore.
+
+### Previously executed evidence (carried forward; not rerun)
+- VectorSearch + RevenueScorer + MMR: 3 suites / 12 tests PASS.
+- Feed/Suggestions QA-01 orchestration: 1 suite / 4 tests PASS.
+- Aggregate: **4 suites / 16 tests PASS**, Unit/Mock and mocked service orchestration only.
+
+### Required next actions within Package 1
+1. Apply block/moderation/city hard constraints before Scorer and MMR, preserving eligible-candidate order.
+2. Establish explicit missing/observed semantics for probabilities and optional features; normalize weights over actual evidence only.
+3. Add tests for pre-ranking exclusions, absent feature dimensions, observed-zero vs unavailable probability, and purchase-probability/LTV ranking separation.
+4. Rerun only the affected focused suites, then record exact output before updating status.
+
+**Disposition:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No new PASS, no code implementation claimed, no Release-1 approval.

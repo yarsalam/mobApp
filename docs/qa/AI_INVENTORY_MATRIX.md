@@ -250,3 +250,31 @@ The focused tests use mocks. They do not establish live Redis/Qdrant integration
 - BFI-29 remains provisional, not Tier-C validated, and `matchingEligible: false`. Hide/feature-gate the active card for Release-1 until Backend API, persistence and HTTP acceptance are complete.
 
 **Status disposition:** AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. No historical PASS is upgraded and no Release-1 approval is implied.
+
+
+<!-- PACKAGE-1-MATCHING-SOURCE-AUDIT-2026-12-18 -->
+## Package 1 — Matching source-audit checkpoint — 2026-12-18
+
+**Audited repository snapshot:** `yarsalam/mobApp`, branch `fix/auth-device-verification-order-20261130`, base `26405286d865e93491b839e3ed4910c2120983ac`. The developer confirmed that the six scoped Suggestion source/spec files had no local tracked or staged changes at this checkpoint; this does not certify the entire Backend worktree as clean.
+
+### Confirmed active path and ordering defect
+- Active flow: candidate retrieval → `RevenueScorerService.scoreBatch()` → `DiversityOptimizerService.optimizeWithMMR()` → `SuggestionService.enrichResults()`.
+- Retrieval validates active account status and target gender for semantic, boosted and SQL-fallback candidates.
+- The inspected `SuggestionService` applies block status, `canAppearInFeed()` moderation checks and the optional city filter inside `enrichResults()`, **after scoring and MMR**. These candidates can therefore affect ranking/diversity before being removed from the response.
+- Existing QA-01 verifies filtered output/order with mocks; it does not prove hard constraints are applied before Scorer/MMR.
+
+### Missing-data and scoring findings
+- RevenueScorer substitutes 0.2/0.3/0.1 for missing or invalid match/response/purchase probabilities.
+- The feature entity defines probability columns with database default 0. The metrics writer also uses zero when a denominator is absent; without explicit observation/denominator provenance, an unobserved rate can be indistinguishable from an observed zero.
+- Missing behavior/geo vectors can contribute neutral 0.5 similarity values; missing trust can fall back to 50. Preference fit falls back to the profile vector when preference data is absent.
+- The scorer's active-weight normalization currently removes only the personality weight when pairwise personality eligibility is false; other unavailable feature dimensions are not consistently removed from the denominator.
+- MMR builds fixed-width base representations with zero-filled optional segments and uses neutral 0.5 similarity when a base representation is unavailable. The exact missing-segment influence needs explicit policy and regression coverage.
+
+### Personality and evidence boundary
+- Personality is not used in active semantic retrieval. Scorer/MMR use FeatureStore-provided vectors, and pairwise personality influence is enabled only when both vectors contain finite, non-zero five-axis values.
+- Existing Scorer/MMR tests mock FeatureStore; they do not prove live DB/Redis eligibility enforcement.
+- Previously reported **4 suites / 16 tests PASS** remain the only Package 1 execution evidence in this checkpoint. No new tests or code changes are claimed here.
+
+**Next Package 1 work:** move block/moderation/city hard filters ahead of scoring and MMR; define evidence-aware scoring for absent probability/vector/trust inputs; add regression tests proving excluded candidates never reach Scorer/MMR and missing inputs do not become fabricated score evidence.
+
+**Disposition unchanged:** AI-001 OPEN; AI-035 PARTIAL; AI-004 OPEN. No Release-1 or Full Acceptance approval.
