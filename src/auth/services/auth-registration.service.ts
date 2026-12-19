@@ -7,6 +7,7 @@ import {
   InternalServerErrorException,
   Logger,
   ForbiddenException,
+  ConflictException,
 } from '@nestjs/common';
 import { performance } from 'perf_hooks';
 import { Request } from 'express';
@@ -32,6 +33,7 @@ import { EventType } from 'src/user-event/type/event-type.enum';
 type InternalUpdateData = Partial<UpdateUserDto> & {
   password?: string;
   isCompleted?: boolean;
+  status?: 'active' | 'suspended' | 'resigned' | 'admin_blocked';
 };
 @Injectable()
 export class AuthRegistrationService {
@@ -67,15 +69,17 @@ export class AuthRegistrationService {
       );
       t = mark('findByPhone', t);
 
-      if (existingUser?.status === 'admin_blocked') {
-        throw new ForbiddenException('حساب شما مسدود شده است');
+      if (existingUser && existingUser.status !== null) {
+        throw new ForbiddenException('وضعیت حساب اجازه ادامه ثبت‌نام را نمی‌دهد');
       }
-
-      if (existingUser?.isCompleted) {
+      if (existingUser?.isCompleted === true) {
         throw new HttpException(
           { message: 'این شماره قبلاً ثبت‌نام کرده.', code: 'EXISTING_USER' },
           HttpStatus.CONFLICT,
         );
+      }
+      if (existingUser && existingUser.isCompleted !== false) {
+        throw new ForbiddenException('حساب در وضعیت مجاز برای ادامه ثبت‌نام نیست');
       }
 
       // ── ۲) create یا update user ─────────────────────────────────────
@@ -212,84 +216,116 @@ export class AuthRegistrationService {
     }
   }
 
-async completeVerification(
-  phone: string,
-  channel: 'whatsapp' | 'telegram',
-  clientDeviceId: string,
-) {
-  if (!phone || !['whatsapp', 'telegram'].includes(channel)) {
-    throw new BadRequestException('شماره یا کانال تأیید معتبر نیست');
-  }
-
-  const user = await this.usersService.findByPhone(phone);
-  if (!user || user.isCompleted) {
-    throw new UnauthorizedException('مرحله ثبت‌نام معتبر نیست');
-  }
-
-  if (user.status === 'admin_blocked') {
-    throw new ForbiddenException('حساب شما مسدود شده است');
-  }
-
-  const phoneStatus = await this.userPhonesService.getOwnedPhoneStatus(
-    user.id,
-    phone,
-  );
-
-  const alreadyVerified = phoneStatus.isVerified;
-
-  if (!alreadyVerified) {
-    const verified =
-      channel === 'whatsapp'
-        ? await this.whatsappService.isVerified(phone)
-        : await this.telegramService.isVerified(phone);
-
-    if (!verified) {
-      throw new UnauthorizedException('تأیید هنوز انجام نشده است');
+  async completeVerification(
+    phone: string,
+    channel: 'whatsapp' | 'telegram',
+    clientDeviceId: string,
+    deliveryAttempted = false,
+  ) {
+    if (
+      !phone ||
+      !['whatsapp', 'telegram'].includes(channel) ||
+      typeof deliveryAttempted !== 'boolean'
+    ) {
+      throw new BadRequestException('اطلاعات تأیید شماره معتبر نیست');
     }
-  }
 
-  const device = await this.userDeviceService.findByClientDeviceId(
-    user.id,
-    clientDeviceId,
-  );
+    const user = await this.usersService.findByPhone(phone);
+    if (!user) {
+      throw new UnauthorizedException('مرحله ثبت‌نام معتبر نیست');
+    }
+    if (user.status !== null || user.isCompleted !== false) {
+      throw new ForbiddenException('وضعیت حساب اجازه ادامه ثبت‌نام را نمی‌دهد');
+    }
 
-  if (!device) {
-    throw new BadRequestException('دستگاه ثبت‌نام معتبر نیست');
-  }
-
-  if (!alreadyVerified) {
-    await this.userPhonesService.markAsVerified(user.id, phone);
-  }
-
-  await Promise.all([
-    this.devicePhoneService.logEvent({
-      device,
+    const phoneStatus = await this.userPhonesService.getOwnedPhoneStatus(
+      user.id,
       phone,
-      event: DevicePhoneEvent.VERIFIED,
-      verified: true,
-    }),
-    this.userEventService.log({
-      userId: user.id,
-      type: EventType.APP_OPEN,
-      metadata: { via: 'verification', channel },
-    }),
-    this.redis.del(`tg:verified:${phone}`),
-  ]);
+    );
 
-  const token = this.jwtService.sign(
-    {
-      sub: user.id,
-      phone,
-      purpose: 'registration',
-      phoneVerified: true,
-    },
-    { expiresIn: '30m' },
-  );
+    const alreadyVerified = phoneStatus.isVerified;
+    let deliveryVerified = alreadyVerified;
 
-  return { message: 'تأیید با موفقیت انجام شد', token };
-}
+    if (!deliveryVerified) {
+      deliveryVerified =
+        channel === 'whatsapp'
+          ? await this.whatsappService.isVerified(phone)
+          : await this.telegramService.isVerified(phone);
+    }
 
+    // Only WhatsApp has the user-confirmed send-attempt fallback.
+    // Telegram verification remains strict.
+    const acceptedSendAttempt =
+      channel === 'whatsapp' && deliveryAttempted === true;
 
+    if (!deliveryVerified && !acceptedSendAttempt) {
+      throw new UnauthorizedException('تأیید یا تلاش ارسال ثبت نشده است');
+    }
+
+    const device = await this.userDeviceService.findByClientDeviceId(
+      user.id,
+      clientDeviceId,
+    );
+    if (!device) {
+      throw new BadRequestException('دستگاه ثبت‌نام معتبر نیست');
+    }
+
+    // Product decision: both a confirmed delivery and a user-confirmed
+    // WhatsApp send attempt are accepted as verified for registration.
+    // Both successful delivery and an explicitly confirmed WhatsApp
+    // send attempt accept the registration phone in the product flow.
+    await this.userPhonesService.markAsRegistrationAccepted(user.id, phone);
+
+    await Promise.all([
+      ...(deliveryVerified
+        ? [
+            this.devicePhoneService.logEvent({
+              device,
+              phone,
+              event: DevicePhoneEvent.VERIFIED,
+              verified: true,
+            }),
+          ]
+        : []),
+      this.userEventService.log({
+        userId: user.id,
+        type: EventType.APP_OPEN,
+        metadata: {
+          via: 'verification',
+          channel,
+          phoneAccepted: true,
+          verificationBasis: deliveryVerified
+            ? 'delivery_confirmed'
+            : 'send_attempt_confirmed',
+        },
+      }),
+      ...(channel === 'telegram'
+        ? [this.redis.del(`tg:verified:${phone}`)]
+        : []),
+    ]);
+
+    const token = this.jwtService.sign(
+      {
+        sub: user.id,
+        phone,
+        purpose: 'registration',
+        phoneVerified: deliveryVerified,
+        phoneVerificationBasis: deliveryVerified
+          ? 'delivery_confirmed'
+          : 'send_attempt_confirmed',
+      },
+      { expiresIn: '30m' },
+    );
+
+    return {
+      message: 'مرحله ثبت‌نام آماده تکمیل پروفایل است',
+      token,
+      phoneVerified: deliveryVerified,
+      verificationBasis: deliveryVerified
+        ? 'delivery_confirmed'
+        : 'send_attempt_confirmed',
+    };
+  }
 
   async completeProfile(dto: CompleteProfileDto, userFromReq: any) {
     try {
@@ -303,8 +339,18 @@ async completeVerification(
 			}
       const user = await this.usersService.findById(userId);
       if (!user) throw new UnauthorizedException('کاربر یافت نشد');
-      if (user?.status === 'admin_blocked') {
-        throw new ForbiddenException('حساب شما مسدود شده است');
+      if (user.status !== null || user.isCompleted !== false) {
+        throw new ForbiddenException(
+          'حساب در وضعیت مجاز برای تکمیل ثبت‌نام نیست',
+        );
+      }
+      if (
+        user.status !== null && user.status !== undefined
+      ) {
+        throw new ForbiddenException('وضعیت حساب اجازه تکمیل پروفایل را نمی‌دهد');
+      }
+      if (user.isCompleted) {
+        throw new ForbiddenException('پروفایل قبلاً تکمیل شده است');
       }
       const changedFields: string[] = [];
       if (dto.nickname !== undefined) changedFields.push('nickname');
@@ -350,6 +396,7 @@ async completeVerification(
         values_partner: dto.values_partner,
         hobbies_partner: dto.hobbies_partner,
         isCompleted: true,
+        status: 'active',
       };
 
       if (dto.password?.trim()) {
@@ -362,9 +409,9 @@ async completeVerification(
         changedFields.push('acquisitionSource');
       }
 
-      const updatedUser = await this.usersService.update(userId, updateData);
+      const updatedUser = await this.usersService.completeRegistrationProfile(userId, updateData);
       if (!updatedUser)
-        throw new InternalServerErrorException('به‌روزرسانی ناموفق');
+        throw new ConflictException('وضعیت حساب تغییر کرده یا ثبت‌نام قبلاً تکمیل شده است');
 
       const events: Promise<any>[] = [
         this.phaseService.learnFromFeedback(userId, 'profile_completed'),

@@ -37,12 +37,17 @@ export class AuthLoginService {
       throw new ForbiddenException('حساب شما مسدود شده است');
     }
 
+
     if (!user.password) {
       throw new UnauthorizedException('برای این کاربر رمز ثبت نشده است');
     }
 
     const isValid = await bcrypt.compare(password, user.password);
     if (!isValid) throw new UnauthorizedException('رمز عبور اشتباه است');
+
+    if (user.status !== 'active' || user.isCompleted !== true) {
+      throw new UnauthorizedException('حساب کاربری فعال و تکمیل‌شده نیست');
+    }
 
     const payload = { sub: user.id, phone: user.phone };
     const token = this.jwtService.sign(payload, { expiresIn: '30d' });

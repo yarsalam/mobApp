@@ -71,6 +71,7 @@ export class FeedCandidateService {
         id: In(uniqueIds),
         gender: targetGender,
         status: 'active',
+        isCompleted: true,
       },
       select: ['id', 'canSendMessage', 'restrictedUntil'],
     });
@@ -205,6 +206,7 @@ export class FeedCandidateService {
       where: {
         id: In(uniqueIds),
         status: 'active',
+        isCompleted: true,
       },
       relations: ['userImages', 'boost'],
     });

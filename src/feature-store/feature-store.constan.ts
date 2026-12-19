@@ -1,6 +1,7 @@
 export const CACHE_KEY_PREFIX = 'feature_snapshot';
 
-export const QDRANT_COLLECTION = 'user_vectors';
+// A new retrieval collection excludes personality dimensions entirely. The legacy collection is left intact for rollback/audit.
+export const QDRANT_COLLECTION = 'user_vectors_v2_no_personality';
 
 // ─────────────────────────────────────────────────────────────
 // Vector dimensions
@@ -43,7 +44,8 @@ export const SEGMENT_WEIGHTS = {
   preference: Math.sqrt(0.35),
 
   behavior: Math.sqrt(0.2),
-  personality: Math.sqrt(0.1),
+  // Personality is excluded from retrieval; it is used only by pairwise scoring.
+  personality: 0,
   geo: Math.sqrt(0.05),
 } as const;
 
@@ -113,4 +115,6 @@ export const GEO_LNG = {
   max: 64,
 };
 
-export const QDRANT_SEMANTIC_COLLECTION = 'user_semantic_vectors_384';
+// Versioned collection: v2 adds relationship goals and partner-value preferences.
+// The legacy collection is intentionally retained for rollback.
+export const QDRANT_SEMANTIC_COLLECTION = 'user_semantic_vectors_384_v2';

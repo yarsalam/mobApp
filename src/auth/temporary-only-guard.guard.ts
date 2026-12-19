@@ -14,6 +14,13 @@ export class TemporaryOnlyGuard extends AuthGuard('jwt') {
       );
     }
 
+    if (
+      user.accountStatus !== null ||
+      user.accountCompleted !== false
+    ) {
+      throw new UnauthorizedException('مرحله ثبت‌نام معتبر نیست');
+    }
+
     return user;
   }
 }

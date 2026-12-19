@@ -1,18 +1,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { User } from '../../users/entities/user.entity';
 import { QdrantClient } from '@qdrant/js-client-rest';
 import Redis from 'ioredis';
 
-import { UserFeatureSnapshot } from '../../feature-store/entities/user-feature.entity';
 import { BoostQueueService } from '../../redis/boost-queue.service';
-import { User } from '../../users/entities/user.entity';
 
 import { REDIS_CLIENT } from 'src/redis/redis.constants';
 import { QDRANT_CLIENT } from 'src/qdrant/qdrant.provider';
-import { FeatureStoreService } from 'src/feature-store/feature-store.service';
 import {
-  QDRANT_COLLECTION,
   QDRANT_SEMANTIC_COLLECTION,
 } from 'src/feature-store/feature-store.constan';
 
@@ -26,9 +23,6 @@ export class VectorSearchService {
   private readonly logger = new Logger(VectorSearchService.name);
 
   constructor(
-    @InjectRepository(UserFeatureSnapshot)
-    private readonly featureRepo: Repository<UserFeatureSnapshot>,
-
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
 
@@ -39,7 +33,6 @@ export class VectorSearchService {
     private readonly qdrant: QdrantClient,
 
     private readonly boostQueue: BoostQueueService,
-    private readonly featureStore: FeatureStoreService,
     private readonly semanticEmbedding: SemanticEmbeddingService,
   ) {}
 
@@ -54,10 +47,8 @@ export class VectorSearchService {
 
     const safeLimit = Math.max(1, Math.min(Math.floor(limit), 500));
 
-    // Personality is deliberately excluded from candidate retrieval.
-    // Legacy Qdrant merged vectors may contain stale personality segments and
-    // cannot enforce reciprocal consent. Personality is applied only later by
-    // RevenueScorerService after checking both users' current eligibility.
+    // Candidate retrieval uses semantic vectors and validated boosts.
+    // Personality is excluded; pairwise scoring checks current eligibility.
     const retrievalLimit = Math.min(Math.max(safeLimit * 5, 100), 500);
 
     const [boostedIds, semanticIds] = await Promise.all([
@@ -86,115 +77,6 @@ export class VectorSearchService {
     return this.uniqueIds([...merged, ...fallbackIds])
       .filter((id) => id !== userId)
       .slice(0, safeLimit);
-  }
-
-  private async findSimilarUsers(
-    searchVector: number[],
-    limit: number,
-    excludeUserId: number,
-    targetGender?: string,
-  ): Promise<number[]> {
-    const genderKey = targetGender ?? 'any';
-    const cacheKey = `similar:${excludeUserId}:${genderKey}:${limit}`;
-
-    /*
-     * Redis صرفاً cache است؛ وضعیت فعال بودن کاربران
-     * در هر بار خواندن cache دوباره از دیتابیس بررسی می‌شود.
-     */
-    try {
-      const cached = await this.redis.get(cacheKey);
-
-      if (cached) {
-        try {
-          const parsed: unknown = JSON.parse(cached);
-
-          if (
-            Array.isArray(parsed) &&
-            parsed.every((id) => Number.isSafeInteger(id) && id > 0)
-          ) {
-            const cachedIds = this.uniqueIds(parsed as number[]).filter(
-              (id) => id !== excludeUserId,
-            );
-
-            const validated = await this.validateActiveUsers(
-              cachedIds,
-              targetGender,
-            );
-
-            if (validated.length > 0) {
-              return validated.slice(0, limit);
-            }
-          }
-
-          await this.redis.del(cacheKey);
-        } catch {
-          await this.redis.del(cacheKey);
-        }
-      }
-    } catch (error) {
-      this.logger.warn(
-        `Redis candidate cache unavailable: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-    }
-
-    try {
-      const must: Array<Record<string, unknown>> = [];
-
-      if (targetGender) {
-        must.push({
-          key: 'gender',
-          match: { value: targetGender },
-        });
-      }
-
-      const result = await this.qdrant.query(QDRANT_COLLECTION, {
-        query: searchVector,
-        limit: Math.min(limit + 1, 500),
-        filter: {
-          must,
-          must_not: [
-            {
-              key: 'userId',
-              match: { value: excludeUserId },
-            },
-          ],
-        },
-        with_payload: false,
-      });
-
-      /*
-       * ترتیب Qdrant بر اساس شباهت است؛ بنابراین فقط
-       * duplicateها حذف می‌شوند و ترتیب رتبه حفظ می‌شود.
-       */
-      const ids = this.uniqueIds(
-        result.points
-          .map((item) => Number(item.id))
-          .filter(
-            (id) => Number.isSafeInteger(id) && id > 0 && id !== excludeUserId,
-          ),
-      );
-
-      if (ids.length === 0) {
-        await this.cacheIds(cacheKey, []);
-        return [];
-      }
-
-      const activeIds = await this.validateActiveUsers(ids, targetGender);
-
-      await this.cacheIds(cacheKey, activeIds);
-
-      return activeIds.slice(0, limit);
-    } catch (error) {
-      this.logger.error(
-        'Qdrant candidate retrieval failed',
-        error instanceof Error ? error.stack : String(error),
-      );
-
-      // fallback در findCandidates اجرا خواهد شد.
-      return [];
-    }
   }
 
   private async validateActiveUsers(
@@ -319,50 +201,6 @@ export class VectorSearchService {
     ];
   }
 
-  private normalizeVector(
-    vector: number[] | undefined,
-    dimension: number,
-  ): number[] {
-    const result = (Array.isArray(vector) ? vector : [])
-      .slice(0, dimension)
-      .map((value) => (Number.isFinite(value) ? value : 0));
-
-    while (result.length < dimension) {
-      result.push(0);
-    }
-
-    return result;
-  }
-
-  private buildProfileVectorFromUser(user: User): number[] {
-    const birthYear = user.birth_year
-      ? Number.parseInt(String(user.birth_year), 10)
-      : 0;
-
-    let age = 0;
-
-    if (birthYear > 1300 && birthYear < 1420) {
-      age = new Date().getFullYear() - (birthYear + 621);
-    } else if (birthYear > 1900) {
-      age = new Date().getFullYear() - birthYear;
-    }
-
-    age = Math.max(0, Math.min(100, age));
-
-    return [
-      user.city ? 1 : 0,
-      age / 100,
-      Math.min((user.aboutme?.length ?? 0) / 500, 1),
-      Math.min((user.hobbies_self?.length ?? 0) / 10, 1),
-      Math.min((user.values_self?.length ?? 0) / 5, 1),
-      user.isFaceVerified ? 1 : 0,
-      (user.trustScore ?? 50) / 100,
-      user.gender === 'male' ? 1 : 0,
-      user.marital ? 1 : 0,
-      user.education ? 1 : 0,
-    ];
-  }
-
   private async findSemanticUsers(
     userId: number,
     limit: number,
@@ -377,6 +215,9 @@ export class VectorSearchService {
           'aboutme',
           'hobbies_self',
           'values_self',
+          'partner_about',
+          'hobbies_partner',
+          'values_partner',
           'city',
           'education',
         ],

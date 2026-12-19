@@ -8,9 +8,7 @@ interface ScoredItem {
 
 interface FeatureRepresentation {
   baseVector: number[];
-  personalityVector: number[];
   baseAvailable: boolean;
-  personalityAvailable: boolean;
 }
 
 @Injectable()
@@ -56,9 +54,7 @@ export class DiversityOptimizerService {
       if (!snapshot) {
         representations.set(id, {
           baseVector: [],
-          personalityVector: [],
           baseAvailable: false,
-          personalityAvailable: false,
         });
         continue;
       }
@@ -92,12 +88,10 @@ export class DiversityOptimizerService {
         const relevance = this.normalizeScore(candidate.score, rankedItems);
 
         let maxSimilarity = 0;
+        let hasComparableRepresentation = false;
 
-        /*
-         * اگر ویژگی‌های یکی از دو کاربر موجود نباشد،
-         * شباهت را صفر فرض نمی‌کنیم که تنوع مصنوعی ایجاد شود؛
-         * برای آن مقایسه از مقدار خنثی استفاده می‌کنیم.
-         */
+        // Missing representations contribute no diversity signal; do not
+        // manufacture a neutral 0.5 similarity for absent evidence.
         for (const selectedItem of selected) {
           const selectedRepresentation = representations.get(
             Number(selectedItem.id),
@@ -107,41 +101,27 @@ export class DiversityOptimizerService {
             !candidateRepresentation?.baseAvailable ||
             !selectedRepresentation?.baseAvailable
           ) {
-            maxSimilarity = Math.max(maxSimilarity, 0.5);
             continue;
           }
 
-          // Personality affects pairwise diversity only when BOTH users
-          // have a valid, non-zero personality representation.
-          const bothPersonalityEligible =
-            candidateRepresentation.personalityAvailable &&
-            selectedRepresentation.personalityAvailable;
-
-          const candidateVector = bothPersonalityEligible
-            ? [
-                ...candidateRepresentation.baseVector,
-                ...candidateRepresentation.personalityVector,
-              ]
-            : candidateRepresentation.baseVector;
-
-          const selectedVector = bothPersonalityEligible
-            ? [
-                ...selectedRepresentation.baseVector,
-                ...selectedRepresentation.personalityVector,
-              ]
-            : selectedRepresentation.baseVector;
-
+          // MMR uses base features only. Personality is handled by
+          // pairwise relevance scoring after eligibility and consent checks.
           const similarity = this.cosineSimilarity(
-            candidateVector,
-            selectedVector,
+            candidateRepresentation.baseVector,
+            selectedRepresentation.baseVector,
           );
 
+          hasComparableRepresentation = true;
           maxSimilarity = Math.max(maxSimilarity, similarity);
         }
 
-        const diversity = 1 - maxSimilarity;
-
-        const mmr = safeLambda * relevance + (1 - safeLambda) * diversity;
+        const diversity = hasComparableRepresentation
+          ? 1 - maxSimilarity
+          : null;
+        const mmr =
+          diversity === null
+            ? relevance
+            : safeLambda * relevance + (1 - safeLambda) * diversity;
 
         if (mmr > bestMMR) {
           bestMMR = mmr;
@@ -237,26 +217,12 @@ export class DiversityOptimizerService {
     const behavior = this.normalizeVector(snapshot.behaviorVector, 5);
     const geo = this.normalizeVector(snapshot.geoVector, 2);
 
-    const rawPersonality = snapshot.personalityVector;
-    const personalityAvailable =
-      Array.isArray(rawPersonality) &&
-      rawPersonality.length === 5 &&
-      rawPersonality.every(
-        (value) => typeof value === 'number' && Number.isFinite(value),
-      ) &&
-      rawPersonality.some((value) => value !== 0);
-
-    const personalityVector = personalityAvailable
-      ? [...rawPersonality]
-      : [];
-
+    // Personality is intentionally excluded from MMR diversity.
     const baseVector = [...profile, ...preference, ...behavior, ...geo];
 
     return {
       baseVector,
-      personalityVector,
       baseAvailable: baseVector.some((value) => value !== 0),
-      personalityAvailable,
     };
   }
 

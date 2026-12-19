@@ -52,6 +52,7 @@ export class RevenueScorerService {
   async scoreBatch(
     userId: number,
     candidateIds: number[],
+    _semanticScores: Map<number, number> = new Map(),
   ): Promise<RevenueScore[]> {
     const safeUserId = Number(userId);
 
@@ -101,6 +102,7 @@ export class RevenueScorerService {
 
     const eligibleCandidateIds = uniqueCandidateIds.filter((candidateId) =>
       this.prepareSnapshot(featuresMap.get(candidateId)),
+
     );
 
     if (eligibleCandidateIds.length === 0) return [];
@@ -122,6 +124,8 @@ export class RevenueScorerService {
           );
 
           const personalityEligible =
+            userFeatures.personalityMatchingEligible === true &&
+            candidate.personalityMatchingEligible === true &&
             this.hasPersonalityEvidence(userFeatures.personalityVector) &&
             this.hasPersonalityEvidence(candidate.personalityVector);
 
@@ -152,7 +156,7 @@ export class RevenueScorerService {
             { value: geoFit, weight: 0.1 },
           ];
 
-          const totalFeatureWeight = 0.85;
+          const totalFeatureWeight = personalityFit === null ? 0.70 : 0.85;
           const availableWeight = weightedFeatures.reduce(
             (total, feature) =>
               feature.value === null ? total : total + feature.weight,
@@ -283,6 +287,24 @@ export class RevenueScorerService {
     };
   }
 
+  private hasUsableVector(vector: number[], expectedLength: number): boolean {
+    return (
+      Array.isArray(vector) &&
+      vector.length === expectedLength &&
+      vector.every(Number.isFinite) &&
+      vector.some((value) => value !== 0)
+    );
+  }
+
+  private isProbability(value: unknown): value is number {
+    return (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      value >= 0 &&
+      value <= 1
+    );
+  }
+
   private calculateMutualPreferenceFit(
     user: UserFeatureSnapshot,
     candidate: UserFeatureSnapshot,
@@ -352,17 +374,16 @@ export class RevenueScorerService {
   }
 
   private vectorAgreement(a: number[], b: number[]): number {
-    if (!a.length || !b.length) return 0.5;
+    if (
+      a.length !== 5 ||
+      b.length !== 5 ||
+      !a.every(Number.isFinite) ||
+      !b.every(Number.isFinite)
+    ) {
+      return 0;
+    }
 
-    // All-zero personality segment means no validated questionnaire evidence.
-    // Treat the missing comparison neutrally instead of rewarding two unknowns.
-    const hasUsableValues = (vector: number[]) =>
-      vector.some((value) => Number.isFinite(value) && value !== 0);
-    if (!hasUsableValues(a) || !hasUsableValues(b)) return 0.5;
-
-    const length = Math.min(a.length, b.length);
-
-    if (length === 0) return 0.5;
+    const length = 5;
 
     let totalDifference = 0;
 
@@ -410,12 +431,17 @@ export class RevenueScorerService {
     availableWeight: number,
     totalWeight: number,
   ): number {
-    if (!Number.isFinite(availableWeight) || totalWeight <= 0) {
+    if (
+      !Number.isFinite(availableWeight) ||
+      !Number.isFinite(totalWeight) ||
+      totalWeight <= 0
+    ) {
       return 0;
     }
 
-    // Confidence is the weighted coverage of available relationship evidence.
+    // Confidence is weighted coverage of the evidence actually available.
     return this.clamp(availableWeight / totalWeight, 0, 1);
+
   }
 
   private async getPhaseMultiplier(

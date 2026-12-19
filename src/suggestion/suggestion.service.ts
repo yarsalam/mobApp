@@ -67,18 +67,20 @@ export class SuggestionService {
       return [];
     }
 
-    let targetGender = opts?.targetGender;
-
-    if (!targetGender) {
-      const currentUser = await this.usersService.findById(userId);
-
-      if (!currentUser) {
-        this.logger.warn(`Suggestion request: user ${userId} not found`);
-        return [];
-      }
-
-      targetGender = getTargetGender(currentUser.gender);
+    const currentUser = await this.usersService.findById(userId);
+    if (
+      !currentUser ||
+      currentUser.status !== 'active' ||
+      currentUser.isCompleted !== true
+    ) {
+      this.logger.warn(
+        `Suggestion request rejected for inactive or incomplete user ${userId}`,
+      );
+      return [];
     }
+
+    const targetGender =
+      opts?.targetGender || getTargetGender(currentUser.gender);
 
     const candidates = await this.vectorSearch.findCandidates(
       userId,
@@ -106,7 +108,6 @@ export class SuggestionService {
       userId,
       eligibleCandidateIds,
     );
-
     if (scores.length === 0) {
       return [];
     }
@@ -177,6 +178,7 @@ export class SuggestionService {
           count: result.length,
           exploration: explore,
           mmrLambda,
+          scoringVersion: 'shared-compatibility-v2',
           scores: result.map((item) => ({
             candidateId: item.id,
             compatibility: item.intelligenceScore,
@@ -221,6 +223,7 @@ export class SuggestionService {
           select: [
             'id',
             'status',
+            'isCompleted',
             'gender',
             'city',
             'canSendMessage',
@@ -242,7 +245,11 @@ export class SuggestionService {
       // Preserve retrieval order; never replace it with database order.
       return safeIds.filter((candidateId) => {
         const user = userMap.get(candidateId);
-        if (!user || user.status !== 'active') return false;
+        if (
+          !user ||
+          user.status !== 'active' ||
+          user.isCompleted !== true
+        ) return false;
         if (targetGender && user.gender !== targetGender) return false;
         if (city && user.city !== city) return false;
         const relation = relations.get(candidateId);
@@ -279,6 +286,7 @@ export class SuggestionService {
       select: [
         'id',
         'status',
+        'isCompleted',
         'nickname',
         'city',
         'gender',
@@ -313,7 +321,11 @@ export class SuggestionService {
       const score = scoreMap.get(candidateId);
 
       if (!user || !score) continue;
-      if (user.id === userId || user.status !== 'active') continue;
+      if (
+        user.id === userId ||
+        user.status !== 'active' ||
+        user.isCompleted !== true
+      ) continue;
       if (targetGender && user.gender !== targetGender) continue;
       if (city && user.city !== city) continue;
 

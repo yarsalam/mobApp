@@ -161,6 +161,13 @@ export class SafetyUserDetailController {
     return this.personalityService.getAdminPersonalityStatus(id);
   }
 
+  @Get(':id/personality/match-debug')
+  debugMatch(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('candidateId', ParseIntPipe) candidateId: number,
+  ) {
+    return this.personalityService.debugMatch(id, candidateId);
+  }
   // ── Badges ────────────────────────────────────────────────────────
   @Get(':id/badges')
   getBadges(@Param('id', ParseIntPipe) id: number) {

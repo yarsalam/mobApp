@@ -21,8 +21,12 @@ function getJwtSecret(): string {
 export interface JwtPayload {
   sub: number;
   phone?: string;
-  temporary?: boolean;
+  purpose?: string;
+  phoneVerified?: boolean;
+  phoneVerificationBasis?: string;
   exp?: number;
+  accountStatus?: string | null;
+  accountCompleted?: boolean;
   [key: string]: unknown;
 }
 
@@ -72,6 +76,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('Account is administratively blocked');
     }
 
-    return payload;
+    return {
+      ...payload,
+      accountStatus: user.status ?? null,
+      accountCompleted: user.isCompleted === true,
+    };
   }
 }
