@@ -2951,3 +2951,50 @@ Disposition: Package 1 IN PROGRESS. These checks do not constitute release appro
 - This checkpoint supersedes earlier statements that the active emulator path was using `yarsalam_mobile_test`; those statements remain historical records of the earlier isolated test setup.
 - AI-001 remains OPEN; AI-035 remains PARTIAL; AI-004 remains OPEN.
 - **Package 1 remains IN PROGRESS. No transition to Package 2 or Release approval is implied.**
+
+<!-- BACKEND-MERGE-AND-PACKAGE1-TEST-EVIDENCE-2026-12-19 -->
+## Backend merge and Package 1 bounded verification — 2026-12-19
+
+### Git merge state at verification
+- Branch: `fix/auth-device-verification-order-20261130`
+- HEAD: `97521f94111adf6aa2fe2602d08809144be43044`
+- MERGE_HEAD: `7b67e37c95f7efb2b7d2ddaa0214741a6f07e9ff`
+- `git diff --name-only --diff-filter=U`: no unresolved paths.
+- Merge remained in progress at this checkpoint. No merge commit or push is claimed.
+- Staged and unstaged changes coexisted, including files modified in both areas. Untracked backups, environment files and unrelated working-tree content were intentionally preserved.
+
+### Test evidence
+- Earlier bounded run: **22 Jest suites passed; 195 tests passed**.
+- That 22-suite run preceded the final Matching Consent DTO source-contract adjustment. It must not be represented as a full rerun after that adjustment.
+- After the DTO adjustment, the following focused suites passed:
+  - `src/personality/dto/personality-matching-consent.dto.spec.ts`
+  - `src/personality/personality.service.spec.ts`
+  - `src/personality/personality-matching-source-routing.qa-04.spec.ts`
+- Focused result after the DTO adjustment: **3 suites passed; 43 tests passed**.
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: **PASS, exit 0**, after the DTO adjustment.
+- `git diff --check`: passed at the time of the focused verification.
+- The production build TypeScript check uses `tsconfig.build.json`. The root `tsconfig.json` check had previously reported test-file typing errors; it is not being reported as passing.
+
+### Interpretation and acceptance boundary
+- These results are bounded Backend unit/service and static-build evidence.
+- The full 22-suite set has not yet been rerun after the final DTO adjustment.
+- No full live MySQL/Redis/Qdrant, deployed HTTP, authenticated Feed/Suggestions, emulator/device, or end-to-end Package 1 acceptance is established by these test results.
+- The previously observed MySQL account-access integration connection failure remains unresolved evidence; no database integration PASS is inferred.
+- AI-001 remains **OPEN**; AI-004 remains **OPEN**; AI-035 remains **PARTIAL**.
+- **Package 1 remains IN PROGRESS.** No Release-1, production-readiness, or Full Acceptance approval is implied.
+- No commit, push, database deletion, or production schema change is claimed.
+
+### Next verification
+- Review the complete merge diff and the staged/unstaged overlap without disturbing unrelated changes.
+- After review, rerun the full relevant suite set against the final merged tree and retain the production `tsconfig.build.json` check.
+- Only then assess merge completion and Package 1 acceptance. Do not promote Package 1 based solely on this checkpoint.
+
+
+<!-- PACKAGE1-PUSH-VERIFICATION-2026-12-19 -->
+## Package 1 — Git publication ledger entry (2026-12-19)
+
+**Result: PASS — Git publication only**
+
+The local backend branch `fix/auth-device-verification-order-20261130` was successfully pushed to its matching origin branch. Remote advanced from `97521f9` to `b6fc07e` through a fast-forward update. The published range contains 163 commits and its committed diff reports 59 files changed, 6609 insertions and 786 deletions. The committed diff passed `git diff --check`.
+
+**Acceptance boundary:** This entry records successful publication, not full Package 1 completion. Outstanding runtime, infrastructure, authenticated API and real mobile-device evidence must not be marked PASS without separate verification. Package 1 remains **IN PROGRESS**.

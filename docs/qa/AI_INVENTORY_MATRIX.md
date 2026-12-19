@@ -559,3 +559,52 @@ Operational evidence update (not a change to AI capability status):
 - The user manually confirmed successful profile access and a subsequent logout/login cycle.
 
 This is bounded local runtime evidence. It does not change AI-001, AI-004, or AI-035 status, and does not establish full Package 1 or release acceptance.
+
+<!-- BACKEND-MERGE-AND-PACKAGE1-TEST-EVIDENCE-2026-12-19 -->
+## Backend merge and Package 1 bounded verification — 2026-12-19
+
+### Git merge state at verification
+- Branch: `fix/auth-device-verification-order-20261130`
+- HEAD: `97521f94111adf6aa2fe2602d08809144be43044`
+- MERGE_HEAD: `7b67e37c95f7efb2b7d2ddaa0214741a6f07e9ff`
+- `git diff --name-only --diff-filter=U`: no unresolved paths.
+- Merge remained in progress at this checkpoint. No merge commit or push is claimed.
+- Staged and unstaged changes coexisted, including files modified in both areas. Untracked backups, environment files and unrelated working-tree content were intentionally preserved.
+
+### Test evidence
+- Earlier bounded run: **22 Jest suites passed; 195 tests passed**.
+- That 22-suite run preceded the final Matching Consent DTO source-contract adjustment. It must not be represented as a full rerun after that adjustment.
+- After the DTO adjustment, the following focused suites passed:
+  - `src/personality/dto/personality-matching-consent.dto.spec.ts`
+  - `src/personality/personality.service.spec.ts`
+  - `src/personality/personality-matching-source-routing.qa-04.spec.ts`
+- Focused result after the DTO adjustment: **3 suites passed; 43 tests passed**.
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: **PASS, exit 0**, after the DTO adjustment.
+- `git diff --check`: passed at the time of the focused verification.
+- The production build TypeScript check uses `tsconfig.build.json`. The root `tsconfig.json` check had previously reported test-file typing errors; it is not being reported as passing.
+
+### Interpretation and acceptance boundary
+- These results are bounded Backend unit/service and static-build evidence.
+- The full 22-suite set has not yet been rerun after the final DTO adjustment.
+- No full live MySQL/Redis/Qdrant, deployed HTTP, authenticated Feed/Suggestions, emulator/device, or end-to-end Package 1 acceptance is established by these test results.
+- The previously observed MySQL account-access integration connection failure remains unresolved evidence; no database integration PASS is inferred.
+- AI-001 remains **OPEN**; AI-004 remains **OPEN**; AI-035 remains **PARTIAL**.
+- **Package 1 remains IN PROGRESS.** No Release-1, production-readiness, or Full Acceptance approval is implied.
+- No commit, push, database deletion, or production schema change is claimed.
+
+### Next verification
+- Review the complete merge diff and the staged/unstaged overlap without disturbing unrelated changes.
+- After review, rerun the full relevant suite set against the final merged tree and retain the production `tsconfig.build.json` check.
+- Only then assess merge completion and Package 1 acceptance. Do not promote Package 1 based solely on this checkpoint.
+
+
+<!-- PACKAGE1-PUSH-VERIFICATION-2026-12-19 -->
+## Package 1 — Git publication evidence (2026-12-19)
+
+- Backend branch `fix/auth-device-verification-order-20261130` was pushed successfully to `origin`.
+- Published HEAD: `b6fc07e40d381040ce1398a9c7814a1b344d0ea9`.
+- Published range: `97521f9..b6fc07e`; 163 commits.
+- The committed range contains 59 changed files, 6609 insertions and 786 deletions.
+- `git diff --check` passed before publication; push completed as a normal fast-forward update.
+- This confirms Git publication only. It does not establish full Package 1 acceptance or production/device validation.
+- Package 1 remains **IN PROGRESS** pending the outstanding acceptance evidence.
