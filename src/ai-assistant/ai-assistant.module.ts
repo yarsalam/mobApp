@@ -6,7 +6,6 @@ import { PhaseModule } from '../phase/phase.module';
 import { AiImageModule } from '../ai-image/ai-image.module';
 import { ProfileVisitorsModule } from '../profile-visitors/profile-visitors.module';
 import { UserMetricsModule } from '../user-metrics/user-metrics.module';
-import { PersonalityModule } from '../personality/personality.module';
 import { FeedModule } from '../feed/feed.module';
 import { AiSupportModule } from '../ai-support/ai-support.module';
 import { UserEventModule } from '../user-event/user-event.module';
@@ -57,7 +56,6 @@ import { OpenRouterClientService } from './llm/openrouter-client.service';
     InteractionsModule,
     ProfileVisitorsModule,
     UserMetricsModule,
-    PersonalityModule,
     FeedModule,
     AiSupportModule,
     UserEventModule,
