@@ -97,7 +97,7 @@ describe('buildPersonalityGuidance', () => {
         policyVersion: 'ocean-text-v2-assistant-user-prompts',
         sources: ['assistant_prompts'],
       },
-      personalityTextAnalysis: { latestAssessment: { consentGrantedAt: 'text-epoch', scores: textScores } },
+      personalityTextAnalysis: { latestAssessment: { consentGrantedAt: 'text-epoch', status: 'text_estimate_uncalibrated', scores: textScores } },
     });
     expect(result.sources).toHaveLength(1);
     expect(result.sources[0]).toMatchObject({ source: 'text-ocean', assessed: true, calibrated: false });
