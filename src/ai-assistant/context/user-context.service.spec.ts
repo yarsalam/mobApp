@@ -116,7 +116,7 @@ describe('UserContextService AI grounding', () => {
     expect(prompt).toContain('پرسش‌نامه BFI-29');
     expect(prompt).toContain('برآورد متنی OCEAN');
     expect(prompt).toContain('کالیبره‌نشده');
-    expect(prompt).toContain('منبع');
+    expect(prompt).toContain('فقط برای راهنمایی شخصی');
   });
 
   it('does not expose personality when the account is inactive or incomplete', async () => {
