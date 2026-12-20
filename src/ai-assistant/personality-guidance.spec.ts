@@ -45,6 +45,7 @@ describe('buildPersonalityGuidance', () => {
       personalityTextAnalysisConsent: {
         enabled: true,
         grantedAt: 'text-epoch',
+        policyVersion: 'ocean-text-v2-assistant-user-prompts',
         sources: ['profile', 'messages'],
       },
       personalityTextAnalysis: {
@@ -75,6 +76,7 @@ describe('buildPersonalityGuidance', () => {
       personalityTextAnalysisConsent: {
         enabled: true,
         grantedAt: 'text-epoch',
+        policyVersion: 'ocean-text-v2-assistant-user-prompts',
         ...(selectedSources === undefined ? {} : { sources: selectedSources }),
       },
       personalityTextAnalysis: {
@@ -120,6 +122,7 @@ describe('buildPersonalityGuidance', () => {
       personalityTextAnalysisConsent: {
         enabled: true,
         grantedAt: 'new-text-epoch',
+        policyVersion: 'ocean-text-v2-assistant-user-prompts',
         sources: ['messages'],
       },
       personalityTextAnalysis: {
