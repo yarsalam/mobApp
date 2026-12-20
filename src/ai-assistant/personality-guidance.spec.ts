@@ -88,6 +88,29 @@ describe('buildPersonalityGuidance', () => {
     expect(result).toEqual({ enabled: false, sources: [], note: null });
   });
 
+  it('accepts assistant prompts only under the current text analysis policy', () => {
+    const result = buildPersonalityGuidance({
+      personalityTextAnalysisConsent: {
+        enabled: true, grantedAt: 'text-epoch',
+        policyVersion: 'ocean-text-v2-assistant-user-prompts',
+        sources: ['assistant_prompts'],
+      },
+      personalityTextAnalysis: { latestAssessment: { consentGrantedAt: 'text-epoch', scores: textScores } },
+    });
+    expect(result.sources).toHaveLength(1);
+    expect(result.sources[0]).toMatchObject({ source: 'text-ocean', assessed: true, calibrated: false });
+  });
+
+  it('fails closed for an obsolete text analysis policy version', () => {
+    const result = buildPersonalityGuidance({
+      personalityTextAnalysisConsent: {
+        enabled: true, grantedAt: 'text-epoch', policyVersion: 'ocean-text-v1',
+        sources: ['profile', 'messages'],
+      },
+      personalityTextAnalysis: { latestAssessment: { consentGrantedAt: 'text-epoch', scores: textScores } },
+    });
+    expect(result).toEqual({ enabled: false, sources: [], note: null });
+  });
   it('does not expose revoked or stale assessments', () => {
     const result = buildPersonalityGuidance({
       personalityQuestionnaireConsent: { enabled: false, grantedAt: 'q-epoch' },
