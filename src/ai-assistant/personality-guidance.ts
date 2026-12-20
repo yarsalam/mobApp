@@ -7,7 +7,7 @@ const OCEAN_AXES = [
 ] as const;
 
 type OceanAxis = (typeof OCEAN_AXES)[number];
-const TEXT_SOURCES = new Set(['profile', 'messages']);
+const TEXT_SOURCES = new Set(['profile', 'messages', 'assistant_prompts']);
 
 export interface PersonalityGuidanceSource {
   source: 'bfi-29-fa' | 'text-ocean';
