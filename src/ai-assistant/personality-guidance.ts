@@ -70,9 +70,14 @@ function buildSource(
   maximum: number,
   nested = false,
 ): PersonalityGuidanceSource {
-  const scores = isCurrentAssessment(consent, assessment)
-    ? completeScores(assessment?.scores, minimum, maximum, nested)
-    : null;
+  const expectedStatus =
+    source === 'bfi-29-fa'
+      ? 'auxiliary_only_unvalidated'
+      : 'text_estimate_uncalibrated';
+  const scores =
+    isCurrentAssessment(consent, assessment) && assessment?.status === expectedStatus
+      ? completeScores(assessment?.scores, minimum, maximum, nested)
+      : null;
   return {
     source,
     assessed: scores !== null,
@@ -118,7 +123,11 @@ export function buildPersonalityGuidance(
         typeof source === 'string' && TEXT_SOURCES.has(source),
     );
 
-  if (hasActiveConsent(textConsent) && textConsent?.policyVersion === 'ocean-text-v2-assistant-user-prompts' && hasExplicitTextSources) {
+  if (
+    hasActiveConsent(textConsent) &&
+    textConsent?.policyVersion === 'ocean-text-v2-assistant-user-prompts' &&
+    hasExplicitTextSources
+  ) {
     sources.push(
       buildSource(
         'text-ocean',
