@@ -12,14 +12,21 @@ export interface RevenueScore {
   expectedRevenue: number;
   components: {
     mutualPreferenceFit: number;
+    mutualPreferenceIncluded: boolean;
     profileFit: number;
+    profileIncluded: boolean;
     personalityFit: number;
     personalityIncluded: boolean;
     semanticFit: number;
     semanticIncluded: boolean;
     behaviorFit: number;
+    behaviorIncluded: boolean;
     geoFit: number;
+    geoIncluded: boolean;
     trustFit: number;
+    trustIncluded: boolean;
+    probabilityIncluded: boolean;
+    phaseIncluded: boolean;
     matchProbability: number;
     responseProbability: number;
     purchaseProbability: number;
@@ -318,14 +325,21 @@ export class RevenueScorerService {
           expectedRevenue,
           components: {
             mutualPreferenceFit,
+            mutualPreferenceIncluded: mutualPreferenceAvailable,
             profileFit,
+            profileIncluded: profileAvailable,
             personalityFit,
             personalityIncluded,
             semanticFit,
             semanticIncluded,
             behaviorFit,
+            behaviorIncluded: behaviorAvailable,
             geoFit,
+            geoIncluded: geoAvailable,
             trustFit,
+            trustIncluded: trustAvailable,
+            probabilityIncluded: probabilityAvailable,
+            phaseIncluded: phaseAvailable,
             matchProbability,
             responseProbability,
             purchaseProbability,

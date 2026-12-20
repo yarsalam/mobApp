@@ -74,12 +74,21 @@ describe('RevenueScorerService — revenue separation', () => {
 
     expect(withoutPairConsent.components.personalityFit).toBe(0);
     expect(withoutPairConsent.components.personalityIncluded).toBe(false);
+    expect(withoutPairConsent.components.mutualPreferenceIncluded).toBe(true);
+    expect(withoutPairConsent.components.profileIncluded).toBe(true);
     expect(withoutPairConsent.compatibilityScore).toBeGreaterThan(0.9);
+
     expect(withPairConsent.components.personalityFit).toBe(0);
     expect(withPairConsent.components.personalityIncluded).toBe(true);
     expect(withPairConsent.compatibilityScore).toBeLessThan(
       withoutPairConsent.compatibilityScore,
     );
+
+    // Eligibility is pairwise: the same pair must omit personality when the
+    // requesting user is ineligible, even if the candidate is eligible.
+    const reversePair = await service.scoreBatch(2, [3]);
+    expect(reversePair[0].components.personalityIncluded).toBe(false);
+    expect(reversePair[0].components.personalityFit).toBe(0);
   });
 
 });
