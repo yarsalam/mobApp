@@ -54,6 +54,7 @@ function harness(overrides: Record<string, any> = {}) {
         personalityTextAnalysisConsent: {
           enabled: true,
           grantedAt: 'text-epoch',
+          policyVersion: 'ocean-text-v2-assistant-user-prompts',
           sources: ['profile', 'messages', 'assistant_prompts'],
         },
         personalityTextAnalysis: {
