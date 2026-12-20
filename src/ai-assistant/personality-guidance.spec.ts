@@ -73,6 +73,25 @@ describe('buildPersonalityGuidance', () => {
     expect(result.note).toContain('اجازه استفاده در Matching');
   });
 
+  it('keeps an active source visible before its first assessment without exposing stale scores', () => {
+    const result = buildPersonalityGuidance({
+      personalityQuestionnaireConsent: {
+        enabled: true,
+        grantedAt: 'new-q-epoch',
+      },
+      personalityQuestionnaire: {
+        latestAssessment: { consentGrantedAt: 'old-q-epoch', scores: bfiScores },
+      },
+    });
+
+    expect(result.enabled).toBe(true);
+    expect(result.sources[0]).toMatchObject({
+      source: 'bfi-29-fa',
+      assessed: false,
+      scores: null,
+    });
+  });
+
   it('does not expose revoked or stale assessments', () => {
     const result = buildPersonalityGuidance({
       personalityQuestionnaireConsent: {
@@ -94,7 +113,13 @@ describe('buildPersonalityGuidance', () => {
       },
     });
 
-    expect(result).toEqual({ enabled: false, sources: [], note: null });
+    expect(result.enabled).toBe(true);
+    expect(result.sources).toHaveLength(1);
+    expect(result.sources[0]).toMatchObject({
+      source: 'text-ocean',
+      assessed: false,
+      scores: null,
+    });
   });
 
   it('does not treat static questionnaire item wording as authored evidence', () => {

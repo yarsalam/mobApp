@@ -23,13 +23,17 @@ export interface PersonalityGuidanceContext {
   note: string | null;
 }
 
-function hasCurrentConsent(consent: any, assessment: any): boolean {
+function hasActiveConsent(consent: any): boolean {
   return (
     consent?.enabled === true &&
     typeof consent.grantedAt === 'string' &&
-    consent.grantedAt.trim().length > 0 &&
-    assessment?.consentGrantedAt === consent.grantedAt
+    consent.grantedAt.trim().length > 0
   );
+}
+
+function isCurrentAssessment(consent: any, assessment: any): boolean {
+  return hasActiveConsent(consent) &&
+    assessment?.consentGrantedAt === consent.grantedAt;
 }
 
 function finiteScores(
@@ -63,12 +67,17 @@ export function buildPersonalityGuidance(metadata: any): PersonalityGuidanceCont
   const questionnaireConsent = metadata?.personalityQuestionnaireConsent;
   const questionnaire =
     metadata?.personalityQuestionnaire?.latestAssessment ?? null;
-  if (hasCurrentConsent(questionnaireConsent, questionnaire)) {
-    const scores = finiteScores(questionnaire.scores, 1, 5);
+  if (hasActiveConsent(questionnaireConsent)) {
+    const currentAssessment = isCurrentAssessment(questionnaireConsent, questionnaire);
+    const scores = currentAssessment
+      ? finiteScores(questionnaire?.scores, 1, 5)
+      : {};
     sources.push({
       source: 'bfi-29-fa',
       assessed: OCEAN_AXES.every((axis) => typeof scores[axis] === 'number'),
-      status: typeof questionnaire.status === 'string' ? questionnaire.status : null,
+      status: currentAssessment && typeof questionnaire?.status === 'string'
+        ? questionnaire.status
+        : null,
       scale: { minimum: 1, maximum: 5 },
       scores: Object.keys(scores).length ? scores : null,
       calibrated: false,
@@ -78,12 +87,20 @@ export function buildPersonalityGuidance(metadata: any): PersonalityGuidanceCont
   const textConsent = metadata?.personalityTextAnalysisConsent;
   const textAssessment =
     metadata?.personalityTextAnalysis?.latestAssessment ?? null;
-  if (hasCurrentConsent(textConsent, textAssessment)) {
-    const scores = finiteScores(textAssessment.scores, 0, 1, true);
+  const textSources = Array.isArray(textConsent?.sources)
+    ? textConsent.sources
+    : ['profile', 'messages'];
+  if (hasActiveConsent(textConsent) && textSources.length > 0) {
+    const currentAssessment = isCurrentAssessment(textConsent, textAssessment);
+    const scores = currentAssessment
+      ? finiteScores(textAssessment?.scores, 0, 1, true)
+      : {};
     sources.push({
       source: 'text-ocean',
       assessed: Object.keys(scores).length > 0,
-      status: typeof textAssessment.status === 'string' ? textAssessment.status : null,
+      status: currentAssessment && typeof textAssessment?.status === 'string'
+        ? textAssessment.status
+        : null,
       scale: { minimum: 0, maximum: 1 },
       scores: Object.keys(scores).length ? scores : null,
       calibrated: false,
