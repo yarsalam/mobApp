@@ -33,17 +33,6 @@ export interface UserContext {
     purchaseAttempts: number | null;
   };
   personalityGuidance: PersonalityGuidanceContext;
-  personality: {
-    openness: number | null;
-    conscientiousness: number | null;
-    extraversion: number | null;
-    agreeableness: number | null;
-    neuroticism: number | null;
-    sentiment: string | null;
-    source: string;
-    status: string;
-    calibrated: boolean;
-  } | null;
   everPaid: boolean | null;
   suggestedActions: string[];
   builtAt: string;
@@ -143,7 +132,6 @@ export class UserContextService {
       // Personality enters the assistant prompt only through explicit, current
       // self-guidance consent epochs. Legacy personality rows are never read here.
       personalityGuidance,
-      personality: null,
 
       everPaid:
         typeof phase?.everPaid === 'boolean' ? phase.everPaid : null,
@@ -232,23 +220,6 @@ export class UserContextService {
         );
       }
       if (ctx.personalityGuidance.note) lines.push(ctx.personalityGuidance.note);
-    }
-
-    if (ctx.personality) {
-      const p = ctx.personality;
-      const axes = [
-        p.openness === null ? null : `گشودگی=${p.openness.toFixed(2)}`,
-        p.conscientiousness === null ? null : `وظیفه‌شناسی=${p.conscientiousness.toFixed(2)}`,
-        p.extraversion === null ? null : `برون‌گرایی=${p.extraversion.toFixed(2)}`,
-        p.agreeableness === null ? null : `توافق‌پذیری=${p.agreeableness.toFixed(2)}`,
-        p.neuroticism === null ? null : `روان‌رنجوری=${p.neuroticism.toFixed(2)}`,
-      ].filter((value): value is string => value !== null);
-      if (axes.length) {
-        lines.push(
-          `برآورد OCEAN (${p.source}; ${p.calibrated ? 'کالیبره‌شده' : 'کالیبره‌نشده'}): ${axes.join('، ')}. این داده تشخیص یا حقیقت قطعی نیست.`,
-        );
-      }
-      if (p.sentiment) lines.push(`تحلیل احساس ثبت‌شده: ${p.sentiment}`);
     }
 
     if (ctx.everPaid === true) lines.push('وضعیت خرید: حداقل یک خرید موفق ثبت شده است');
