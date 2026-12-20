@@ -118,7 +118,7 @@ export function buildPersonalityGuidance(
         typeof source === 'string' && TEXT_SOURCES.has(source),
     );
 
-  if (hasActiveConsent(textConsent) && hasExplicitTextSources) {
+  if (hasActiveConsent(textConsent) && textConsent?.policyVersion === 'ocean-text-v2-assistant-user-prompts' && hasExplicitTextSources) {
     sources.push(
       buildSource(
         'text-ocean',
