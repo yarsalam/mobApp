@@ -143,7 +143,7 @@ describe('UserContextService AI grounding', () => {
           personalityQuestionnaireConsent: { enabled: false, grantedAt: 'q-epoch' },
           personalityQuestionnaire: { latestAssessment: { consentGrantedAt: 'q-epoch', scores: questionnaireScores } },
           personalityTextAnalysisConsent: {
-            enabled: true, grantedAt: 'new-text-epoch', sources: ['profile', 'assistant_prompts'],
+            enabled: true, grantedAt: 'new-text-epoch', policyVersion: 'ocean-text-v2-assistant-user-prompts', sources: ['profile', 'assistant_prompts'],
           },
           personalityTextAnalysis: { latestAssessment: {
             consentGrantedAt: 'old-text-epoch',
