@@ -44,6 +44,53 @@ describe('buildPersonalityGuidance', () => {
     });
   });
 
+  it('includes only text analysis when only its independent consent is current', () => {
+    const result = buildPersonalityGuidance({
+      personalityQuestionnaireConsent: { enabled: false },
+      personalityQuestionnaire: {
+        latestAssessment: { scores: bfiScores },
+      },
+      personalityTextAnalysisConsent: {
+        enabled: true,
+        grantedAt: 'text-only-epoch',
+        sources: ['messages'],
+      },
+      personalityTextAnalysis: {
+        latestAssessment: {
+          consentGrantedAt: 'text-only-epoch',
+          status: 'text_estimate_uncalibrated',
+          scores: textScores,
+        },
+      },
+    });
+
+    expect(result.sources).toHaveLength(1);
+    expect(result.sources[0]).toMatchObject({
+      source: 'text-ocean',
+      assessed: true,
+      calibrated: false,
+      scale: { minimum: 0, maximum: 1 },
+    });
+  });
+
+  it('does not enable text guidance when no text source was selected', () => {
+    const result = buildPersonalityGuidance({
+      personalityTextAnalysisConsent: {
+        enabled: true,
+        grantedAt: 'empty-sources-epoch',
+        sources: [],
+      },
+      personalityTextAnalysis: {
+        latestAssessment: {
+          consentGrantedAt: 'empty-sources-epoch',
+          scores: textScores,
+        },
+      },
+    });
+
+    expect(result).toEqual({ enabled: false, sources: [], note: null });
+  });
+
   it('includes both sources when both separate consent epochs are current', () => {
     const result = buildPersonalityGuidance({
       personalityQuestionnaireConsent: {
