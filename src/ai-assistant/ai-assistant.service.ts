@@ -21,6 +21,7 @@ import { User } from 'src/users/entities/user.entity';
 import { Message } from 'src/message/entities/message.entity';
 import { PaymentsService } from 'src/payments/payments.service';
 import { EventType } from 'src/user-event/type/event-type.enum';
+import { buildPersonalityGuidance } from './personality-guidance';
 
 @Injectable()
 export class AiAssistantService {
@@ -52,10 +53,18 @@ export class AiAssistantService {
   // ─── Advice ───────────────────────────────────────────────────────────────
 
   async getAdvice(userId: number) {
-    const [problems, phase] = await Promise.all([
+    const [problems, phase, user] = await Promise.all([
       this.problemDetector.detectProblems(userId),
       this.phaseOptimizer.getPhaseMetrics(userId),
+      this.userRepo.findOne({
+        where: { id: userId },
+        select: ['id', 'status', 'isCompleted', 'metadata'],
+      }),
     ]);
+    const personalityGuidance =
+      user?.status === 'active' && user.isCompleted === true
+        ? buildPersonalityGuidance(user.metadata)
+        : { enabled: false, sources: [], note: null };
 
     const [guidance, plan] = await Promise.all([
       this.guidanceGenerator.getNextGuidanceWithData(userId, problems, phase),
@@ -77,6 +86,7 @@ export class AiAssistantService {
       },
       topProblems: problems.slice(0, 3),
       nextGuidance: guidance,
+      personalityGuidance,
       optimizationPlan: plan,
     };
   }
