@@ -1,5 +1,5 @@
 import { describe, expect, it, jest, beforeEach } from '@jest/globals';
-import { HttpException, UnauthorizedException } from '@nestjs/common';
+import { HttpException, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 
 jest.mock('bcrypt', () => ({
   compare: jest.fn(async () => true),
@@ -67,9 +67,12 @@ describe('AuthLoginService account access', () => {
       isCompleted: completed,
     });
 
+    const expectedError =
+      status === 'admin_blocked' ? ForbiddenException : UnauthorizedException;
+
     await expect(
       service.login('09120000000', 'correct-password'),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    ).rejects.toBeInstanceOf(expectedError);
 
     expect(jwtService.sign).not.toHaveBeenCalled();
   });

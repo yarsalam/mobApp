@@ -117,7 +117,7 @@ describe('AuthRegistrationService account access', () => {
       }));
 
       await expect(
-        service.completeVerification('09120000000', 'device-1'),
+        service.completeVerification('09120000000', 'whatsapp', 'device-1'),
       ).rejects.toBeInstanceOf(ForbiddenException);
     },
   );
@@ -138,7 +138,7 @@ describe('AuthRegistrationService account access', () => {
       }));
 
       await expect(
-        service.completeVerification('09120000000', 'device-1'),
+        service.completeVerification('09120000000', 'whatsapp', 'device-1'),
       ).rejects.toBeInstanceOf(ForbiddenException);
     },
   );
@@ -170,7 +170,7 @@ describe('AuthRegistrationService account access', () => {
     }));
 
     await expect(
-      service.completeVerification('09120000000', 'device-1'),
+      service.completeVerification('09120000000', 'whatsapp', 'device-1'),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

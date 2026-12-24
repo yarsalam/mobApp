@@ -10,6 +10,8 @@ import request from 'supertest';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
+import { TokenRevocationService } from './token-revocation.service';
+import { AdminUserBlockService } from '../admin-user-block/admin-user-block.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { TemporaryOnlyGuard } from './temporary-only-guard.guard';
 import { RecaptchaService } from '../recaptcha/recaptcha.service';
@@ -68,6 +70,14 @@ describe('AI-004 Account Access HTTP acceptance', () => {
       controllers: [AuthController],
       providers: [
         JwtStrategy,
+        {
+          provide: TokenRevocationService,
+          useValue: { isRevoked: async () => false },
+        },
+        {
+          provide: AdminUserBlockService,
+          useValue: { hasActiveBlock: async () => false },
+        },
         JwtAuthGuard,
         TemporaryOnlyGuard,
         { provide: AuthService, useValue: authService },
@@ -107,7 +117,7 @@ describe('AI-004 Account Access HTTP acceptance', () => {
     return jwtService.sign({
       sub: 42,
       phone: '09120000000',
-      ...(temporary ? { temporary: true } : {}),
+      ...(temporary ? { purpose: 'registration' } : {}),
     });
   }
 

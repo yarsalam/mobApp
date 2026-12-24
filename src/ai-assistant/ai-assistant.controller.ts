@@ -87,6 +87,16 @@ export class AiAssistantController {
     return this.assistant.userSendsMessage(convId, userId, dto.message);
   }
 
+  /** POST /ai-assistant/conversations/:convId/messages/:messageId/retry */
+  @Post('conversations/:convId/messages/:messageId/retry')
+  async retryMessage(
+    @GetUser('id') userId: number,
+    @Param('convId', ParseIntPipe) convId: number,
+    @Param('messageId', ParseIntPipe) messageId: number,
+  ) {
+    return this.assistant.retryMessage(convId, userId, messageId);
+  }
+
   // ─── Premium Features ─────────────────────────────────────────────────────
 
   /** POST /ai-assistant/icebreakers */

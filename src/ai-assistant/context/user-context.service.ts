@@ -224,9 +224,7 @@ export class UserContextService {
 
     if (ctx.everPaid === true) lines.push('وضعیت خرید: حداقل یک خرید موفق ثبت شده است');
     if (ctx.everPaid === false) lines.push('وضعیت خرید: خرید موفقی ثبت نشده است');
-    if (ctx.suggestedActions.length > 0) {
-      lines.push(`پیشنهاد ثبت‌شده سیستم: ${ctx.suggestedActions[0]}`);
-    }
+
     return lines.join('\n') || 'اطلاعات تأییدشده کافی برای ساخت زمینه شخصی در دسترس نیست.';
   }
 

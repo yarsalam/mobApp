@@ -59,7 +59,11 @@ import { AdminUserBlockModule } from './admin-user-block/admin-user-block.module
   imports: [
     TraceContextModule,
     EventEmitterModule.forRoot(),
-    ScheduleModule.forRoot(),
+    ScheduleModule.forRoot({
+      cronJobs: process.env.SCHEDULER_ENABLED !== 'false',
+      intervals: process.env.SCHEDULER_ENABLED !== 'false',
+      timeouts: process.env.SCHEDULER_ENABLED !== 'false',
+    }),
     ServeStaticModule.forRoot({
       rootPath: '/app/public',
       serveRoot: '/',

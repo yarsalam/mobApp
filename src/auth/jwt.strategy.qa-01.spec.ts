@@ -4,7 +4,13 @@ import { JwtStrategy } from './jwt.strategy';
 
 describe('JwtStrategy account access reload', () => {
   let userRepo: { findOne: jest.Mock<any> };
+  let revocation: { isRevoked: jest.Mock<any> };
+  let adminBlock: { hasActiveBlock: jest.Mock<any> };
   let strategy: JwtStrategy;
+
+  const req = {
+    headers: { authorization: 'Bearer test-token' },
+  } as any;
 
   beforeEach(() => {
     process.env.JWT_SECRET = 'ai004-test-secret';
@@ -17,27 +23,38 @@ describe('JwtStrategy account access reload', () => {
       })),
     };
 
-    strategy = new JwtStrategy(userRepo as any);
+    revocation = {
+      isRevoked: jest.fn(async () => false),
+    };
+
+    adminBlock = {
+      hasActiveBlock: jest.fn(async () => false),
+    };
+
+    strategy = new JwtStrategy(
+      revocation as any,
+      adminBlock as any,
+      userRepo as any,
+    );
   });
 
   it('loads current account state from database', async () => {
-    const result = await strategy.validate({
+    const result = await strategy.validate(req, {
       sub: 42,
       status: 'suspended',
       isCompleted: false,
-      temporary: false,
+      purpose: 'ordinary',
     });
 
     expect(userRepo.findOne).toHaveBeenCalledWith({
       where: { id: 42 },
-      select: ['id', 'status', 'isCompleted'],
     });
 
     expect(result).toEqual({
       sub: 42,
       status: 'suspended',
       isCompleted: false,
-      temporary: false,
+      purpose: 'ordinary',
       accountStatus: 'active',
       accountCompleted: true,
     });
@@ -45,7 +62,7 @@ describe('JwtStrategy account access reload', () => {
 
   it('rejects a token with an invalid user id', async () => {
     await expect(
-      strategy.validate({ sub: 'invalid', temporary: false } as any),
+      strategy.validate(req, { sub: 'invalid' } as any),
     ).rejects.toBeInstanceOf(UnauthorizedException);
 
     expect(userRepo.findOne).not.toHaveBeenCalled();
@@ -55,27 +72,28 @@ describe('JwtStrategy account access reload', () => {
     userRepo.findOne.mockResolvedValueOnce(null);
 
     await expect(
-      strategy.validate({ sub: 42, temporary: false }),
+      strategy.validate(req, { sub: 42 }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
-  it('returns current suspended status instead of trusting an old active claim', async () => {
-    userRepo.findOne.mockResolvedValueOnce({
-      id: 42,
-      status: 'suspended',
-      isCompleted: true,
-    });
+  it.each(['suspended', 'resigned', 'admin_blocked'])(
+    'rejects current database status %s',
+    async (status) => {
+      userRepo.findOne.mockResolvedValueOnce({
+        id: 42,
+        status,
+        isCompleted: true,
+      });
 
-    const result = await strategy.validate({
-      sub: 42,
-      accountStatus: 'active',
-      accountCompleted: true,
-      temporary: false,
-    });
-
-    expect(result.accountStatus).toBe('suspended');
-    expect(result.accountCompleted).toBe(true);
-  });
+      await expect(
+        strategy.validate(req, {
+          sub: 42,
+          accountStatus: 'active',
+          accountCompleted: true,
+        }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    },
+  );
 
   it('returns current completion state from database', async () => {
     userRepo.findOne.mockResolvedValueOnce({
@@ -84,22 +102,31 @@ describe('JwtStrategy account access reload', () => {
       isCompleted: false,
     });
 
-    const result = await strategy.validate({
+    const result = await strategy.validate(req, {
       sub: 42,
-      temporary: true,
+      purpose: 'registration',
     });
 
     expect(result.accountStatus).toBeNull();
     expect(result.accountCompleted).toBe(false);
-    expect(result.temporary).toBe(true);
+    expect(result.purpose).toBe('registration');
   });
 
-  it('preserves the temporary-token claim for TemporaryOnlyGuard', async () => {
-    const result = await strategy.validate({
-      sub: 42,
-      temporary: true,
-    });
+  it('rejects a revoked token', async () => {
+    revocation.isRevoked.mockResolvedValueOnce(true);
 
-    expect(result.temporary).toBe(true);
+    await expect(
+      strategy.validate(req, { sub: 42 }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+
+    expect(userRepo.findOne).not.toHaveBeenCalled();
+  });
+
+  it('rejects an administratively blocked account', async () => {
+    adminBlock.hasActiveBlock.mockResolvedValueOnce(true);
+
+    await expect(
+      strategy.validate(req, { sub: 42 }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 });

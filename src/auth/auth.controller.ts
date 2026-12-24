@@ -52,7 +52,7 @@ export class AuthController {
 
   /**
    * تکمیل پروفایل — TemporaryOnlyGuard اجرا می‌شود:
-   * فقط توکن‌های موقت (temporary: true) مجاز هستند.
+   * فقط توکن‌های دارای purpose: 'registration' مجاز هستند.
    */
   @UseGuards(TemporaryOnlyGuard)
   @Post('register/completeProfile')
@@ -142,21 +142,23 @@ export class AuthController {
 
   @Post('register/complete-verification')
   async completeVerification(
-  @Body()
-  body: {
-    phone: string;
-    channel: 'whatsapp' | 'telegram';
-  },
-  @Req() req: Request,
-) {
-  const deviceId = RequestHelper.requireDeviceId(req);
+    @Body()
+    body: {
+      phone: string;
+      channel: 'whatsapp' | 'telegram';
+      deliveryAttempted?: boolean;
+    },
+    @Req() req: Request,
+  ) {
+    const deviceId = RequestHelper.requireDeviceId(req);
 
-  return this.authService.completeVerification(
-    body.phone,
-    body.channel,
-    deviceId,
-  );
-}
+    return this.authService.completeVerification(
+      body.phone,
+      body.channel,
+      deviceId,
+      body.deliveryAttempted === true,
+    );
+  }
 
   /**
    * Staging-only synthetic account helper.

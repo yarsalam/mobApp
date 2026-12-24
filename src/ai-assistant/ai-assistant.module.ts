@@ -15,6 +15,7 @@ import { RelationStatusModule } from 'src/relation-status/relation-status.module
 import { FeatureStoreModule } from '../feature-store/feature-store.module';
 import { TrustModule } from '../trust/trust.module';
 import { QueuesModule } from 'src/queues/queues.module';
+import { PersonalityModule } from '../personality/personality.module';
 // RedisModule is @Global() — نیازی به import صریح نیست،
 // اما RedisService باید در providers این ماژول در دسترس باشد.
 // چون QdrantModule و RedisModule هر دو Global هستند، inject مستقیم کار می‌کند.
@@ -34,7 +35,6 @@ import { ProblemDetectorService } from './analyzers/problem-detector.service';
 import { GuidanceGeneratorService } from './guidance/guidance-generator.service';
 import { PhaseOptimizerService } from './optimizers/phase-optimizer.service';
 import { UserContextService } from './context/user-context.service';
-import { IntentDetectorService } from './intent/intent-detector.service';
 import { OpenRouterClientService } from './llm/openrouter-client.service';
 
 @Module({
@@ -63,6 +63,7 @@ import { OpenRouterClientService } from './llm/openrouter-client.service';
     RelationStatusModule,
     FeatureStoreModule,
     TrustModule,
+		PersonalityModule,
   ],
   controllers: [AiAssistantController],
   providers: [
@@ -71,7 +72,6 @@ import { OpenRouterClientService } from './llm/openrouter-client.service';
     GuidanceGeneratorService,
     PhaseOptimizerService,
     UserContextService,
-    IntentDetectorService,
     OpenRouterClientService,
     // TicketService از AiSupportModule export می‌شود
   ],

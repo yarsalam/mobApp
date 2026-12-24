@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -14,14 +15,12 @@ import { ProblemDetectorService } from './analyzers/problem-detector.service';
 import { GuidanceGeneratorService } from './guidance/guidance-generator.service';
 import { PhaseOptimizerService } from './optimizers/phase-optimizer.service';
 import { UserContextService } from './context/user-context.service';
-import { IntentDetectorService } from './intent/intent-detector.service';
 import { OpenRouterClientService } from './llm/openrouter-client.service';
 import { UserEventService } from '../user-event/user-event.service';
 import { User } from 'src/users/entities/user.entity';
 import { Message } from 'src/message/entities/message.entity';
 import { PaymentsService } from 'src/payments/payments.service';
 import { EventType } from 'src/user-event/type/event-type.enum';
-import { buildPersonalityGuidance } from './personality-guidance';
 
 @Injectable()
 export class AiAssistantService {
@@ -45,7 +44,6 @@ export class AiAssistantService {
     private readonly guidanceGenerator: GuidanceGeneratorService,
     private readonly phaseOptimizer: PhaseOptimizerService,
     private readonly userContextService: UserContextService,
-    private readonly intentDetector: IntentDetectorService,
     private readonly openRouter: OpenRouterClientService,
     private readonly userEventService: UserEventService,
   ) {}
@@ -53,18 +51,11 @@ export class AiAssistantService {
   // ─── Advice ───────────────────────────────────────────────────────────────
 
   async getAdvice(userId: number) {
-    const [problems, phase, user] = await Promise.all([
+    const [problems, phase, context] = await Promise.all([
       this.problemDetector.detectProblems(userId),
       this.phaseOptimizer.getPhaseMetrics(userId),
-      this.userRepo.findOne({
-        where: { id: userId },
-        select: ['id', 'status', 'isCompleted', 'metadata'],
-      }),
+      this.userContextService.build(userId),
     ]);
-    const personalityGuidance =
-      user?.status === 'active' && user.isCompleted === true
-        ? buildPersonalityGuidance(user.metadata)
-        : { enabled: false, sources: [], note: null };
 
     const [guidance, plan] = await Promise.all([
       this.guidanceGenerator.getNextGuidanceWithData(userId, problems, phase),
@@ -75,19 +66,171 @@ export class AiAssistantService {
       ),
     ]);
 
+    const topProblems = problems.slice(0, 3);
+    let generatedAdvice: {
+      problems: Array<{ description: string; impact: string }>;
+      guidanceMessage: string;
+      planActions: string[];
+    } | null = null;
+
+    const prompt = [
+      'برای کاربر یارسلام یک مشاوره واقعاً شخصی‌سازی‌شده و کاربردی بنویس.',
+      'فقط JSON معتبر برگردان؛ بدون Markdown و توضیح بیرون JSON.',
+      'ساختار دقیق خروجی:',
+      '{"problems":[{"description":"...","impact":"..."}],"guidanceMessage":"...","planActions":["..."]}',
+      '',
+      'قواعد:',
+      '- فقط از شواهد موجود در زمینه و دسته/شدت مشکلات استفاده کن.',
+      '- مشکلات، دسته‌بندی‌ها و توضیحات قواعدی ممکن است تخمینی باشند؛ آن‌ها را حقیقت قطعی معرفی نکن.',
+      '- عدد، آمار، نرخ موفقیت، احتمال، زمان رسیدن به هدف، تخفیف یا مزیت تجاری نساز.',
+      '- مقدار نامشخص را صفر فرض نکن و درباره داده‌ای که وجود ندارد ادعا نکن.',
+      '- توصیه‌ها کوتاه، مشخص، محترمانه و متناسب با وضعیت همین کاربر باشند.',
+      '- از جملات کلیشه‌ای و توصیه‌های تکراری خودداری کن.',
+      '- اگر شواهد کافی نیست، صادقانه و بدون حدس بیان کن.',
+      '- اگر اطلاعات شخصیت‌شناسی در زمینه وجود ندارد، درباره شخصیت کاربر چیزی نگو.',
+      '- اگر برآورد شخصیت‌شناسی وجود دارد، آن را قطعی یا تشخیصی معرفی نکن؛ صرفاً پیشنهاد اختیاری برای خودشناسی باشد.',
+      '- برای هر مشکل ورودی دقیقاً یک عضو در problems و برای هر گام برنامه دقیقاً یک عضو در planActions تولید کن.',
+      '- متن‌ها فارسی و هرکدام حداکثر ۲۵۰ نویسه باشند.',
+      '',
+      `مشکلات ورودی: ${JSON.stringify(
+        topProblems.map((p) => ({
+          category: p.category,
+          severity: p.severity,
+        })),
+      )}`,
+      `تعداد گام‌های برنامه: ${plan.steps.length}`,
+      'زمینه معتبر کاربر در پیام سیستم ارائه شده است.',
+    ].join('\n');
+
+    try {
+      const raw = await this.openRouter.askStrict({
+        userMessage: prompt,
+        contextString: this.userContextService.toPromptString(context),
+        maxTokens: 900,
+      });
+
+      const normalized = raw
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '');
+
+      const parsed = JSON.parse(normalized) as {
+        problems?: Array<{ description?: unknown; impact?: unknown }>;
+        guidanceMessage?: unknown;
+        planActions?: unknown;
+      };
+
+      const validText = (value: unknown): value is string =>
+        typeof value === 'string' &&
+        value.trim().length > 0 &&
+        value.trim().length <= 250;
+
+      const validationErrors: string[] = [];
+
+      if (!Array.isArray(parsed.problems)) {
+        validationErrors.push('problems_not_array');
+      } else {
+        if (parsed.problems.length !== topProblems.length) {
+          validationErrors.push('problems_count_mismatch');
+        }
+        if (
+          !parsed.problems.every(
+            (item) =>
+              validText(item?.description) && validText(item?.impact),
+          )
+        ) {
+          validationErrors.push('invalid_problem_text');
+        }
+      }
+
+      if (!validText(parsed.guidanceMessage)) {
+        validationErrors.push('invalid_guidance_message');
+      }
+
+      if (!Array.isArray(parsed.planActions)) {
+        validationErrors.push('plan_actions_not_array');
+      } else {
+        if (parsed.planActions.length !== plan.steps.length) {
+          validationErrors.push(
+            `plan_actions_count_mismatch_expected_${plan.steps.length}_received_${parsed.planActions.length}`,
+          );
+        }
+        if (!parsed.planActions.every(validText)) {
+          validationErrors.push('invalid_plan_action_text');
+        }
+      }
+
+      if (validationErrors.length > 0) {
+        throw new Error(
+          `Invalid structured advice response: ${validationErrors.join(', ')}`,
+        );
+      }
+
+      const validated = parsed as {
+        problems: Array<{ description: string; impact: string }>;
+        guidanceMessage: string;
+        planActions: string[];
+      };
+
+      generatedAdvice = {
+        problems: validated.problems.map((item) => ({
+          description: item.description.trim(),
+          impact: item.impact.trim(),
+        })),
+        guidanceMessage: validated.guidanceMessage.trim(),
+        planActions: validated.planActions.map((item) => item.trim()),
+      };
+    } catch (error) {
+      this.logger.warn(
+        `Personalized advice generation unavailable for user ${userId}: ${
+          error instanceof Error ? error.message : 'Unknown error'
+        }`,
+      );
+    }
+
+    const personalizedProblems = generatedAdvice
+      ? topProblems.map((problem, index) => ({
+          ...problem,
+          description: generatedAdvice!.problems[index].description,
+          impact: generatedAdvice!.problems[index].impact,
+        }))
+      : topProblems;
+
+    const personalizedGuidance = guidance
+      ? {
+          ...guidance,
+          message:
+            generatedAdvice?.guidanceMessage ??
+            'در حال حاضر تولید مشاوره شخصی‌سازی‌شده در دسترس نیست. لطفاً کمی بعد دوباره تلاش کنید.',
+        }
+      : null;
+
+    const personalizedPlan = {
+      ...plan,
+      estimatedTimeToNextPhase:
+        'زمان دقیق رسیدن به فاز بعدی با داده‌های فعلی قابل پیش‌بینی نیست.',
+      steps: plan.steps.map((step, index) => ({
+        ...step,
+        ...(generatedAdvice
+          ? { action: generatedAdvice.planActions[index] }
+          : {}),
+      })),
+    };
+
     return {
       userId,
       timestamp: new Date().toISOString(),
+      generationStatus: generatedAdvice ? 'personalized' : 'unavailable',
       summary: {
         problemsCount: problems.length,
         hasCriticalProblem: problems.some((p) => p.severity === 'critical'),
         currentPhase: phase.phase,
         nextPhase: plan.targetPhase,
       },
-      topProblems: problems.slice(0, 3),
-      nextGuidance: guidance,
-      personalityGuidance,
-      optimizationPlan: plan,
+      topProblems: personalizedProblems,
+      nextGuidance: personalizedGuidance,
+      personalityGuidance: context.personalityGuidance,
+      optimizationPlan: personalizedPlan,
     };
   }
 
@@ -127,7 +270,7 @@ export class AiAssistantService {
         conversation: conv,
         sender: 'assistant',
         content:
-          'سلام! 👋 من دستیار یارسلام هستم.\nچطور می‌تونم کمکت کنم؟ می‌تونی درباره آمار، فاز، پروفایل یا هر چیز دیگه‌ای بپرسی.',
+          'سلام! 👋 من دستیار یارسلام هستم.\nچطور می‌تونم کمکت کنم؟ هر موضوعی در ذهنته بگو تا با هم بررسی کنیم.',
       });
       await this.msgRepo.save(welcomeMsg);
     }
@@ -152,12 +295,13 @@ export class AiAssistantService {
     });
     if (!conv) throw new NotFoundException('Conversation not found');
 
-    // ← Fix: ownership check
     if (conv.user.id !== userId) {
       throw new ForbiddenException('This conversation does not belong to you');
     }
 
-    // ۱. ذخیره پیام کاربر
+    // History excludes the new message; callLLM receives it separately.
+    const history = [...(conv.messages ?? [])];
+
     const userMsg = this.msgRepo.create({
       conversation: conv,
       sender: 'user',
@@ -165,80 +309,128 @@ export class AiAssistantService {
     });
     await this.msgRepo.save(userMsg);
 
-    // ۲. Context
-    const ctxResult = await Promise.allSettled([
-      this.userContextService.build(userId),
-    ]);
-    const context =
-      ctxResult[0].status === 'fulfilled' ? ctxResult[0].value : null;
-
-    // ۳. Intent
-    const intent = await this.intentDetector.detect(
+    return this.generateAssistantReply(
+      conv,
+      userId,
       message,
-      context ?? undefined,
+      history,
+      userMsg.id,
     );
-    this.logger.log(
-      `Intent: ${intent.type} (needsLLM: ${intent.needsLLM}) for user ${userId}`,
-    );
+  }
 
-    // ۴. Response
-    let response: string;
-    let usedLLM = false;
+  /**
+   * Retry only the most recent unanswered user message.
+   * The original user message is reused; no duplicate row is created.
+   */
+  async retryMessage(convId: number, userId: number, messageId: number) {
+    const conv = await this.convRepo.findOne({
+      where: { id: convId },
+      relations: ['user', 'messages'],
+      order: { messages: { createdAt: 'ASC' } },
+    });
+    if (!conv) throw new NotFoundException('Conversation not found');
 
-    if (!intent.needsLLM && context) {
-      const ruleResponse = this.intentDetector.buildRuleBasedResponse(
-        intent,
-        context,
-      );
-      if (ruleResponse) {
-        response = ruleResponse;
-      } else {
-        response = await this.callLLM(message, context, conv.messages);
-        usedLLM = true;
-      }
-    } else if (context) {
-      response = await this.callLLM(message, context, conv.messages);
-      usedLLM = true;
-    } else {
-      response =
-        'متأسفم، در حال حاضر قادر به دریافت اطلاعات پروفایل شما نیستم. لطفاً دوباره تلاش کنید.';
+    if (conv.user.id !== userId) {
+      throw new ForbiddenException('This conversation does not belong to you');
     }
 
-    // ۵. ذخیره پاسخ
+    const messages = conv.messages ?? [];
+    const lastMessage = messages.length
+      ? messages[messages.length - 1]
+      : null;
+
+    if (
+      !lastMessage ||
+      lastMessage.id !== messageId ||
+      lastMessage.sender !== 'user'
+    ) {
+      throw new BadRequestException(
+        'Only the latest unanswered user message can be retried',
+      );
+    }
+
+    return this.generateAssistantReply(
+      conv,
+      userId,
+      lastMessage.content,
+      messages.slice(0, -1),
+      lastMessage.id,
+    );
+  }
+
+  private async generateAssistantReply(
+    conv: AssistantConversation,
+    userId: number,
+    message: string,
+    history: AssistantMessage[],
+    userMessageId: number,
+  ) {
+    let response: string;
+
+    try {
+      response = await this.callLLM(message, history);
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) {
+        throw new ServiceUnavailableException({
+          code: 'ASSISTANT_GENERATION_UNAVAILABLE',
+          message:
+            'هوش مصنوعی فعلاً در دسترس نیست. لطفاً بعداً دوباره تلاش کنید.',
+          conversationId: conv.id,
+          userMessageId,
+          messagePersisted: true,
+        });
+      }
+      throw error;
+    }
+
+    const intent = 'GENERAL_CHAT';
+    const usedLLM = true;
+
     const assistantMsg = this.msgRepo.create({
       conversation: conv,
       sender: 'assistant',
       content: response,
-      meta: { intent: intent.type, usedLLM },
+      meta: { intent, usedLLM },
     });
     await this.msgRepo.save(assistantMsg);
 
-    // لاگ غیرهمزمان
     this.userEventService
       .log({
         userId,
         type: EventType.MESSAGE_SENT,
-        metadata: { context: 'assistant', intent: intent.type, usedLLM },
+        metadata: { context: 'assistant', intent, usedLLM },
       })
       .catch(() => {});
 
-    return { message: response, intent: intent.type, usedLLM };
+    return { message: response, intent, usedLLM };
   }
 
   private async callLLM(
     userMessage: string,
-    context: Awaited<ReturnType<UserContextService['build']>>,
     history: AssistantMessage[],
   ): Promise<string> {
-    const recentHistory = history.slice(-5).map((m) => ({
-      role: m.sender === 'user' ? ('user' as const) : ('assistant' as const),
-      content: m.content,
-    }));
+    const recentHistory = history
+      .filter((m) => {
+        if (m.sender !== 'assistant') return true;
+
+        const normalized = m.content.replace(/\\s+/g, ' ').trim();
+        return !(
+          normalized.includes('من دستیار یارسلام هستم') &&
+          normalized.includes('درباره آمار') &&
+          normalized.includes('پروفایل')
+        );
+      })
+      .slice(-5)
+      .map((m) => ({
+        role: m.sender === 'user' ? ('user' as const) : ('assistant' as const),
+        content: m.content,
+      }));
+
     return this.openRouter.ask({
       userMessage,
-      contextString: this.userContextService.toPromptString(context),
+      contextString: '',
       conversationHistory: recentHistory,
-      maxTokens: 300,
+      maxTokens: 700,
     });
   }
 
