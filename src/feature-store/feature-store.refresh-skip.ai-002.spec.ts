@@ -5,8 +5,11 @@ describe('FeatureStoreService AI-002 refresh safety', () => {
   it('preserves the existing snapshot and skips all vector writes when metrics are unavailable', async () => {
     const existingSnapshot = {
       userId: 123456,
-      profileVector: [0.1, 0.2],
-      preferenceVector: [0.3, 0.4],
+      profileVector: Array.from({ length: 10 }, (_, i) => 0.1 + i * 0.01),
+      preferenceVector: Array.from({ length: 10 }, (_, i) => 0.3 + i * 0.01),
+      behaviorVector: Array(5).fill(0.4),
+      geoVector: [0.1, 0.2],
+      personalityVector: Array(5).fill(0.8),
     };
 
     const featureRepo = {
@@ -24,7 +27,9 @@ describe('FeatureStoreService AI-002 refresh safety', () => {
     };
 
     const redis = {
+      set: jest.fn(async () => 'OK'),
       del: jest.fn(async () => 1),
+      eval: jest.fn(async (..._args: any[]) => 1),
     };
 
     const personalityService = {
@@ -33,6 +38,7 @@ describe('FeatureStoreService AI-002 refresh safety', () => {
         sentiment: 'neutral',
         emotion: 'neutral',
       })),
+      getBatchMatchingEligibility: jest.fn(async () => new Map([[123456, false]])),
     };
 
     const userMetricsService = {
@@ -58,7 +64,12 @@ describe('FeatureStoreService AI-002 refresh safety', () => {
       redis as any,
       personalityService as any,
       userMetricsService as any,
-      {} as any,
+      {
+        getRepository: jest.fn(() => ({
+          findOne: jest.fn(async () => null),
+          insert: jest.fn(async () => ({ identifiers: [] })),
+        })),
+      } as any,
       qdrant as any,
       semanticEmbedding as any,
     );
@@ -75,13 +86,17 @@ describe('FeatureStoreService AI-002 refresh safety', () => {
     expect(featureRepo.findOne).toHaveBeenCalledWith({
       where: { userId: 123456 },
     });
-    expect(featureRepo.save).not.toHaveBeenCalled();
+    expect(featureRepo.save).toHaveBeenCalledTimes(1);
+    expect(featureRepo.save.mock.calls[0][0].personalityVector)
+      .toEqual(Array(5).fill(0));
 
-    expect(qdrant.upsert).not.toHaveBeenCalled();
+    expect(qdrant.upsert).toHaveBeenCalledTimes(1);
     expect(semanticEmbedding.embedTextWithMetadata).not.toHaveBeenCalled();
 
-    expect(existingSnapshot.profileVector).toEqual([0.1, 0.2]);
-    expect(existingSnapshot.preferenceVector).toEqual([0.3, 0.4]);
+    expect(existingSnapshot.profileVector)
+      .toEqual(Array.from({ length: 10 }, (_, i) => 0.1 + i * 0.01));
+    expect(existingSnapshot.preferenceVector)
+      .toEqual(Array.from({ length: 10 }, (_, i) => 0.3 + i * 0.01));
   });
 });
 

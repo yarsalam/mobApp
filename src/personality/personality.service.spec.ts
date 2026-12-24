@@ -139,10 +139,10 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
             enabled: true,
             grantedAt: '2026-12-01T00:00:00.000Z',
           },
-          personalityMatchingConsent: {
+          personalityMatchingQuestionnaireConsent:{
             enabled: true,
             policyVersion: 'personality-matching-v1',
-            source: 'validated_questionnaire',
+						grantedAt: '2026-12-01T00:00:00.000Z',
             validationId: tierCValidation.validationId,
           },
         },
@@ -154,21 +154,24 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
         metadata: {
           personalityTextAnalysisConsent: {
             enabled: true,
+            policyVersion: 'ocean-text-v2-assistant-user-prompts',
+            sources: ['profile', 'messages'],
             grantedAt: '2026-12-01T00:00:00.000Z',
           },
           personalityTextAnalysis: {
             latestAssessment: {
-              source: 'self_authored_profile_and_messages',
+              source: 'self_authored_profile_messages_and_assistant_prompts',
+              sourceVersion: 'text-evidence-v2',
               status: 'validated',
               consentGrantedAt: '2026-12-01T00:00:00.000Z',
               validation: tierCValidation,
               scores: textScores,
             },
           },
-          personalityMatchingConsent: {
+          personalityMatchingTextConsent:{
             enabled: true,
-            source: 'self_authored_profile_and_messages',
-            validationId: tierCValidation.validationId,
+            policyVersion: 'personality-matching-v1',
+            textConsentGrantedAt: '2026-12-01T00:00:00.000Z',
           },
         },
       },
@@ -199,10 +202,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
               scores: textScores,
             },
           },
-          personalityMatchingConsent: {
+          personalityMatchingTextConsent:{
             enabled: true,
-            source: 'self_authored_profile_and_messages',
-            validationId: tierCValidation.validationId,
           },
         },
       },
@@ -222,9 +223,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
               },
             },
           },
-          personalityMatchingConsent: {
+          personalityMatchingQuestionnaireConsent:{
             enabled: true,
-            source: 'validated_questionnaire',
             validationId: tierCValidation.validationId,
           },
         },
@@ -259,6 +259,136 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     expect(result.has(6)).toBe(false);
   });
 
+  it('exposes an uncalibrated text signal only when both consent epochs match', async () => {
+    const { service, userRepo } = createService();
+    const evidence = [{ quote: 'explicit self-authored evidence' }];
+    const user = {
+      id: 61,
+      status: 'active',
+      isCompleted: true,
+      metadata: {
+        personalityMatchingTextConsent:{
+          enabled: true,
+          policyVersion: 'personality-matching-v1',
+          grantedAt: '2026-12-23T10:01:00.000Z',
+          textConsentGrantedAt: '2026-12-23T10:00:00.000Z',
+        },
+        personalityTextAnalysisConsent: {
+          enabled: true,
+          policyVersion: 'ocean-text-v2-assistant-user-prompts',
+          sources: ['profile', 'messages'],
+          grantedAt: '2026-12-23T10:00:00.000Z',
+        },
+        personalityTextAnalysis: {
+          latestAssessment: {
+            status: 'text_estimate_uncalibrated',
+            source: 'self_authored_profile_messages_and_assistant_prompts',
+            sourceVersion: 'text-evidence-v2',
+            policyVersion: 'ocean-text-v2-assistant-user-prompts',
+            matchingEligible: false,
+            calibrated: false,
+            consentGrantedAt: '2026-12-23T10:00:00.000Z',
+            scores: {
+              openness: {
+                score: 0.7,
+                evidenceRecords: evidence,
+                confidenceCalibration: 'uncalibrated',
+              },
+              conscientiousness: {
+                score: 0.6,
+                evidenceRecords: evidence,
+                confidenceCalibration: 'uncalibrated',
+              },
+              extraversion: {
+                score: 0.5,
+                evidenceRecords: evidence,
+                confidenceCalibration: 'uncalibrated',
+              },
+              agreeableness: null,
+              neuroticism: null,
+            },
+          },
+        },
+      },
+    };
+    userRepo.find.mockResolvedValue([user]);
+
+    const eligible = await service.getBatchTextMatchingSignals([61]);
+    expect(eligible.get(61)).toEqual({
+      scores: {
+        openness: 0.7,
+        conscientiousness: 0.6,
+        extraversion: 0.5,
+      },
+      consentEpoch: '2026-12-23T10:00:00.000Z',
+    });
+
+    user.metadata.personalityTextAnalysisConsent.grantedAt =
+      '2026-12-23T10:02:00.000Z';
+    expect(await service.getBatchTextMatchingSignals([61])).toEqual(new Map());
+  });
+
+  it('allows independent Matching consent for a current uncalibrated text estimate without granting Tier-C eligibility', async () => {
+    const { service, userRepo, eventEmitter } = createService();
+    const evidenceRecords = [{ quote: 'explicit self-authored evidence' }];
+    const user = {
+      id: 62,
+      status: 'active',
+      isCompleted: true,
+      metadata: {
+        personalityMatchingTextConsent: undefined as
+          | {
+              enabled: boolean;
+              policyVersion: string;
+              grantedAt: string;
+              textConsentGrantedAt: string;
+            }
+          | undefined,
+        personalityTextAnalysisConsent: {
+          enabled: true,
+          policyVersion: 'ocean-text-v2-assistant-user-prompts',
+          sources: ['profile', 'messages'],
+          grantedAt: '2026-12-23T10:00:00.000Z',
+        },
+        personalityTextAnalysis: {
+          latestAssessment: {
+            status: 'text_estimate_uncalibrated',
+            source: 'self_authored_profile_messages_and_assistant_prompts',
+            sourceVersion: 'text-evidence-v2',
+            policyVersion: 'ocean-text-v2-assistant-user-prompts',
+            matchingEligible: false,
+            calibrated: false,
+            consentGrantedAt: '2026-12-23T10:00:00.000Z',
+            scores: {
+              openness: { score: 0.7, evidenceRecords, confidenceCalibration: 'uncalibrated' },
+              conscientiousness: { score: 0.6, evidenceRecords, confidenceCalibration: 'uncalibrated' },
+              extraversion: { score: 0.5, evidenceRecords, confidenceCalibration: 'uncalibrated' },
+            },
+          },
+        },
+      },
+    };
+    userRepo.findOne.mockResolvedValue(user);
+    userRepo.find.mockResolvedValue([user]);
+
+    const result = await service.setPersonalityMatchingConsent(
+      62,
+      true,
+      'self_authored_profile_and_messages',
+    );
+
+    expect(result.text.enabled).toBe(true);
+    expect(result.text.eligible).toBe(true);
+    expect(user.metadata.personalityMatchingTextConsent!.textConsentGrantedAt).toBe(
+      '2026-12-23T10:00:00.000Z',
+    );
+    expect(eventEmitter.emitAsync).toHaveBeenCalledWith(
+      'personality.matching-consent.changed',
+      { userId: 62 },
+    );
+    expect((await service.getBatchMatchingEligibility([62])).get(62)).toBe(false);
+  });
+
   it('invalidates an old Matching consent when the validation record version changes', async () => {
     const { service, userRepo, personalityRepo } = createService();
     const user = {
@@ -279,9 +409,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
           enabled: true,
           grantedAt: '2026-12-01T00:00:00.000Z',
         },
-        personalityMatchingConsent: {
+        personalityMatchingQuestionnaireConsent:{
           enabled: true,
-          source: 'validated_questionnaire',
           validationId: 'independent-study-2026-001',
         },
       },
@@ -311,11 +440,11 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const consent = await service.getPersonalityMatchingConsent(22);
 
     expect(eligibility.get(22)).toBe(false);
-    expect(consent.enabled).toBe(false);
-    expect(consent.eligibleSources).toContain('validated_questionnaire');
+    expect(consent.questionnaire.enabled).toBe(false);
+    expect(consent.questionnaire.eligible).toBe(true);
   });
 
-  it('does not permit a text estimate into Matching without tier-C validation', async () => {
+  it('does not permit a text estimate into Matching without current independent text consent and sufficient evidence', async () => {
     const { service, userRepo, eventEmitter } = createService();
     userRepo.findOne.mockResolvedValue({
       id: 20,
@@ -339,7 +468,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
         true,
         'self_authored_profile_and_messages' as any,
       ),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toBeInstanceOf(ForbiddenException);
 
     expect(userRepo.save).not.toHaveBeenCalled();
     expect(eventEmitter.emitAsync).not.toHaveBeenCalled();
@@ -381,8 +510,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     );
 
     expect(userRepo.save).toHaveBeenCalled();
-    expect(result.enabled).toBe(true);
-    expect(result.source).toBe('validated_questionnaire');
+    expect(result.questionnaire.enabled).toBe(true);
+    expect(result.questionnaire.eligible).toBe(true);
     expect(eventEmitter.emitAsync).toHaveBeenCalledWith(
       'personality.matching-consent.changed',
       { userId: 21 },
@@ -398,15 +527,19 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       isCompleted: true,
       metadata: {
         onboardingComplete: true,
+        personalityQuestionnaireConsent: {
+          enabled: true,
+          grantedAt: '2026-10-15T00:00:00.000Z',
+        },
         personalityTextAnalysis: assessment,
         personalityTextAnalysisConsent: {
           enabled: true,
           policyVersion: 'ocean-text-v1',
+          sources: ['profile', 'messages'],
           grantedAt: '2026-11-01T00:00:00.000Z',
         },
-        personalityMatchingConsent: {
+        personalityMatchingTextConsent:{
           enabled: true,
-          source: 'self_authored_profile_and_messages',
         },
       },
     };
@@ -418,8 +551,16 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     expect(result.revokedAt).toBeTruthy();
     expect(user.metadata.onboardingComplete).toBe(true);
     expect(user.metadata.personalityTextAnalysis).toEqual(assessment);
-    expect(user.metadata.personalityTextAnalysisConsent.enabled).toBe(false);
-    expect(user.metadata.personalityMatchingConsent.enabled).toBe(false);
+    expect(user.metadata.personalityTextAnalysisConsent).toMatchObject({
+      enabled: false,
+      sources: ['messages', 'profile'],
+      grantedAt: '2026-11-01T00:00:00.000Z',
+    });
+    expect(user.metadata.personalityQuestionnaireConsent).toEqual({
+      enabled: true,
+      grantedAt: '2026-10-15T00:00:00.000Z',
+    });
+    expect(user.metadata.personalityMatchingTextConsent.enabled).toBe(false);
     expect(userRepo.save).toHaveBeenCalledWith(user);
   });
 
@@ -467,16 +608,20 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       true,
       'validated_questionnaire',
     );
-    expect(user.metadata.personalityMatchingConsent.enabled).toBe(true);
+    expect(user.metadata.personalityMatchingQuestionnaireConsent.enabled).toBe(true);
     expect(user.metadata.personalityTextAnalysisConsent.enabled).toBe(true);
     expect(user.metadata.personalityAssessment.status).toBe('validated');
-    await service.setPersonalityMatchingConsent(31, false);
-    expect(user.metadata.personalityMatchingConsent.enabled).toBe(false);
-    expect(user.metadata.personalityMatchingConsent.revokedAt).toBeTruthy();
+    await service.setPersonalityMatchingConsent(
+      31,
+      false,
+      'validated_questionnaire',
+    );
+    expect(user.metadata.personalityMatchingQuestionnaireConsent.enabled).toBe(false);
+    expect(user.metadata.personalityMatchingQuestionnaireConsent.revokedAt).toBeTruthy();
     expect(user.metadata.personalityTextAnalysisConsent.enabled).toBe(true);
   });
 
-  it('revokes text-source Matching consent when a new text assessment replaces the validated record', async () => {
+  it('preserves independent text-source Matching consent when a new assessment is saved in the same consent epoch', async () => {
     const { service, userRepo, eventEmitter } = createService();
     const user = {
       id: 25,
@@ -494,10 +639,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
           },
           assessmentHistory: [],
         },
-        personalityMatchingConsent: {
+        personalityMatchingTextConsent:{
           enabled: true,
-          source: 'self_authored_profile_and_messages',
-          validationId: 'independent-study-2026-001',
         },
       },
     };
@@ -521,12 +664,9 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     expect(
       user.metadata.personalityTextAnalysis.latestAssessment.consentGrantedAt,
     ).toBe('2026-12-10T10:00:00.000Z');
-    expect(user.metadata.personalityMatchingConsent.enabled).toBe(false);
-    expect(user.metadata.personalityMatchingConsent.source).toBeNull();
-    expect(eventEmitter.emitAsync).toHaveBeenCalledWith(
-      'personality.matching-consent.changed',
-      { userId: 25 },
-    );
+    expect(user.metadata.personalityMatchingTextConsent.enabled).toBe(true);
+    expect(user.metadata.personalityMatchingTextConsent.enabled).toBe(true);
+    expect(eventEmitter.emitAsync).not.toHaveBeenCalled();
   });
 
   it('does not persist a text assessment if consent was revoked while analysis was in flight', async () => {
@@ -587,6 +727,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       metadata: {
         personalityTextAnalysisConsent: {
           enabled: true,
+          sources: ['profile', 'messages'],
           policyVersion: 'ocean-text-v2-assistant-user-prompts',
           grantedAt: '2026-12-10T10:00:00.000Z',
         },
@@ -665,6 +806,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       metadata: {
         personalityTextAnalysisConsent: {
           enabled: true,
+          sources: ['profile'],
           policyVersion: 'ocean-text-v2-assistant-user-prompts',
           grantedAt: '2026-12-10T10:00:00.000Z',
         },
@@ -774,6 +916,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
         },
         personalityTextAnalysisConsent: {
           enabled: false,
+          sources: ['profile', 'messages'],
           grantedAt: oldGrantedAt,
           revokedAt: '2026-12-02T10:00:00.000Z',
         },
@@ -781,7 +924,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     };
     userRepo.findOne.mockResolvedValue(user);
 
-    await service.setTextAnalysisConsent(40, true);
+    await service.setTextAnalysisConsent(40, true, ['profile', 'messages']);
 
     expect(user.metadata.personalityTextAnalysis).toBeDefined();
     expect(user.metadata.personalityTextAnalysisConsent.enabled).toBe(true);
@@ -813,7 +956,12 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
       status: 'active',
       isCompleted: true,
       metadata: {
-        personalityTextAnalysisConsent: { enabled: true, grantedAt },
+        personalityTextAnalysisConsent: {
+          enabled: true,
+          sources: ['profile', 'messages'],
+          policyVersion: 'ocean-text-v2-assistant-user-prompts',
+          grantedAt,
+        },
       },
     });
     messageQuery.getMany.mockResolvedValue([
@@ -854,7 +1002,12 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
         status: 'active',
         isCompleted: true,
         metadata: {
-          personalityTextAnalysisConsent: { enabled: true, grantedAt },
+          personalityTextAnalysisConsent: {
+            enabled: true,
+            sources: ['messages'],
+            policyVersion: 'ocean-text-v2-assistant-user-prompts',
+            grantedAt,
+          },
         },
       })
       .mockResolvedValueOnce({
@@ -1048,10 +1201,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
             },
           },
         },
-        personalityMatchingConsent: {
+        personalityMatchingTextConsent:{
           enabled: true,
-          source: 'self_authored_profile_and_messages',
-          validationId: tierCValidation.validationId,
         },
       },
     };
@@ -1073,9 +1224,13 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
           enabled: true,
           grantedAt: '2026-12-01T00:00:00.000Z',
         },
-        personalityMatchingConsent: {
+        personalityMatchingQuestionnaireConsent:{
           enabled: true,
-          source: 'validated_questionnaire',
+          grantedAt: '2026-12-01T00:00:00.000Z',
+        },
+        personalityMatchingTextConsent: {
+          enabled: true,
+          policyVersion: 'personality-matching-v1',
           grantedAt: '2026-12-01T00:00:00.000Z',
         },
       },
@@ -1088,7 +1243,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
 
     await service.setQuestionnaireConsent(41, false);
 
-    expect(user.metadata.personalityMatchingConsent.enabled).toBe(false);
+    expect(user.metadata.personalityMatchingQuestionnaireConsent.enabled).toBe(false);
+    expect(user.metadata.personalityMatchingTextConsent.enabled).toBe(true);
     expect(eventEmitter.emitAsync).toHaveBeenCalledTimes(1);
     expect(eventEmitter.emitAsync).toHaveBeenCalledWith(
       'personality.matching-consent.changed',
@@ -1096,7 +1252,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     );
   });
 
-  it('does not refresh Matching when questionnaire revocation does not revoke independent text Matching consent', async () => {
+  it('refreshes Matching while preserving independent text Matching consent', async () => {
     const { service, userRepo, eventEmitter } = createService();
     const user = {
       id: 42,
@@ -1107,9 +1263,13 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
           enabled: true,
           grantedAt: '2026-12-01T00:00:00.000Z',
         },
-        personalityMatchingConsent: {
+        personalityMatchingQuestionnaireConsent: {
           enabled: true,
-          source: 'self_authored_profile_and_messages',
+          policyVersion: 'personality-matching-v1',
+          grantedAt: '2026-12-01T00:00:00.000Z',
+        },
+        personalityMatchingTextConsent:{
+          enabled: true,
           grantedAt: '2026-12-01T00:00:00.000Z',
         },
       },
@@ -1122,8 +1282,13 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
 
     await service.setQuestionnaireConsent(42, false);
 
-    expect(user.metadata.personalityMatchingConsent.enabled).toBe(true);
-    expect(eventEmitter.emitAsync).not.toHaveBeenCalled();
+    expect(user.metadata.personalityMatchingTextConsent.enabled).toBe(true);
+    expect(user.metadata.personalityMatchingQuestionnaireConsent.enabled).toBe(false);
+    expect(eventEmitter.emitAsync).toHaveBeenCalledTimes(1);
+    expect(eventEmitter.emitAsync).toHaveBeenCalledWith(
+      'personality.matching-consent.changed',
+      { userId: 42 },
+    );
   });
 
   it('keeps questionnaire and Matching consent revoked when feature refresh fails', async () => {
@@ -1137,9 +1302,8 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
           enabled: true,
           grantedAt: '2026-12-01T00:00:00.000Z',
         },
-        personalityMatchingConsent: {
+        personalityMatchingQuestionnaireConsent:{
           enabled: true,
-          source: 'validated_questionnaire',
           grantedAt: '2026-12-01T00:00:00.000Z',
         },
       },
@@ -1154,7 +1318,7 @@ describe('PersonalityService consent and OCEAN safeguards', () => {
     const result = await service.setQuestionnaireConsent(43, false);
 
     expect(result.enabled).toBe(false);
-    expect(user.metadata.personalityMatchingConsent.enabled).toBe(false);
+    expect(user.metadata.personalityMatchingQuestionnaireConsent.enabled).toBe(false);
     expect(eventEmitter.emitAsync).toHaveBeenCalledTimes(1);
   });
 

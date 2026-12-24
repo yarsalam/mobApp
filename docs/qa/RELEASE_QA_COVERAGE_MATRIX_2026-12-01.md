@@ -1392,3 +1392,38 @@ Active path: emulator → `http://10.0.2.2:5001` → main Backend → MySQL `yar
 | `git diff --check` | PASS |
 | Full runtime / device acceptance | Not established by this push |
 | Package 1 overall | IN PROGRESS |
+
+<!-- LOCAL-BOUNDED-VERIFICATION-2026-12-24 -->
+## Local Backend regression coverage — 2026-12-24
+
+| Coverage area | Executed suites | Result | Evidence boundary |
+|---|---:|---:|---|
+| Package 1 — Suggestions retrieval, scorer, Feed orchestration, Feature Store | 4 | 42/42 PASS | Unit/mock and service orchestration |
+| AI-004 — independent consent, source routing, shared Matching, Tier-C Matching and controller test | 5 | 31/31 PASS | Backend unit/service and test-application HTTP coverage |
+| Production TypeScript build configuration | — | PASS | `tsconfig.build.json`, exit 0 |
+| Working-tree whitespace validation | — | PASS | `git diff --check` |
+
+### Suite references
+
+Package 1:
+- `src/suggestion/retrieval/vector-search.service.spec.ts`
+- `src/suggestion/scoring/revenue-scorer.service.spec.ts`
+- `src/feed/suggestions.services.qa-01.integration.spec.ts`
+- `src/feature-store/feature-store.service.spec.ts`
+
+AI-004:
+- `src/personality/personality-independent-matching-consents.qa-05.spec.ts`
+- `src/personality/personality-matching-source-routing.qa-04.spec.ts`
+- `src/personality/ai004-group5-shared-matching-and-auxiliary.qa-04.spec.ts`
+- `src/suggestion/suggestion.personality-tier-c.matching.qa-05.spec.ts`
+- `src/suggestion/suggestion.personality-tier-c.http.qa-06.spec.ts`
+
+The Tier-C fixture correction uses the canonical `personalityMatchingQuestionnaireConsent` metadata property.
+
+### Coverage interpretation
+
+The two test batches are separate and may exercise shared dependencies; their test totals must not be summed as unique tests.
+
+These results do not prove live database/cache/vector-store integration, deployed authenticated API behavior, real Mobile acceptance, production concurrency, or complete release criteria.
+
+**Disposition:** AI-001 OPEN; AI-004 OPEN; AI-035 PARTIAL; Package 1 IN PROGRESS. No identifier promotion or Release-1 approval.

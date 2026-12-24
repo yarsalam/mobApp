@@ -1981,3 +1981,51 @@ The above confirms bounded local infrastructure recovery and the reported profil
 The backend branch was successfully published to `origin/fix/auth-device-verification-order-20261130` at `b6fc07e40d381040ce1398a9c7814a1b344d0ea9` (163 commits; fast-forward, no force push). The committed comparison contained 59 files, 6609 insertions and 786 deletions. The committed diff whitespace check passed.
 
 This publication is not a substitute for runtime acceptance. Full MySQL/Redis/Qdrant integration, deployed authenticated API verification, and real emulator/device consumption remain unverified unless separately evidenced. Package 1 status remains **IN PROGRESS**.
+
+<!-- LOCAL-BOUNDED-VERIFICATION-2026-12-24 -->
+## Package 1 and AI-004 — Local verification addendum (2026-12-24)
+
+This addendum records executed regression evidence without changing the original Release QA acceptance criteria.
+
+### Package 1 — Suggestions regression batch
+
+The following Backend suites passed:
+
+- `src/suggestion/retrieval/vector-search.service.spec.ts`
+- `src/suggestion/scoring/revenue-scorer.service.spec.ts`
+- `src/feed/suggestions.services.qa-01.integration.spec.ts`
+- `src/feature-store/feature-store.service.spec.ts`
+
+Result: **4 suites / 42 tests PASS.**
+
+Acceptance layer: unit/mock and service orchestration.
+
+### AI-004 — Tier-C Matching regression batch
+
+The following Backend suites passed:
+
+- `src/personality/personality-independent-matching-consents.qa-05.spec.ts`
+- `src/personality/personality-matching-source-routing.qa-04.spec.ts`
+- `src/personality/ai004-group5-shared-matching-and-auxiliary.qa-04.spec.ts`
+- `src/suggestion/suggestion.personality-tier-c.matching.qa-05.spec.ts`
+- `src/suggestion/suggestion.personality-tier-c.http.qa-06.spec.ts`
+
+Result: **5 suites / 31 tests PASS.**
+
+The Tier-C test fixtures use the canonical `personalityMatchingQuestionnaireConsent` metadata field. The controller test uses a synthetic test identity and does not replace deployed authentication acceptance.
+
+### Static verification
+
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: PASS, exit 0.
+- `git diff --check`: PASS.
+
+### Acceptance criteria remain unchanged
+
+The above results do not replace:
+- Live MySQL, Redis, and Qdrant verification.
+- Deployed authenticated Feed/Suggestions HTTP acceptance.
+- Real Mobile/emulator end-to-end acceptance.
+- Production concurrency and race-condition verification.
+- Remaining product-level exit criteria.
+
+AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 remains IN PROGRESS. These bounded results do not authorize Package 2 transition, Release-1, or Full Acceptance.

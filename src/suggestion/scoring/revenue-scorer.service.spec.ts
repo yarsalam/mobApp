@@ -87,7 +87,7 @@ describe('RevenueScorerService — snapshot validation', () => {
     expect(scores).toHaveLength(1);
     expect(Number.isFinite(scores[0].compatibilityScore)).toBe(true);
     expect(Number.isFinite(scores[0].confidence)).toBe(true);
-    expect(scores[0].confidence).toBeCloseTo(0.15 / 0.85);
+    expect(scores[0].confidence).toBeCloseTo(0.15 / 0.70);
   });
 });
 
@@ -171,7 +171,7 @@ describe('RevenueScorerService — evidence-aware scoring', () => {
     expect(score.components.geoFit).toBeNull();
     expect(score.components.profileFit).toBe(1);
     expect(score.compatibilityScore).toBeCloseTo(1);
-    expect(score.confidence).toBeCloseTo(0.15 / 0.85);
+    expect(score.confidence).toBeCloseTo(0.15 / 0.70);
   });
 
   it('returns no score when every relationship comparison lacks evidence', async () => {
@@ -352,44 +352,130 @@ describe('RevenueScorerService — positive preference evidence', () => {
     expect(scores[0].components.mutualPreferenceFit).toBeNull();
   });
 
-  it('omits personality unless both users are eligible and renormalizes the remaining weights', async () => {
+  it('uses personality only when both users are eligible and have valid evidence', async () => {
     const common = {
       profileVector: new Array(10).fill(0.2),
-      preferenceVector: new Array(10).fill(0.3),
+      preferenceVector: undefined,
+      positivePreferenceVector: undefined,
+      positivePreferenceCount: 0,
       behaviorVector: new Array(5).fill(0.4),
       geoVector: [0.1, 0.2],
-      responseProbability: 0.8,
-      matchProbability: 0.7,
-      purchaseProbability: 0.1,
       phase: 'cold',
       trustScore: 80,
     };
     const features = new Map<number, any>([
-      [1, { ...common, personalityMatchingEligible: true, personalityVector: [0, 0, 0, 0, 0] }],
-      [2, { ...common, personalityMatchingEligible: false, personalityVector: [1, 1, 1, 1, 1] }],
-      [3, { ...common, personalityMatchingEligible: true, personalityVector: [1, 1, 1, 1, 1] }],
+      [
+        1,
+        {
+          ...common,
+          personalityMatchingEligible: true,
+          personalitySignalEligible: true,
+          personalitySignalType: 'tier_c',
+          personalitySignalDimensions: ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism'],
+          personalityVector: [1, 1, 1, 1, 1],
+        },
+      ],
+      [
+        2,
+        {
+          ...common,
+          personalityMatchingEligible: false,
+          personalitySignalEligible: false,
+          personalitySignalType: null,
+          personalityVector: [0.1, 0.1, 0.1, 0.1, 0.1],
+        },
+      ],
+      [
+        3,
+        {
+          ...common,
+          personalityMatchingEligible: true,
+          personalitySignalEligible: true,
+          personalitySignalType: 'tier_c',
+          personalitySignalDimensions: ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism'],
+          personalityVector: [0.1, 0.1, 0.1, 0.1, 0.1],
+        },
+      ],
     ]);
-    const featureStore: any = {
-      getBatchFeatures: jest.fn(async () => features),
-    };
-    const redis: any = {
-      get: jest.fn(async () => null),
-      set: jest.fn(async () => 'OK'),
-    };
-    const service = new RevenueScorerService(featureStore, redis);
+    const { service } = createService(features);
 
     const scores = await service.scoreBatch(1, [2, 3]);
     const withoutPairConsent = scores.find((score) => score.candidateId === 2)!;
     const withPairConsent = scores.find((score) => score.candidateId === 3)!;
 
-    expect(withoutPairConsent.components.personalityFit).toBe(0);
-    expect(withoutPairConsent.components.personalityIncluded).toBe(false);
-    expect(withoutPairConsent.compatibilityScore).toBeGreaterThan(0.9);
-    expect(withPairConsent.components.personalityFit).toBe(0);
-    expect(withPairConsent.components.personalityIncluded).toBe(true);
+    expect(withoutPairConsent.components.personalityFit).toBeNull();
+    expect(withoutPairConsent.compatibilityScore).toBeCloseTo(1);
+
+    expect(withPairConsent.components.personalityFit).toBeCloseTo(0.1);
     expect(withPairConsent.compatibilityScore).toBeLessThan(
       withoutPairConsent.compatibilityScore,
     );
   });
 
+});
+
+
+describe('RevenueScorerService — uncalibrated text personality', () => {
+  const axes = ['openness', 'conscientiousness', 'extraversion'];
+
+  it('compares text estimates only with text estimates using shared evidenced axes and a limited weight', async () => {
+    const common = {
+      ...validSnapshot(),
+      personalityMatchingEligible: false,
+      personalitySignalEligible: true,
+      personalitySignalType: 'text_estimate_uncalibrated',
+      personalitySignalDimensions: axes,
+    };
+    const features = new Map<number, any>([
+      [1, { ...common, personalityVector: [0.8, 0.6, 0.4, 0, 0] }],
+      [2, { ...common, personalityVector: [0.6, 0.6, 0.2, 0, 0] }],
+    ]);
+    const { service } = createService(features);
+    const score = (await service.scoreBatch(1, [2]))[0];
+
+    expect(score.components.personalityFit).toBeCloseTo(0.8666667, 5);
+    expect(score.components.personalitySignalType).toBe(
+      'text_estimate_uncalibrated',
+    );
+    // Geo evidence is unavailable because the fixture uses [0, 0].
+    // Available weight = mutual preference 0.35 + profile 0.15
+    // + behavior 0.1 + text personality 0.05 = 0.65, out of 0.75.
+    expect(score.confidence).toBeCloseTo(0.65 / 0.75);
+  });
+
+  it('does not compare text estimates with Tier-C questionnaire signals', async () => {
+    const features = new Map<number, any>([
+      [
+        1,
+        {
+          ...validSnapshot(),
+          personalityMatchingEligible: false,
+          personalitySignalEligible: true,
+          personalitySignalType: 'text_estimate_uncalibrated',
+          personalitySignalDimensions: axes,
+        },
+      ],
+      [
+        2,
+        {
+          ...validSnapshot(),
+          personalityMatchingEligible: true,
+          personalitySignalEligible: true,
+          personalitySignalType: 'tier_c',
+          personalitySignalDimensions: [
+            'openness',
+            'conscientiousness',
+            'extraversion',
+            'agreeableness',
+            'neuroticism',
+          ],
+        },
+      ],
+    ]);
+    const { service } = createService(features);
+    const score = (await service.scoreBatch(1, [2]))[0];
+
+    expect(score.components.personalityFit).toBeNull();
+    expect(score.components.personalitySignalType).toBeNull();
+  });
 });

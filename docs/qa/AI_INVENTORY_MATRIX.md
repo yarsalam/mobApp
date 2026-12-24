@@ -608,3 +608,49 @@ This is bounded local runtime evidence. It does not change AI-001, AI-004, or AI
 - `git diff --check` passed before publication; push completed as a normal fast-forward update.
 - This confirms Git publication only. It does not establish full Package 1 acceptance or production/device validation.
 - Package 1 remains **IN PROGRESS** pending the outstanding acceptance evidence.
+
+<!-- LOCAL-BOUNDED-VERIFICATION-2026-12-24 -->
+## Local bounded verification update — 2026-12-24
+
+### Package 1 — Suggestions and Feature Store regression evidence
+
+The following focused Backend suites passed:
+
+- `src/suggestion/retrieval/vector-search.service.spec.ts`
+- `src/suggestion/scoring/revenue-scorer.service.spec.ts`
+- `src/feed/suggestions.services.qa-01.integration.spec.ts`
+- `src/feature-store/feature-store.service.spec.ts`
+
+**Result: 4 suites passed; 42 tests passed.**
+
+This is bounded unit/mock and service-orchestration evidence. It does not establish live HTTP, authenticated API, MySQL, Redis, Qdrant, or Mobile end-to-end acceptance.
+
+### AI-004 — Tier-C Matching regression evidence
+
+The following focused Backend suites passed:
+
+- `src/personality/personality-independent-matching-consents.qa-05.spec.ts`
+- `src/personality/personality-matching-source-routing.qa-04.spec.ts`
+- `src/personality/ai004-group5-shared-matching-and-auxiliary.qa-04.spec.ts`
+- `src/suggestion/suggestion.personality-tier-c.matching.qa-05.spec.ts`
+- `src/suggestion/suggestion.personality-tier-c.http.qa-06.spec.ts`
+
+**Result: 5 suites passed; 31 tests passed.**
+
+The two Tier-C suggestion fixtures were corrected to use the canonical `personalityMatchingQuestionnaireConsent` metadata property expected by `PersonalityService`. This was a test-fixture contract correction; it is not evidence of a new production behavior or live HTTP acceptance.
+
+### Static validation
+
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: PASS, exit 0.
+- `git diff --check`: PASS.
+
+These are local working-tree verification results. They do not establish that the current changes have been committed or published.
+
+### Status boundary
+
+- AI-001: OPEN.
+- AI-004: OPEN.
+- AI-035: PARTIAL.
+- Package 1: IN PROGRESS.
+
+The two test batches are separate evidence records and must not be added together as a unique test count. No Release-1, production-readiness, or Full Acceptance approval is implied.

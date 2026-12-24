@@ -2,8 +2,20 @@ import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 
 @Entity('user_feature_snapshots')
 export class UserFeatureSnapshot {
-  /** Runtime-only pairwise eligibility; derived from current consent + Tier-C validation. */
+  /** Runtime-only Tier-C eligibility; never true for uncalibrated text estimates. */
   personalityMatchingEligible?: boolean;
+
+  /** Runtime-only eligibility for the pairwise personality signal (Tier-C or consented text estimate). */
+  personalitySignalEligible?: boolean;
+
+  /** Runtime provenance; text estimates are explicitly non-calibrated. */
+  personalitySignalType?: 'tier_c' | 'text_estimate_uncalibrated' | null;
+
+  /** Current text-analysis consent epoch; used to prevent stale signal reuse. */
+  personalitySignalConsentEpoch?: string | null;
+
+  /** Axes with accepted evidence; text comparisons use only shared axes. */
+  personalitySignalDimensions?: string[];
 
   @PrimaryColumn()
   userId: number;

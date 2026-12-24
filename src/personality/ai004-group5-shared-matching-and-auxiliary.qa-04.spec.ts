@@ -14,6 +14,9 @@ function makeFeature(userId: number, options: { personalityEligible?: boolean; p
     behaviorVector: new Array(5).fill(0.4),
     geoVector: [0.1, 0.2],
     personalityMatchingEligible: options.personalityEligible === true,
+    personalitySignalEligible: options.personalityEligible === true,
+    personalitySignalType: options.personalityEligible === true ? 'tier_c' : null,
+    personalitySignalDimensions: options.personalityEligible === true ? [...AXES] : [],
     personalityVector: options.personalityVector ?? new Array(5).fill(0.8),
     responseProbability: 0.8,
     matchProbability: 0.7,
@@ -97,8 +100,7 @@ describe('AI-004 Group 5 — shared Matching scorer without and with personality
     expect(score).toBeDefined();
     expect(score.compatibilityScore).toBeGreaterThan(0);
     expect(score.decisionScore).toBe(score.compatibilityScore);
-    expect(score.components.personalityIncluded).toBe(false);
-    expect(score.components.personalityFit).toBe(0);
+    expect(score.components.personalityFit).toBeNull();
   });
 
   it('includes personality in the same shared scorer only when both users are eligible', async () => {
@@ -107,7 +109,6 @@ describe('AI-004 Group 5 — shared Matching scorer without and with personality
       [2, makeFeature(2, { personalityEligible: true, personalityVector: [0, 1, 0, 0, 0] })],
     ]);
     const [score] = await createScorer(features).scoreBatch(1, [2]);
-    expect(score.components.personalityIncluded).toBe(true);
     expect(score.components.personalityFit).toBeLessThan(1);
     expect(score.compatibilityScore).toBeGreaterThan(0);
   });
@@ -118,8 +119,7 @@ describe('AI-004 Group 5 — shared Matching scorer without and with personality
       [2, makeFeature(2, { personalityEligible: false, personalityVector: [0, 1, 0, 0, 0] })],
     ]);
     const [score] = await createScorer(features).scoreBatch(1, [2]);
-    expect(score.components.personalityIncluded).toBe(false);
-    expect(score.components.personalityFit).toBe(0);
+    expect(score.components.personalityFit).toBeNull();
     expect(score.compatibilityScore).toBeGreaterThan(0);
   });
 });

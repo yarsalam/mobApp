@@ -8,7 +8,7 @@ import { PersonalityModule } from 'src/personality/personality.module';
 import { AiModule } from 'src/ai/ai.module';
 import { UserEventModule } from 'src/user-event/user-event.module';
 import { RedisModule } from 'src/redis/redis.module';
-import { VectorSearchService } from './retrieval/vector-search.service';
+import { RetrievalModule } from './retrieval/retrieval.module';
 import { RevenueScorerService } from './scoring/revenue-scorer.service';
 import { DiversityOptimizerService } from './optimization/diversity-optimizer.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -29,11 +29,11 @@ import { UserImageAccessModule } from 'src/user_images/access/user-image-access.
     RedisModule,
     RelationStatusModule,
     FeatureStoreModule,
+    RetrievalModule,
     UserImageAccessModule,
   ],
   providers: [
     SuggestionService,
-    VectorSearchService,
     RevenueScorerService,
     DiversityOptimizerService,
   ],

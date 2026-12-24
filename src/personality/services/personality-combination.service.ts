@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { isDeepStrictEqual } from 'node:util';
 import { EntityManager, Repository } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 
@@ -265,8 +266,8 @@ export class PersonalityCombinationService {
     if (
       !stored ||
       stored.source !== 'auxiliary_source_comparison' ||
-      JSON.stringify(stored.sourceConsentEpochs ?? {}) !== JSON.stringify(current.epochs) ||
-      JSON.stringify(stored.sourceAssessmentRefs ?? {}) !== JSON.stringify(currentAssessmentRefs)
+      !isDeepStrictEqual(stored.sourceConsentEpochs ?? {}, current.epochs) ||
+      !isDeepStrictEqual(stored.sourceAssessmentRefs ?? {}, currentAssessmentRefs)
     ) {
       return { enabled: true, assessment: null };
     }

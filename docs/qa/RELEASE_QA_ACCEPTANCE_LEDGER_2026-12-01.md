@@ -2998,3 +2998,58 @@ Disposition: Package 1 IN PROGRESS. These checks do not constitute release appro
 The local backend branch `fix/auth-device-verification-order-20261130` was successfully pushed to its matching origin branch. Remote advanced from `97521f9` to `b6fc07e` through a fast-forward update. The published range contains 163 commits and its committed diff reports 59 files changed, 6609 insertions and 786 deletions. The committed diff passed `git diff --check`.
 
 **Acceptance boundary:** This entry records successful publication, not full Package 1 completion. Outstanding runtime, infrastructure, authenticated API and real mobile-device evidence must not be marked PASS without separate verification. Package 1 remains **IN PROGRESS**.
+
+<!-- LOCAL-BOUNDED-VERIFICATION-2026-12-24 -->
+## 2026-12-24 — Local bounded Backend verification ledger
+
+### Batch P1 — Suggestions and Feature Store
+
+**Result: PASS — bounded unit/mock and service orchestration**
+
+Executed suites:
+
+- `src/suggestion/retrieval/vector-search.service.spec.ts`
+- `src/suggestion/scoring/revenue-scorer.service.spec.ts`
+- `src/feed/suggestions.services.qa-01.integration.spec.ts`
+- `src/feature-store/feature-store.service.spec.ts`
+
+Result: **4 suites passed; 42 tests passed; 0 failed.**
+
+This batch provides regression evidence for the Suggestions retrieval/scoring path, Feed orchestration, and Feature Store service behavior. Mocked dependency failures exercised by the tests are not evidence of live infrastructure acceptance.
+
+### Batch AI-004 — Tier-C Matching and consent routing
+
+**Result: PASS — bounded Backend regression tests**
+
+Executed suites:
+
+- `src/personality/personality-independent-matching-consents.qa-05.spec.ts`
+- `src/personality/personality-matching-source-routing.qa-04.spec.ts`
+- `src/personality/ai004-group5-shared-matching-and-auxiliary.qa-04.spec.ts`
+- `src/suggestion/suggestion.personality-tier-c.matching.qa-05.spec.ts`
+- `src/suggestion/suggestion.personality-tier-c.http.qa-06.spec.ts`
+
+Result: **5 suites passed; 31 tests passed; 0 failed.**
+
+The Tier-C QA-05 and QA-06 fixture metadata was corrected from `personalityMatchingConsent` to the canonical `personalityMatchingQuestionnaireConsent` property read by `PersonalityService`.
+
+The QA-06 suite exercises the Nest HTTP controller in a test application with a synthetic QA identity override. It is not a deployed authenticated API or real-user JWT acceptance test.
+
+### Static checks
+
+- Production TypeScript configuration:
+  `npx tsc --noEmit --incremental false -p tsconfig.build.json` — PASS, exit 0.
+- `git diff --check` — PASS.
+
+### Evidence limitations and disposition
+
+The P1 and AI-004 batches are distinct executions; their counts are not presented as a deduplicated aggregate.
+
+Not established by these batches:
+- Live MySQL integration for the complete product flow.
+- Live Redis and Qdrant behavior under the accepted Matching path.
+- Deployed authenticated HTTP acceptance.
+- Real Mobile/emulator end-to-end acceptance.
+- Race-condition and production concurrency acceptance.
+
+AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 remains IN PROGRESS. No Release-1 or Full Acceptance approval is implied.

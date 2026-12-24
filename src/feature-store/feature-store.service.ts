@@ -58,6 +58,14 @@ export interface QdrantPayload {
   retentionDays: number;
 }
 
+const PERSONALITY_AXES = [
+  'openness',
+  'conscientiousness',
+  'extraversion',
+  'agreeableness',
+  'neuroticism',
+] as const;
+
 // ─── Service ──────────────────────────────────────────────────────────────────
 
 @Injectable()
@@ -332,87 +340,17 @@ export class FeatureStoreService implements OnModuleInit {
   @OnEvent('personality.matching-consent.changed', { async: true })
   async handlePersonalityMatchingConsentChanged(event: {
     userId: number;
-    enabled: boolean;
   }): Promise<void> {
-    if (
-      typeof event?.enabled !== 'boolean' ||
-      !Number.isSafeInteger(event.userId) ||
-      event.userId <= 0
-    ) {
+    if (!Number.isSafeInteger(event?.userId) || event.userId <= 0) {
       return;
     }
 
-    const userId = event.userId;
-
-    // Enabling consent refreshes the eligible personality segment.
-    // Revocation uses the dedicated lock-protected zeroing path below.
-    if (event.enabled) {
-      await this.refreshSingle(userId);
-      return;
-    }
-
-    await this.withPersonalityConsentLock(userId, async (assertLockOwned) => {
-      const snapshot = await this.featureRepo.findOne({
-        where: { userId },
-      });
-
-      if (snapshot) {
-        snapshot.personalityVector = [0, 0, 0, 0, 0];
-        await assertLockOwned();
-        await this.featureRepo.save(snapshot);
-      }
-
-      await assertLockOwned();
-      await this.redis.del(this.cacheKey(userId));
-
-      const points = await this.qdrant.retrieve(QDRANT_COLLECTION, {
-        ids: [userId],
-        with_payload: true,
-        with_vector: true,
-      });
-
-      const point = points[0] as any;
-      if (!point) return;
-
-      if (
-        !Array.isArray(point.vector) ||
-        point.vector.length !== VECTOR_DIMS.total ||
-        !point.vector.every(Number.isFinite)
-      ) {
-        throw new Error(
-          `Invalid stored Qdrant vector for user ${userId}; refusing unsafe mutation`,
-        );
-      }
-
-      const vector = [...point.vector] as number[];
-      const personalityStart =
-        VECTOR_DIMS.profile +
-        VECTOR_DIMS.preference +
-        VECTOR_DIMS.behavior;
-      const personalityEnd = personalityStart + VECTOR_DIMS.personality;
-
-      for (let index = personalityStart; index < personalityEnd; index++) {
-        vector[index] = 0;
-      }
-
-      await assertLockOwned();
-      await this.qdrant.upsert(QDRANT_COLLECTION, {
-        wait: true,
-        points: [
-          {
-            id: point.id,
-            vector,
-            ...(point.payload ? { payload: point.payload } : {}),
-          },
-        ],
-      });
-
-      this.logger.log(
-        `Matching consent revoked; personality vector cleared for user ${userId}`,
-      );
-    });
+    // Recompute both independent sources. Revoking one source must not
+    // erase a still-consented and eligible signal from the other source.
+    await this.refreshSingle(event.userId);
   }
 
+  @Cron('*/5 * * * *')
   async getWeightArray(
     redisKey: string,
     defaults: number[],
@@ -443,10 +381,7 @@ export class FeatureStoreService implements OnModuleInit {
         };
         const driverError = duplicate.driverError ?? duplicate;
 
-        if (
-          driverError.code !== 'ER_DUP_ENTRY' &&
-          driverError.errno !== 1062
-        ) {
+        if (driverError.code !== 'ER_DUP_ENTRY' && driverError.errno !== 1062) {
           throw error;
         }
         // Another concurrent caller created the initial row.
@@ -504,6 +439,111 @@ export class FeatureStoreService implements OnModuleInit {
     }
   }
 
+  private async getSafeBatchTextMatchingSignals(
+    userIds: number[],
+  ): Promise<
+    Map<number, { scores: Record<string, number>; consentEpoch: string }>
+  > {
+    try {
+      return await this.personalityService.getBatchTextMatchingSignals(userIds);
+    } catch (error) {
+      this.logger.warn(
+        `Text personality signals unavailable; excluding text signals: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return new Map();
+    }
+  }
+
+  private async enrichPersonalitySignals(
+    features: UserFeatureSnapshot[],
+    eligibility: Map<number, boolean>,
+  ): Promise<Map<number, UserFeatureSnapshot>> {
+    const result = new Map<number, UserFeatureSnapshot>();
+    const textCandidates = features.filter(
+      (feature) => eligibility.get(feature.userId) !== true,
+    );
+
+    const textSignals = textCandidates.length
+      ? await this.getSafeBatchTextMatchingSignals(
+          textCandidates.map((feature) => feature.userId),
+        )
+      : new Map<
+          number,
+          { scores: Record<string, number>; consentEpoch: string }
+        >();
+
+    const weights = textSignals.size
+      ? await this.getWeightArray(
+          'feature:weights:personality',
+          DEFAULT_PERSONALITY_WEIGHTS,
+        )
+      : DEFAULT_PERSONALITY_WEIGHTS;
+
+    for (const feature of features) {
+      const questionnaireEligible = eligibility.get(feature.userId) === true;
+
+      const storedVector = feature.personalityVector;
+      const validStoredVector =
+        Array.isArray(storedVector) &&
+        storedVector.length === VECTOR_DIMS.personality &&
+        storedVector.every(
+          (value) => typeof value === 'number' && Number.isFinite(value),
+        );
+
+      if (questionnaireEligible && validStoredVector) {
+        result.set(feature.userId, {
+          ...feature,
+          personalityMatchingEligible: true,
+          personalitySignalEligible: true,
+          personalitySignalType: 'tier_c',
+          personalitySignalConsentEpoch: null,
+          personalitySignalDimensions: [...PERSONALITY_AXES],
+        });
+        continue;
+      }
+
+      const textSignal = textSignals.get(feature.userId);
+      const dimensions = textSignal
+        ? PERSONALITY_AXES.filter((axis) => {
+            const value = textSignal.scores[axis];
+            return typeof value === 'number' && Number.isFinite(value);
+          })
+        : [];
+
+      if (textSignal && dimensions.length >= 3) {
+        const vector = PERSONALITY_AXES.map((axis, index) => {
+          const value = dimensions.includes(axis) ? textSignal.scores[axis] : 0;
+          return value * weights[index];
+        });
+
+        result.set(feature.userId, {
+          ...feature,
+          personalityMatchingEligible: false,
+          personalitySignalEligible: true,
+          personalitySignalType: 'text_estimate_uncalibrated',
+          personalitySignalConsentEpoch: textSignal.consentEpoch,
+          personalitySignalDimensions: [...dimensions],
+          personalityVector: vector,
+        });
+        continue;
+      }
+
+      result.set(feature.userId, {
+        ...feature,
+        personalityMatchingEligible: false,
+        personalitySignalEligible: false,
+        personalitySignalType: null,
+        personalitySignalConsentEpoch: null,
+        personalitySignalDimensions: [],
+        personalityVector: new Array(VECTOR_DIMS.personality).fill(0),
+      });
+    }
+
+    return result;
+  }
+
   async getUserFeatures(userId: number): Promise<UserFeatureSnapshot> {
     const key = this.cacheKey(userId);
     const cached = await this.redis.get(key);
@@ -547,15 +587,21 @@ export class FeatureStoreService implements OnModuleInit {
             validVector(candidate.geoVector, VECTOR_DIMS.geo);
 
           if (valid) {
-            const eligibility =
-              await this.getSafeBatchMatchingEligibility([userId]);
-            const personalityMatchingEligible = eligibility.get(userId) === true;
+            const eligibility = await this.getSafeBatchMatchingEligibility([
+              userId,
+            ]);
+            const personalityMatchingEligible =
+              eligibility.get(userId) === true;
             return {
               ...candidate,
               personalityMatchingEligible,
               ...(personalityMatchingEligible
                 ? {}
-                : { personalityVector: new Array(VECTOR_DIMS.personality).fill(0) }),
+                : {
+                    personalityVector: new Array(VECTOR_DIMS.personality).fill(
+                      0,
+                    ),
+                  }),
             };
           }
         }
@@ -587,8 +633,7 @@ export class FeatureStoreService implements OnModuleInit {
       FEATURE_CACHE_TTL,
     );
 
-    const eligibility =
-      await this.getSafeBatchMatchingEligibility([userId]);
+    const eligibility = await this.getSafeBatchMatchingEligibility([userId]);
     const personalityMatchingEligible = eligibility.get(userId) === true;
     return {
       ...features,
@@ -605,20 +650,10 @@ export class FeatureStoreService implements OnModuleInit {
     const features = await this.featureRepo.find({
       where: { userId: In(userIds) },
     });
+
     const eligibility = await this.getSafeBatchMatchingEligibility(userIds);
-    const map = new Map<number, UserFeatureSnapshot>();
-    features.forEach((feature) => {
-      const personalityMatchingEligible =
-        eligibility.get(feature.userId) === true;
-      map.set(feature.userId, {
-        ...feature,
-        personalityMatchingEligible,
-        ...(personalityMatchingEligible
-          ? {}
-          : { personalityVector: new Array(VECTOR_DIMS.personality).fill(0) }),
-      });
-    });
-    return map;
+
+    return this.enrichPersonalitySignals(features, eligibility);
   }
 
   async getProfileVector(userId: number): Promise<number[]> {
@@ -840,12 +875,18 @@ export class FeatureStoreService implements OnModuleInit {
       }
 
       let failures = 0;
-      for (let offset = 0; offset < users.length; offset += REFRESH_CONCURRENCY) {
+      for (
+        let offset = 0;
+        offset < users.length;
+        offset += REFRESH_CONCURRENCY
+      ) {
         const batch = users.slice(offset, offset + REFRESH_CONCURRENCY);
         const results = await Promise.allSettled(
           batch.map((user) => this.upsertSemanticVector(user.id, user)),
         );
-        failures += results.filter((result) => result.status === 'rejected').length;
+        failures += results.filter(
+          (result) => result.status === 'rejected',
+        ).length;
       }
 
       if (failures > 0) {
@@ -853,7 +894,12 @@ export class FeatureStoreService implements OnModuleInit {
         this.logger.warn(
           `Semantic profile v2 backfill batch after user ${lastId} has ${failures} failures; batch will retry`,
         );
-        await this.redis.set(cursorKey, String(lastId), 'EX', 30 * 24 * 60 * 60);
+        await this.redis.set(
+          cursorKey,
+          String(lastId),
+          'EX',
+          30 * 24 * 60 * 60,
+        );
         return;
       }
 
@@ -865,7 +911,12 @@ export class FeatureStoreService implements OnModuleInit {
           `Semantic profile v2 backfill completed through user ${nextLastId}`,
         );
       } else {
-        await this.redis.set(cursorKey, String(nextLastId), 'EX', 30 * 24 * 60 * 60);
+        await this.redis.set(
+          cursorKey,
+          String(nextLastId),
+          'EX',
+          30 * 24 * 60 * 60,
+        );
         this.logger.log(
           `Semantic profile v2 backfill progress through user ${nextLastId}`,
         );
@@ -882,8 +933,7 @@ export class FeatureStoreService implements OnModuleInit {
 
   @Cron('*/35 * * * *')
   async refreshAllFeatures(): Promise<void> {
-    const lockKey =
-      `lock:${process.env.NODE_ENV ?? 'default'}:refresh_features`;
+    const lockKey = `lock:${process.env.NODE_ENV ?? 'default'}:refresh_features`;
     const cursorKey = 'feature_refresh_cursor_v2';
 
     const locked = await this.redis.set(
@@ -941,7 +991,7 @@ export class FeatureStoreService implements OnModuleInit {
           const reason =
             result.status === 'rejected'
               ? result.reason instanceof Error
-                ? result.reason.stack ?? result.reason.message
+                ? (result.reason.stack ?? result.reason.message)
                 : String(result.reason)
               : 'refreshSingle returned false';
 
@@ -1057,7 +1107,9 @@ export class FeatureStoreService implements OnModuleInit {
             let matchingEligible = false;
             try {
               const eligibility =
-                await this.personalityService.getBatchMatchingEligibility([userId]);
+                await this.personalityService.getBatchMatchingEligibility([
+                  userId,
+                ]);
               matchingEligible = eligibility.get(userId) === true;
             } catch (error) {
               this.logger.warn(
@@ -1107,10 +1159,7 @@ export class FeatureStoreService implements OnModuleInit {
 
     // Invalid historical counts must not be silently normalized to zero:
     // doing so could overwrite preference evidence or a legacy combined vector.
-    const readPreferenceCount = (
-      value: unknown,
-      field: string,
-    ): number => {
+    const readPreferenceCount = (value: unknown, field: string): number => {
       if (value == null) return 0;
 
       if (
@@ -1180,12 +1229,14 @@ export class FeatureStoreService implements OnModuleInit {
       return false;
     }
 
-    const positivePreferenceVector = hasValidPositive && positivePreferenceCount > 0
-      ? [...existing!.positivePreferenceVector!]
-      : new Array(VECTOR_DIMS.preference).fill(0);
-    const negativePreferenceVector = hasValidNegative && negativePreferenceCount > 0
-      ? [...existing!.negativePreferenceVector!]
-      : new Array(VECTOR_DIMS.preference).fill(0);
+    const positivePreferenceVector =
+      hasValidPositive && positivePreferenceCount > 0
+        ? [...existing!.positivePreferenceVector!]
+        : new Array(VECTOR_DIMS.preference).fill(0);
+    const negativePreferenceVector =
+      hasValidNegative && negativePreferenceCount > 0
+        ? [...existing!.negativePreferenceVector!]
+        : new Array(VECTOR_DIMS.preference).fill(0);
 
     const preferenceVector = preserveLegacyCombined
       ? [...existing!.preferenceVector!]
@@ -1239,9 +1290,7 @@ export class FeatureStoreService implements OnModuleInit {
 
       try {
         const eligibility =
-          await this.personalityService.getBatchMatchingEligibility([
-            userId,
-          ]);
+          await this.personalityService.getBatchMatchingEligibility([userId]);
         matchingEligible = eligibility.get(userId) === true;
       } catch (error) {
         this.logger.warn(
@@ -1518,10 +1567,7 @@ export class FeatureStoreService implements OnModuleInit {
         return [...value];
       };
 
-      const readPreferenceCount = (
-        value: unknown,
-        field: string,
-      ): number => {
+      const readPreferenceCount = (value: unknown, field: string): number => {
         if (value == null) return 0;
 
         if (
@@ -1587,8 +1633,10 @@ export class FeatureStoreService implements OnModuleInit {
       );
 
       // A component with a zero event count may be an old profile-derived fallback.
-      const positive = positiveCount > 0 ? storedPositive : new Array(dimension).fill(0);
-      const negative = negativeCount > 0 ? storedNegative : new Array(dimension).fill(0);
+      const positive =
+        positiveCount > 0 ? storedPositive : new Array(dimension).fill(0);
+      const negative =
+        negativeCount > 0 ? storedNegative : new Array(dimension).fill(0);
 
       const isPositive = direction === 'positive';
       const previousCount = isPositive ? positiveCount : negativeCount;
@@ -1721,9 +1769,7 @@ export class FeatureStoreService implements OnModuleInit {
         let matchingEligible = false;
         try {
           const eligibility =
-            await this.personalityService.getBatchMatchingEligibility([
-              userId,
-            ]);
+            await this.personalityService.getBatchMatchingEligibility([userId]);
           matchingEligible = eligibility.get(userId) === true;
         } catch (error) {
           this.logger.warn(
@@ -1732,8 +1778,8 @@ export class FeatureStoreService implements OnModuleInit {
         }
 
         const personality = matchingEligible
-          ? existing.personalityVector ??
-            new Array(VECTOR_DIMS.personality).fill(0)
+          ? (existing.personalityVector ??
+            new Array(VECTOR_DIMS.personality).fill(0))
           : new Array(VECTOR_DIMS.personality).fill(0);
 
         await assertLockOwned();

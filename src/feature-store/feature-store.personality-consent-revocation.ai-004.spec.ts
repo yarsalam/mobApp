@@ -35,6 +35,10 @@ function createHarness() {
     eval: jest.fn(async (..._args: any[]) => 1),
   };
 
+  const userRepo = {
+    findOne: jest.fn(async () => null),
+  };
+
   const personalityService = {
     getBatchMatchingEligibility: jest.fn(async () => new Map([[USER_ID, false]])),
   };
@@ -52,7 +56,7 @@ function createHarness() {
 
   const service = new FeatureStoreService(
     featureRepo as any,
-    {} as any,
+    userRepo as any,
     redis as any,
     personalityService as any,
     {} as any,
@@ -65,6 +69,7 @@ function createHarness() {
     service,
     snapshot,
     featureRepo,
+    userRepo,
     redis,
     personalityService,
     qdrant,

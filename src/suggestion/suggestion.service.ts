@@ -87,6 +87,9 @@ export class SuggestionService {
       Math.max(200, limit * 5),
       targetGender,
     );
+    this.logger.log(
+      `LIVE_TRACE candidates user=${userId} retrieved=${candidates.length}`,
+    );
 
     if (candidates.length === 0) {
       return [];
@@ -107,6 +110,9 @@ export class SuggestionService {
     const scores = await this.revenueScorer.scoreBatch(
       userId,
       eligibleCandidateIds,
+    );
+    this.logger.log(
+      `LIVE_TRACE eligibility user=${userId} eligible=${eligibleCandidateIds.length}`,
     );
     if (scores.length === 0) {
       return [];
@@ -149,6 +155,9 @@ export class SuggestionService {
       })),
       optimizationLimit,
       mmrLambda,
+    );
+    this.logger.log(
+      `LIVE_TRACE mmr user=${userId} input=${scores.length} selected=${optimized.length} lambda=${mmrLambda}`,
     );
 
     const orderedIds = [

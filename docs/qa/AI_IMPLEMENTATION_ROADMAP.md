@@ -888,3 +888,55 @@ Earlier checkpoints describing the isolated `yarsalam_mobile_test` database are 
 - Do not repeat already-passed infrastructure checks without a relevant change.
 
 **Disposition:** Runtime recovery and the reported profile/logout/login smoke flow are PASS within their bounded scope. AI-001 remains OPEN; AI-035 remains PARTIAL; AI-004 remains OPEN. Package 1 remains IN PROGRESS. No Package 2 transition or Release-1 / Full Acceptance approval.
+
+<!-- LOCAL-BOUNDED-VERIFICATION-2026-12-24 -->
+## 17. Local bounded verification update — 2026-12-24
+
+This checkpoint records the local Backend test evidence available on 2026-12-24. It supplements the historical source-audit and publication records; it does not replace the original repository baseline or claim that all working-tree changes are committed.
+
+### 17.1 Package 1 — Suggestions and Feature Store regression
+
+Executed:
+
+- `src/suggestion/retrieval/vector-search.service.spec.ts`
+- `src/suggestion/scoring/revenue-scorer.service.spec.ts`
+- `src/feed/suggestions.services.qa-01.integration.spec.ts`
+- `src/feature-store/feature-store.service.spec.ts`
+
+**Result: 4 suites / 42 tests PASS.**
+
+Scope: bounded unit/mock and service-orchestration regression coverage for retrieval, scoring, Feed orchestration, and Feature Store behavior.
+
+### 17.2 AI-004 — Tier-C Matching regression
+
+Executed:
+
+- `src/personality/personality-independent-matching-consents.qa-05.spec.ts`
+- `src/personality/personality-matching-source-routing.qa-04.spec.ts`
+- `src/personality/ai004-group5-shared-matching-and-auxiliary.qa-04.spec.ts`
+- `src/suggestion/suggestion.personality-tier-c.matching.qa-05.spec.ts`
+- `src/suggestion/suggestion.personality-tier-c.http.qa-06.spec.ts`
+
+**Result: 5 suites / 31 tests PASS.**
+
+The two Tier-C suggestion fixtures were corrected to use `personalityMatchingQuestionnaireConsent`, matching the metadata property consumed by `PersonalityService`. This correction establishes the test fixture contract, not new live production behavior.
+
+The QA-06 controller test uses a synthetic test identity override. It does not establish deployed JWT authentication or production HTTP acceptance.
+
+### 17.3 Static validation
+
+- `npx tsc --noEmit --incremental false -p tsconfig.build.json`: PASS, exit 0.
+- `git diff --check`: PASS.
+
+### 17.4 Remaining acceptance work
+
+These bounded runs do not establish:
+- Complete live MySQL, Redis, and Qdrant acceptance.
+- Deployed authenticated Feed/Suggestions requests.
+- Real Mobile/emulator end-to-end consumption.
+- Production concurrency and race-condition safety.
+- Full Package 1 exit criteria.
+
+The Package 1 and AI-004 test counts are separate batches and must not be combined into a unique-test total without deduplication.
+
+**Disposition:** AI-001 OPEN; AI-004 OPEN; AI-035 PARTIAL. Package 1 remains IN PROGRESS. Do not transition to Package 2 or infer Release-1 / Full Acceptance from this checkpoint.

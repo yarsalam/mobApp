@@ -16,6 +16,7 @@ export interface RevenueScore {
     mutualPreferenceFit: number | null;
     profileFit: number | null;
     personalityFit: number | null;
+    personalitySignalType: 'tier_c' | 'text_estimate_uncalibrated' | null;
     behaviorFit: number | null;
     geoFit: number | null;
     trustFit: number | null;
@@ -72,10 +73,9 @@ export class RevenueScorerService {
 
     if (uniqueCandidateIds.length === 0) return [];
 
-    // FeatureStoreService is the single consent gate: it zeroes personality
-    // vectors unless both current consent and a complete validated assessment
-    // are present. Keeping eligibility lookup there avoids duplicate reads and
-    // inconsistent consent snapshots within one scoring batch.
+    // FeatureStoreService is the single consent/provenance gate. It exposes
+    // Tier-C signals or current, independently consented text estimates and
+    // zeroes everything else before pairwise scoring.
     const allFeatures = await this.featureStore.getBatchFeatures([
       safeUserId,
       ...uniqueCandidateIds,
@@ -113,6 +113,7 @@ export class RevenueScorerService {
           const candidate = this.prepareSnapshot(featuresMap.get(candidateId))!;
 
           // Missing evidence is represented by null, never by a neutral 0.5.
+          // Text estimates are compared only with text estimates and carry 0.05 weight.
           const mutualPreferenceFit = this.calculateMutualPreferenceFit(
             userFeatures,
             candidate,
@@ -123,9 +124,49 @@ export class RevenueScorerService {
             candidate.profileVector,
           );
 
+          const userSignalType =
+            userFeatures.personalitySignalEligible === true
+              ? userFeatures.personalitySignalType
+              : null;
+          const candidateSignalType =
+            candidate.personalitySignalEligible === true
+              ? candidate.personalitySignalType
+              : null;
+          const personalitySignalType =
+            userSignalType &&
+            userSignalType === candidateSignalType &&
+            (userSignalType === 'tier_c' ||
+              userSignalType === 'text_estimate_uncalibrated')
+              ? userSignalType
+              : null;
+          const userDimensions = Array.isArray(userFeatures.personalitySignalDimensions)
+            ? userFeatures.personalitySignalDimensions
+            : personalitySignalType === 'tier_c'
+              ? [
+                  'openness',
+                  'conscientiousness',
+                  'extraversion',
+                  'agreeableness',
+                  'neuroticism',
+                ]
+              : [];
+          const candidateDimensions = Array.isArray(candidate.personalitySignalDimensions)
+            ? candidate.personalitySignalDimensions
+            : personalitySignalType === 'tier_c'
+              ? [
+                  'openness',
+                  'conscientiousness',
+                  'extraversion',
+                  'agreeableness',
+                  'neuroticism',
+                ]
+              : [];
+          const commonDimensions = userDimensions.filter((axis) =>
+            candidateDimensions.includes(axis),
+          );
           const personalityEligible =
-            userFeatures.personalityMatchingEligible === true &&
-            candidate.personalityMatchingEligible === true &&
+            personalitySignalType !== null &&
+            commonDimensions.length >= 3 &&
             this.hasPersonalityEvidence(userFeatures.personalityVector) &&
             this.hasPersonalityEvidence(candidate.personalityVector);
 
@@ -133,8 +174,15 @@ export class RevenueScorerService {
             ? this.vectorAgreement(
                 userFeatures.personalityVector!,
                 candidate.personalityVector!,
+                commonDimensions,
               )
             : null;
+          const personalityWeight =
+            personalityFit === null
+              ? 0
+              : personalitySignalType === 'text_estimate_uncalibrated'
+                ? 0.05
+                : 0.15;
 
           const behaviorFit = this.cosine01(
             userFeatures.behaviorVector,
@@ -151,12 +199,16 @@ export class RevenueScorerService {
           const weightedFeatures = [
             { value: mutualPreferenceFit, weight: 0.35 },
             { value: profileFit, weight: 0.15 },
-            { value: personalityFit, weight: 0.15 },
+            { value: personalityFit, weight: personalityWeight },
             { value: behaviorFit, weight: 0.1 },
             { value: geoFit, weight: 0.1 },
           ];
 
-          const totalFeatureWeight = personalityFit === null ? 0.70 : 0.85;
+          // Confidence measures coverage of the feature weights applicable
+          // to this pair. Text estimates use their own limited weight (0.05);
+          // they must not inherit the unavailable Tier-C weight (0.15).
+          const totalFeatureWeight =
+            0.35 + 0.15 + 0.1 + 0.1 + personalityWeight;
           const availableWeight = weightedFeatures.reduce(
             (total, feature) =>
               feature.value === null ? total : total + feature.weight,
@@ -211,6 +263,8 @@ export class RevenueScorerService {
               mutualPreferenceFit,
               profileFit,
               personalityFit,
+              personalitySignalType:
+                personalityFit === null ? null : personalitySignalType,
               behaviorFit,
               geoFit,
               trustFit: null,
@@ -226,9 +280,15 @@ export class RevenueScorerService {
       ),
     );
 
-    return scores
+    const validScores = scores
       .filter((score): score is RevenueScore => score !== null)
       .sort((a, b) => b.decisionScore - a.decisionScore);
+
+    this.logger.log(
+      `LIVE_TRACE scoring user=${safeUserId} candidates=${uniqueCandidateIds.length} scored=${validScores.length}`,
+    );
+
+    return validScores;
   }
 
   private isValidVector(value: unknown, dimension: number): value is number[] {
@@ -373,27 +433,41 @@ export class RevenueScorerService {
     );
   }
 
-  private vectorAgreement(a: number[], b: number[]): number {
+  private vectorAgreement(
+    a: number[],
+    b: number[],
+    dimensions: string[],
+  ): number {
+    const axes = [
+      'openness',
+      'conscientiousness',
+      'extraversion',
+      'agreeableness',
+      'neuroticism',
+    ];
     if (
-      a.length !== 5 ||
-      b.length !== 5 ||
+      a.length !== axes.length ||
+      b.length !== axes.length ||
       !a.every(Number.isFinite) ||
-      !b.every(Number.isFinite)
+      !b.every(Number.isFinite) ||
+      dimensions.length < 3
     ) {
       return 0;
     }
 
-    const length = 5;
+    const indices = dimensions
+      .map((axis) => axes.indexOf(axis))
+      .filter((index) => index >= 0);
+    if (indices.length < 3) return 0;
 
-    let totalDifference = 0;
+    const totalDifference = indices.reduce(
+      (total, index) =>
+        total +
+        Math.abs(this.clamp(a[index], 0, 1) - this.clamp(b[index], 0, 1)),
+      0,
+    );
 
-    for (let i = 0; i < length; i++) {
-      totalDifference += Math.abs(
-        this.clamp(a[i], 0, 1) - this.clamp(b[i], 0, 1),
-      );
-    }
-
-    return this.clamp(1 - totalDifference / length, 0, 1);
+    return this.clamp(1 - totalDifference / indices.length, 0, 1);
   }
 
   private cosine01(a?: number[], b?: number[]): number | null {

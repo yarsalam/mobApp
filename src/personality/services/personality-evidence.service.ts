@@ -3,11 +3,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { Message } from '../../message/entities/message.entity';
-import { SupportTicket, TicketCategory } from '../../ai-support/entities/ticket.entity';
-import { TicketMessage, MessageType } from '../../ai-support/entities/ticket-message.entity';
+import { SupportTicket } from '../../ai-support/entities/ticket.entity';
+import { TicketMessage } from '../../ai-support/entities/ticket-message.entity';
 import { AssistantMessage } from '../../ai-assistant/entities/assistant-message.entity';
 
-export type PersonalityTextSourceScope = 'profile' | 'messages' | 'support_tickets' | 'assistant_prompts';
+export type PersonalityTextSourceScope = 'profile' | 'messages' | 'assistant_prompts';
 
 export interface PersonalityEvidenceDocument {
   sourceType:
@@ -15,8 +15,6 @@ export interface PersonalityEvidenceDocument {
     | 'profile_hobby'
     | 'profile_value'
     | 'chat_message'
-    | 'support_ticket_description'
-    | 'support_ticket_message'
     | 'assistant_prompt';
   sourceId: string;
   sourceCreatedAt: string | null;
@@ -24,11 +22,6 @@ export interface PersonalityEvidenceDocument {
   extractedAt: string;
   text: string;
 }
-
-const EXCLUDED_TICKET_CATEGORIES = [
-  TicketCategory.REPORT,
-  TicketCategory.BILLING,
-];
 
 @Injectable()
 export class PersonalityEvidenceService {
@@ -159,57 +152,6 @@ export class PersonalityEvidenceService {
       }
     }
 
-    if (scopes.has('support_tickets')) {
-      const tickets = await this.ticketRepo
-        .createQueryBuilder('ticket')
-        .where('ticket.userId = :userId', { userId })
-        .andWhere('ticket.category NOT IN (:...excluded)', {
-          excluded: EXCLUDED_TICKET_CATEGORIES,
-        })
-        .orderBy('ticket.createdAt', 'DESC')
-        .take(20)
-        .getMany();
-
-      for (const ticket of tickets) {
-        const text = this.cleanText([ticket.title, ticket.description].filter(Boolean).join('. '));
-        if (text.length < 12) continue;
-        documents.push({
-          sourceType: 'support_ticket_description',
-          sourceId: `support-ticket:${ticket.id}`,
-          sourceCreatedAt: this.toIso(ticket.createdAt),
-          sourceTimeKind: 'created_at',
-          extractedAt,
-          text,
-        });
-      }
-
-      const ticketMessages = await this.ticketMessageRepo
-        .createQueryBuilder('ticketMessage')
-        .innerJoin('ticketMessage.ticket', 'ticket')
-        .where('ticket.userId = :userId', { userId })
-        .andWhere('ticketMessage.senderId = :userId', { userId })
-        .andWhere('ticketMessage.type = :type', { type: MessageType.USER })
-        .andWhere('ticketMessage.isAIGenerated = false')
-        .andWhere('ticket.category NOT IN (:...excluded)', {
-          excluded: EXCLUDED_TICKET_CATEGORIES,
-        })
-        .orderBy('ticketMessage.createdAt', 'DESC')
-        .take(40)
-        .getMany();
-
-      for (const message of ticketMessages.reverse()) {
-        const text = this.cleanText(message.content);
-        if (text.length < 12) continue;
-        documents.push({
-          sourceType: 'support_ticket_message',
-          sourceId: `ticket-message:${message.id}`,
-          sourceCreatedAt: this.toIso(message.createdAt),
-          sourceTimeKind: 'created_at',
-          extractedAt,
-          text,
-        });
-      }
-    }
 
     // Keep prompt size bounded and prefer stable self-description before recent writings.
     const profileSources = documents.filter((document) =>

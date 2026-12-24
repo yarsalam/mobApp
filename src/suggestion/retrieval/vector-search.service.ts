@@ -1,4 +1,9 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
@@ -189,7 +194,7 @@ export class VectorSearchService {
         error instanceof Error ? error.stack : String(error),
       );
 
-      return [];
+      throw error;
     }
   }
 
@@ -271,17 +276,22 @@ export class VectorSearchService {
       const ids = this.uniqueIds(
         result.points.map((point) => Number(point.id)).filter((id) => id !== userId),
       );
+      const activeIds = await this.validateActiveUsers(ids, targetGender);
+      this.logger.log(
+        `LIVE_TRACE vector user=${userId} qdrant_points=${result.points.length} unique_ids=${ids.length} active_ids=${activeIds.length}`,
+      );
 
-      return this.validateActiveUsers(ids, targetGender);
+      return activeIds;
     } catch (error) {
-      this.logger.warn(
+      this.logger.error(
         `Semantic retrieval unavailable: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
 
-      // بازیابی ساختاریافته و fallback دیتابیس همچنان کار می‌کنند.
-      return [];
+      throw new ServiceUnavailableException(
+        'Semantic retrieval is unavailable',
+      );
     }
   }
 }

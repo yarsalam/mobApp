@@ -10,6 +10,9 @@ export interface SemanticProfileTextInput {
   aboutme?: string | null;
   hobbies_self?: string | string[] | null;
   values_self?: string | string[] | null;
+  partner_about?: string | null;
+  hobbies_partner?: string | string[] | null;
+  values_partner?: string | string[] | null;
   city?: string | null;
   education?: string | string[] | null;
 }
@@ -24,6 +27,13 @@ export function buildSemanticProfileText(
       ? `علایق و سرگرمی‌ها: ${String(user.hobbies_self)}`
       : '',
     user.values_self ? `ارزش‌های شخصی: ${Array.isArray(user.values_self) ? user.values_self.join('، ') : user.values_self}` : '',
+    user.partner_about ? `توضیحات درباره شریک مطلوب: ${user.partner_about}` : '',
+    user.hobbies_partner
+      ? `علایق و سرگرمی‌های مورد انتظار از شریک: ${Array.isArray(user.hobbies_partner) ? user.hobbies_partner.join('، ') : user.hobbies_partner}`
+      : '',
+    user.values_partner
+      ? `ارزش‌های مورد انتظار از شریک: ${Array.isArray(user.values_partner) ? user.values_partner.join('، ') : user.values_partner}`
+      : '',
     user.city ? `شهر: ${user.city}` : '',
     user.education ? `تحصیلات: ${Array.isArray(user.education) ? user.education.join('، ') : user.education}` : '',
   ]

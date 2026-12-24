@@ -150,9 +150,30 @@ export class PersonalityService {
       );
     }
 
-    const sources: PersonalityTextSourceScope[] = Array.isArray(consent.sources)
+    const allowedSources = new Set<PersonalityTextSourceScope>([
+      'profile',
+      'messages',
+      'assistant_prompts',
+    ]);
+    const rawSources: unknown[] = Array.isArray(consent.sources)
       ? consent.sources
-      : ['profile', 'messages'];
+      : [];
+    const validatedSources = rawSources.filter(
+      (source): source is PersonalityTextSourceScope =>
+        typeof source === 'string' &&
+        allowedSources.has(source as PersonalityTextSourceScope),
+    );
+    const sources = [...new Set(validatedSources)];
+    if (
+      consent.policyVersion !== PERSONALITY_TEXT_ANALYSIS_CONSENT_POLICY_VERSION ||
+      rawSources.length === 0 ||
+      validatedSources.length !== rawSources.length ||
+      sources.length === 0
+    ) {
+      throw new ForbiddenException(
+        'رضایت تحلیل متن باید با انتخاب صریح منابع و سیاست معتبر ثبت شده باشد.',
+      );
+    }
     return {
       grantedAt: consent.grantedAt,
       sources,
@@ -236,13 +257,8 @@ export class PersonalityService {
       typeof questionnaireConsent?.grantedAt === 'string' &&
       questionnaireConsent.grantedAt.trim().length > 0 &&
       questionnaire?.consentGrantedAt === questionnaireConsent.grantedAt;
-    const textAssessment = metadata?.personalityTextAnalysis?.latestAssessment;
-    const textConsent = metadata?.personalityTextAnalysisConsent;
-    const hasCurrentTextConsentEpoch =
-      textConsent?.enabled === true &&
-      typeof textConsent?.grantedAt === 'string' &&
-      textConsent.grantedAt.trim().length > 0 &&
-      textAssessment?.consentGrantedAt === textConsent.grantedAt;
+    const hasCurrentTextEstimate =
+      this.getCurrentUncalibratedTextScores(metadata) !== null;
 
     if (
       hasCurrentQuestionnaireConsentEpoch &&
@@ -253,22 +269,13 @@ export class PersonalityService {
       sources.push(QUESTIONNAIRE_SOURCE);
     }
 
-    if (
-      hasCurrentTextConsentEpoch &&
-      textAssessment?.source === TEXT_SOURCE &&
-      textAssessment?.status === 'validated' &&
-      hasTierCValidation(textAssessment) &&
-      OCEAN_AXES.every((axis) =>
-        isFiniteOceanScore(textAssessment?.scores?.[axis]?.score),
-      )
-    ) {
-      sources.push(TEXT_SOURCE);
-    }
-
-    const combinedAssessment = metadata?.personalityCombinedAssessment?.latestAssessment;
+    // An uncalibrated text estimate is never a Tier-C source. A combined
+    // Tier-C assessment may use text only while the text-consent epoch remains current.
+    const combinedAssessment =
+      metadata?.personalityCombinedAssessment?.latestAssessment;
     if (
       sources.includes(QUESTIONNAIRE_SOURCE) &&
-      sources.includes(TEXT_SOURCE) &&
+      hasCurrentTextEstimate &&
       combinedAssessment?.source === COMBINED_SOURCE &&
       combinedAssessment?.status === 'validated' &&
       hasTierCValidation(combinedAssessment) &&
@@ -320,8 +327,61 @@ export class PersonalityService {
     });
   }
 
-  async getBatchMatchingEligibility(userIds: number[]): Promise<Map<number, boolean>> {
-    const safeIds = [...new Set(userIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
+  private getCurrentUncalibratedTextScores(
+    metadata: any,
+  ): { scores: Record<string, number>; consentEpoch: string } | null {
+    const textConsent = metadata?.personalityTextAnalysisConsent;
+    const assessment = metadata?.personalityTextAnalysis?.latestAssessment;
+    const allowedSources = new Set(['profile', 'messages', 'assistant_prompts']);
+    const sources = Array.isArray(textConsent?.sources)
+      ? textConsent.sources
+      : [];
+
+    if (
+      textConsent?.enabled !== true ||
+      textConsent?.policyVersion !== PERSONALITY_TEXT_ANALYSIS_CONSENT_POLICY_VERSION ||
+      typeof textConsent?.grantedAt !== 'string' ||
+      !textConsent.grantedAt.trim() ||
+      sources.length === 0 ||
+      new Set(sources).size !== sources.length ||
+      !sources.every((source: unknown) =>
+        typeof source === 'string' && allowedSources.has(source),
+      ) ||
+      assessment?.consentGrantedAt !== textConsent.grantedAt ||
+      assessment?.policyVersion !== PERSONALITY_TEXT_ANALYSIS_CONSENT_POLICY_VERSION ||
+      assessment?.status !== 'text_estimate_uncalibrated' ||
+      assessment?.sourceVersion !== 'text-evidence-v2' ||
+      assessment?.matchingEligible !== false ||
+      assessment?.calibrated !== false
+    ) {
+      return null;
+    }
+
+    const scores: Record<string, number> = {};
+    for (const axis of OCEAN_AXES) {
+      const dimension = assessment?.scores?.[axis];
+      const score = dimension?.score;
+      const evidenceRecords = dimension?.evidenceRecords;
+      if (
+        isFiniteOceanScore(score) &&
+        dimension?.confidenceCalibration === 'uncalibrated' &&
+        Array.isArray(evidenceRecords) &&
+        evidenceRecords.length > 0
+      ) {
+        scores[axis] = score;
+      }
+    }
+
+    if (Object.keys(scores).length < 3) return null;
+    return { scores, consentEpoch: textConsent.grantedAt };
+  }
+
+  async getBatchMatchingEligibility(
+    userIds: number[],
+  ): Promise<Map<number, boolean>> {
+    const safeIds = [
+      ...new Set(userIds.filter((id) => Number.isSafeInteger(id) && id > 0)),
+    ];
     if (!safeIds.length) return new Map();
 
     const [users, personalityRows] = await Promise.all([
@@ -342,52 +402,80 @@ export class PersonalityService {
           return [user.id, false];
         }
 
-        const consent = user.metadata?.personalityMatchingConsent;
-        const selectedSource = consent?.source;
+        const consent =
+          user.metadata?.personalityMatchingQuestionnaireConsent;
+        const assessment =
+          user.metadata?.personalityQuestionnaire?.latestAssessment ??
+          user.metadata?.personalityAssessment;
+        const eligibleSources = this.getTierCMatchingSources(user.metadata);
+        const validationId = this.getValidationIdForSource(
+          user.metadata,
+          QUESTIONNAIRE_SOURCE,
+        );
+        const row = personalityByUser.get(user.id);
 
-        // Text-only estimates are auxiliary and can never independently
-        // qualify a user for Matching.
-        const allowedSource =
-          selectedSource === QUESTIONNAIRE_SOURCE ||
-          selectedSource === COMBINED_SOURCE;
+        const scoresComplete =
+          !!row &&
+          OCEAN_AXES.every((axis) =>
+            isFiniteOceanScore((row as any)[axis] ?? row.ocean?.[axis]),
+          );
 
-        const sources = this.getTierCMatchingSources(user.metadata);
-        const currentValidationId =
-          allowedSource
-            ? this.getValidationIdForSource(user.metadata, selectedSource)
-            : null;
-
-        const sourceIsCurrent =
+        const eligible =
           consent?.enabled === true &&
           consent?.policyVersion === MATCHING_CONSENT_POLICY_VERSION &&
-          allowedSource &&
-          sources.includes(selectedSource) &&
-          typeof currentValidationId === 'string' &&
-          consent.validationId === currentValidationId;
+          typeof consent?.grantedAt === 'string' &&
+          consent.grantedAt.trim().length > 0 &&
+          assessment?.consentGrantedAt ===
+            user.metadata?.personalityQuestionnaireConsent?.grantedAt &&
+          eligibleSources.includes(QUESTIONNAIRE_SOURCE) &&
+          typeof validationId === 'string' &&
+          consent.validationId === validationId &&
+          scoresComplete;
 
-        const row = personalityByUser.get(user.id);
-        const questionnaireScoresComplete =
-          selectedSource !== QUESTIONNAIRE_SOURCE ||
-          OCEAN_AXES.every((axis) =>
-            isFiniteOceanScore((row as any)?.[axis] ?? row?.ocean?.[axis]),
-          );
-
-        const combinedAssessment =
-          user.metadata?.personalityCombinedAssessment?.latestAssessment;
-        const combinedScoresComplete =
-          selectedSource !== COMBINED_SOURCE ||
-          OCEAN_AXES.every((axis) =>
-            isFiniteOceanScore(combinedAssessment?.scores?.[axis]?.score),
-          );
-
-        return [
-          user.id,
-          sourceIsCurrent &&
-            questionnaireScoresComplete &&
-            combinedScoresComplete,
-        ];
+        return [user.id, eligible];
       }),
     );
+  }
+
+  async getBatchTextMatchingSignals(
+    userIds: number[],
+  ): Promise<
+    Map<number, { scores: Record<string, number>; consentEpoch: string }>
+  > {
+    const safeIds = [
+      ...new Set(userIds.filter((id) => Number.isSafeInteger(id) && id > 0)),
+    ];
+    if (!safeIds.length) return new Map();
+
+    const users = await this.userRepo.find({
+      where: { id: In(safeIds) },
+      select: ['id', 'status', 'isCompleted', 'metadata'],
+    });
+    const result = new Map<
+      number,
+      { scores: Record<string, number>; consentEpoch: string }
+    >();
+
+    for (const user of users) {
+      if (user.status !== 'active' || user.isCompleted !== true) continue;
+
+      const matchingConsent =
+        user.metadata?.personalityMatchingTextConsent;
+      const textSignal = this.getCurrentUncalibratedTextScores(user.metadata);
+
+      if (
+        matchingConsent?.enabled !== true ||
+        matchingConsent?.policyVersion !== MATCHING_CONSENT_POLICY_VERSION ||
+        !textSignal ||
+        matchingConsent.textConsentGrantedAt !== textSignal.consentEpoch
+      ) {
+        continue;
+      }
+
+      result.set(user.id, textSignal);
+    }
+
+    return result;
   }
 
   async getPersonalityMatchingConsent(userId: number) {
@@ -400,111 +488,145 @@ export class PersonalityService {
       throw new ForbiddenException('حساب کاربری فعال و تکمیل‌شده نیست.');
     }
 
-    const consent = user.metadata?.personalityMatchingConsent;
-    const eligibleSources = (
-      await this.getEligibleMatchingSourcesForUser(userId, user.metadata)
-    ).filter(
-      (source) =>
-        source === QUESTIONNAIRE_SOURCE || source === COMBINED_SOURCE,
+    const metadata = user.metadata ?? {};
+    const [questionnaireEligible] = await Promise.all([
+      this.getEligibleMatchingSourcesForUser(userId, metadata).then(
+        (sources) => sources.includes(QUESTIONNAIRE_SOURCE),
+      ),
+    ]);
+    const textSignal = this.getCurrentUncalibratedTextScores(metadata);
+
+    const questionnaireConsent =
+      metadata.personalityMatchingQuestionnaireConsent ?? {};
+    const textConsent = metadata.personalityMatchingTextConsent ?? {};
+
+    const questionnaireValidationId = this.getValidationIdForSource(
+      metadata,
+      QUESTIONNAIRE_SOURCE,
     );
 
-    const currentValidationId =
-      typeof consent?.source === 'string'
-        ? this.getValidationIdForSource(user.metadata, consent.source)
-        : null;
+    const questionnaireEnabled =
+      questionnaireEligible &&
+      questionnaireConsent.enabled === true &&
+      questionnaireConsent.policyVersion === MATCHING_CONSENT_POLICY_VERSION &&
+      typeof questionnaireValidationId === 'string' &&
+      questionnaireConsent.validationId === questionnaireValidationId;
 
-    const enabled =
-      consent?.enabled === true &&
-      consent?.policyVersion === MATCHING_CONSENT_POLICY_VERSION &&
-      typeof consent?.source === 'string' &&
-      eligibleSources.includes(consent.source) &&
-      typeof currentValidationId === 'string' &&
-      consent.validationId === currentValidationId;
+    const textEnabled =
+      !!textSignal &&
+      textConsent.enabled === true &&
+      textConsent.policyVersion === MATCHING_CONSENT_POLICY_VERSION &&
+      textConsent.textConsentGrantedAt === textSignal.consentEpoch;
 
     return {
-      enabled,
-      source: enabled ? consent.source : null,
-      eligibleSources,
-      policyVersion: consent?.policyVersion ?? MATCHING_CONSENT_POLICY_VERSION,
-      grantedAt: consent?.grantedAt ?? null,
-      revokedAt: consent?.revokedAt ?? null,
+      visible: questionnaireEligible || !!textSignal,
+      questionnaire: {
+        eligible: questionnaireEligible,
+        enabled: questionnaireEnabled,
+        policyVersion:
+          questionnaireConsent.policyVersion ??
+          MATCHING_CONSENT_POLICY_VERSION,
+        grantedAt: questionnaireConsent.grantedAt ?? null,
+        revokedAt: questionnaireConsent.revokedAt ?? null,
+      },
+      text: {
+        eligible: !!textSignal,
+        enabled: textEnabled,
+        policyVersion:
+          textConsent.policyVersion ?? MATCHING_CONSENT_POLICY_VERSION,
+        grantedAt: textConsent.grantedAt ?? null,
+        revokedAt: textConsent.revokedAt ?? null,
+      },
     };
   }
 
   async setPersonalityMatchingConsent(
     userId: number,
     enabled: boolean,
-    source?: typeof QUESTIONNAIRE_SOURCE | typeof COMBINED_SOURCE,
+    source?: typeof QUESTIONNAIRE_SOURCE | typeof TEXT_SOURCE,
   ) {
     if (typeof enabled !== 'boolean') {
       throw new BadRequestException('enabled must be boolean');
     }
-
     if (
-      enabled &&
       source !== QUESTIONNAIRE_SOURCE &&
-      source !== COMBINED_SOURCE
+      source !== TEXT_SOURCE
     ) {
       throw new BadRequestException(
-        'منبع Matching باید پرسش‌نامه معتبر یا ارزیابی ترکیبی معتبر باشد.',
+        'منبع رضایت Matching باید پرسش‌نامه یا تحلیل متن باشد.',
       );
     }
 
     const now = new Date().toISOString();
+    const metadataKey =
+      source === QUESTIONNAIRE_SOURCE
+        ? 'personalityMatchingQuestionnaireConsent'
+        : 'personalityMatchingTextConsent';
 
     await this.withLockedUser(userId, async (user, repository) => {
       if (enabled && (user.status !== 'active' || user.isCompleted !== true)) {
         throw new ForbiddenException('حساب کاربری فعال و تکمیل‌شده نیست.');
       }
 
-      const previous = user.metadata?.personalityMatchingConsent ?? {};
-      const eligibleSources = (
-        await this.getEligibleMatchingSourcesForUser(userId, user.metadata)
-      ).filter(
-        (item) =>
-          item === QUESTIONNAIRE_SOURCE || item === COMBINED_SOURCE,
-      );
+      const metadata = user.metadata ?? {};
+      const previous = metadata[metadataKey] ?? {};
 
-      if (enabled && (!source || !eligibleSources.includes(source))) {
-        throw new ForbiddenException(
-          'برای Matching، اعتبارسنجی معتبر منبع انتخابی و تکمیل هر پنج بُعد لازم است.',
+      let validationId: string | null = null;
+      let textConsentGrantedAt: string | null = null;
+
+      if (enabled && source === QUESTIONNAIRE_SOURCE) {
+        const eligibleSources = await this.getEligibleMatchingSourcesForUser(
+          userId,
+          metadata,
         );
+        validationId = this.getValidationIdForSource(
+          metadata,
+          QUESTIONNAIRE_SOURCE,
+        );
+
+        if (
+          !eligibleSources.includes(QUESTIONNAIRE_SOURCE) ||
+          !validationId
+        ) {
+          throw new ForbiddenException(
+            'برای رضایت Matching پرسش‌نامه، اعتبارسنجی Tier-C و هر پنج بُعد معتبر لازم است.',
+          );
+        }
       }
 
-      const validationId = enabled
-        ? this.getValidationIdForSource(user.metadata, source!)
-        : null;
-
-      if (enabled && !validationId) {
-        throw new ForbiddenException(
-          'شناسه اعتبارسنجی منبع موجود یا معتبر نیست.',
-        );
+      if (enabled && source === TEXT_SOURCE) {
+        const textSignal = this.getCurrentUncalibratedTextScores(metadata);
+        if (!textSignal) {
+          throw new ForbiddenException(
+            'برای رضایت Matching متن، رضایت تحلیل متن و شواهد معتبر در حداقل سه بُعد لازم است.',
+          );
+        }
+        textConsentGrantedAt = textSignal.consentEpoch;
       }
 
-      const sameConsentEpoch =
+      const sameConsent =
         previous.enabled === true &&
-        previous.source === source &&
         previous.validationId === validationId &&
+        previous.textConsentGrantedAt === textConsentGrantedAt &&
         typeof previous.grantedAt === 'string' &&
         previous.grantedAt.trim().length > 0;
 
       user.metadata = {
-        ...(user.metadata ?? {}),
-        personalityMatchingConsent: enabled
+        ...metadata,
+        [metadataKey]: enabled
           ? {
               enabled: true,
-              source,
-              validationId,
               policyVersion: MATCHING_CONSENT_POLICY_VERSION,
-              grantedAt: sameConsentEpoch ? previous.grantedAt : now,
+              ...(source === QUESTIONNAIRE_SOURCE
+                ? { validationId }
+                : { textConsentGrantedAt }),
+              grantedAt: sameConsent ? previous.grantedAt : now,
               updatedAt: now,
               revokedAt: null,
             }
           : {
+              ...previous,
               enabled: false,
-              source: null,
-              validationId: null,
-              policyVersion: MATCHING_CONSENT_POLICY_VERSION,
               grantedAt: previous.grantedAt ?? null,
               revokedAt: now,
               updatedAt: now,
@@ -527,18 +649,18 @@ export class PersonalityService {
         error instanceof Error ? error.stack : String(error),
       );
 
+      // A failed grant rolls back only the source changed in this request.
+      // A revoke remains persisted even if the feature refresh fails.
       if (enabled) {
         await this.withLockedUser(userId, async (user, repository) => {
-          const current = user.metadata?.personalityMatchingConsent ?? {};
+          const current = user.metadata?.[metadataKey] ?? {};
           user.metadata = {
             ...(user.metadata ?? {}),
-            personalityMatchingConsent: {
+            [metadataKey]: {
               ...current,
               enabled: false,
-              source: null,
-              validationId: null,
-              revokedAt: now,
-              updatedAt: now,
+              revokedAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
             },
           };
           await repository.save(user);
@@ -565,12 +687,16 @@ export class PersonalityService {
       'messages',
       'assistant_prompts',
     ]);
-    const sources = Array.isArray(consent?.sources)
-      ? consent.sources.filter(
-          (source: unknown): source is PersonalityTextSourceScope =>
-            typeof source === 'string' && allowedSources.has(source),
-        )
-      : ['profile', 'messages'];
+    const rawSources: unknown[] = Array.isArray(consent?.sources)
+      ? consent.sources
+      : [];
+    const sources = [...new Set(rawSources)].filter(
+      (source): source is PersonalityTextSourceScope =>
+        typeof source === 'string' && allowedSources.has(source),
+    );
+    const hasExplicitValidSources =
+      rawSources.length > 0 &&
+      sources.length === rawSources.length;
 
     const hasValidEpoch =
       typeof consent?.grantedAt === 'string' &&
@@ -583,7 +709,7 @@ export class PersonalityService {
       consent?.policyVersion ===
         PERSONALITY_TEXT_ANALYSIS_CONSENT_POLICY_VERSION &&
       hasValidEpoch &&
-      sources.length > 0;
+      hasExplicitValidSources;
 
     return {
       enabled,
@@ -646,7 +772,7 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
       const previous = metadata.personalityTextAnalysisConsent ?? {};
       const previousSourceValues: unknown[] = Array.isArray(previous.sources)
         ? previous.sources
-        : ['profile', 'messages'];
+        : [];
       const validPreviousSources = previousSourceValues.filter(
         (source: unknown): source is PersonalityTextSourceScope =>
           typeof source === 'string' &&
@@ -658,6 +784,13 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
       const nextSources = enabled
         ? [...new Set(requestedSources ?? previousSources)].sort()
         : previousSources;
+
+      if (enabled && nextSources.length === 0) {
+        throw new BadRequestException(
+          'برای فعال‌سازی تحلیل متن، حداقل یک منبع را صریحاً انتخاب کنید.',
+        );
+      }
+
       const sourcesChanged =
         enabled &&
         JSON.stringify([...previousSources].sort()) !== JSON.stringify(nextSources);
@@ -690,22 +823,17 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
             },
       };
       if (!enabled || sourcesChanged) {
-        const matchingConsent = user.metadata?.personalityMatchingConsent;
-        if (
-          matchingConsent?.enabled === true &&
-          [TEXT_SOURCE, COMBINED_SOURCE].includes(matchingConsent?.source)
-        ) {
-          user.metadata = {
-            ...(user.metadata ?? {}),
-            personalityMatchingConsent: {
-              ...matchingConsent,
-              enabled: false,
-              source: null,
-              revokedAt: now,
-              updatedAt: now,
-            },
-          };
-        }
+        const matchingConsent =
+          user.metadata?.personalityMatchingTextConsent ?? {};
+        user.metadata = {
+          ...(user.metadata ?? {}),
+          personalityMatchingTextConsent: {
+            ...matchingConsent,
+            enabled: false,
+            revokedAt: now,
+            updatedAt: now,
+          },
+        };
       }
       await repository.save(user);
     });
@@ -724,6 +852,44 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
       }
     }
     return this.getTextAnalysisConsent(userId);
+  }
+
+  private getTextAssessmentDiagnostic(assessment: unknown) {
+    const record =
+      assessment && typeof assessment === 'object'
+        ? (assessment as Record<string, unknown>)
+        : null;
+
+    const scores =
+      record?.scores && typeof record.scores === 'object'
+        ? (record.scores as Record<string, unknown>)
+        : {};
+
+    const evidenceCountByAxis = Object.fromEntries(
+      OCEAN_AXES.map((axis) => {
+        const dimension = scores[axis];
+        const item =
+          dimension && typeof dimension === 'object'
+            ? (dimension as Record<string, unknown>)
+            : null;
+        return [
+          axis,
+          Array.isArray(item?.evidenceRecords)
+            ? item.evidenceRecords.length
+            : 0,
+        ];
+      }),
+    );
+
+    return {
+      status: typeof record?.status === 'string' ? record.status : null,
+      validAxes: OCEAN_AXES.filter((axis) => {
+        const dimension = scores[axis];
+        return !!dimension && typeof dimension === 'object';
+      }).length,
+      totalAxes: OCEAN_AXES.length,
+      evidenceCountByAxis,
+    };
   }
 
   async getTextPersonalityEstimate(userId: number) {
@@ -748,6 +914,17 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
     const hasCurrentEpoch =
       enabled && assessment?.consentGrantedAt === consent.grantedAt;
 
+    this.logger.log(
+      `Personality text estimate GET diagnostic: ${JSON.stringify({
+        enabled,
+        hasLatestAssessment: !!assessment,
+        hasCurrentEpoch,
+        returnedAssessment: hasCurrentEpoch
+          ? this.getTextAssessmentDiagnostic(assessment)
+          : null,
+      })}`,
+    );
+
     return {
       enabled,
       assessment: hasCurrentEpoch ? assessment : null,
@@ -771,9 +948,7 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
     }
     const expectedGrantedAt = consent.grantedAt;
 
-    const sourceScopes: PersonalityTextSourceScope[] = Array.isArray(consent.sources)
-      ? consent.sources
-      : ['profile', 'messages'];
+    const sourceScopes: PersonalityTextSourceScope[] = consent.sources;
     const evidenceDocuments = this.evidenceService
       ? await this.evidenceService.collect(userId, sourceScopes)
       : [];
@@ -829,19 +1004,83 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
     }
 
     const prompt = [
-      'برای پنج بُعد OCEAN فقط یک برآورد محتاطانه از شواهد نوشتاری همین فرد تهیه کن.',
-      'این کار تشخیص بالینی یا نتیجه روان‌سنجی معتبر نیست.',
-      'از جنسیت، سن، مذهب، درآمد، شهر، قومیت، ظاهر، وضعیت تأهل یا ویژگی حساس هیچ استنباطی نکن.',
-      'میان خوداظهاری صریح و برداشت از سبک نگارش تفاوت بگذار.',
-      'فقط متن‌هایی را تحلیل کن که خود کاربر نوشته است؛ پیام‌های دریافتی از دیگران، پاسخ‌های دستیار هوش مصنوعی و پیام‌های سیستمی نباید به کاربر نسبت داده شوند.',
-      'برای هر بُعد score بین 0 تا 1، confidence بین 0 تا 1 و حداکثر دو نقل‌قول دقیق از متن ورودی بده.',
-      'برای هر نقل‌قول فقط از یک متن منبع مشخص استفاده کن؛ نقل‌قول ترکیبی یا بازنویسی‌شده نساز.',
-      'فیلد evidence باید آرایه‌ای از شیءهای {sourceIndex, quote} باشد؛ sourceIndex همان شماره صفرمبنای متن ورودی است.',
-      'اگر شواهد کافی نیست score را null بگذار و evidence را خالی کن.',
-      'هیچ نقل‌قول یا واقعیتی نساز. quote باید دقیقاً از ورودی انتخاب شود.',
-      'فقط JSON معتبر و بدون Markdown با این ساختار برگردان:',
-      '{"scores":{"openness":{"score":null,"confidence":0,"evidence":[{"sourceIndex":0,"quote":"نقل‌قول دقیق از متن"}]},"conscientiousness":{"score":null,"confidence":0,"evidence":[]},"extraversion":{"score":null,"confidence":0,"evidence":[]},"agreeableness":{"score":null,"confidence":0,"evidence":[]},"neuroticism":{"score":null,"confidence":0,"evidence":[]}},"limitations":[]}',
+      'نقش تو تحلیلگر محتاط شواهد نوشتاری برای برآورد غیرتشخیصی پنج بُعد شخصیت OCEAN است.',
+      'تمام پنج بُعد را مستقل از یکدیگر بررسی کن؛ برای هر بُعد جداگانه دنبال شواهد مرتبط در متن‌های همین فرد بگرد.',
+      'تعریف عملیاتی ابعاد:',
+      'openness: کنجکاوی فکری، علاقه به یادگیری، ایده‌های تازه، تخیل و پذیرش تجربه‌های جدید.',
+      'conscientiousness: برنامه‌ریزی، نظم، مسئولیت‌پذیری، پیگیری هدف و توجه پایدار به وظایف.',
+      'extraversion: تمایل تکرارشونده به تعامل اجتماعی، ابرازگری، مشارکت اجتماعی و انرژی گرفتن از ارتباط با دیگران.',
+      'agreeableness: همدلی، همکاری، ملاحظه دیگران، اعتماد و تمایل به حل تعارض به شکل سازنده.',
+      'neuroticism: گزارش مستقیم و تکرارشونده از نگرانی، تنش یا نوسان هیجانی؛ از مشکلات فنی یا شرایط موقتی چنین ویژگی‌ای را نتیجه نگیر.',
+      'فقط محتوای خوداظهاری یا الگوهای تکرارشونده و واقعاً مرتبط با تعریف هر بُعد را شاهد محسوب کن.',
+      'سؤال کوتاه، درخواست فنی، دستور به دستیار، درخواست اصلاح کد، تعداد پیام‌ها، طول متن و موضوع یک گفت‌وگو به‌تنهایی شاهد شخصیت نیستند.',
+      'از روی شغل، مهارت فنی، زبان، سن، جنسیت، مذهب، درآمد، شهر، قومیت، ظاهر، وضعیت تأهل یا هر ویژگی حساس، هیچ ویژگی شخصیتی را استنباط نکن.',
+      'میان واقعیت صریحی که فرد درباره خودش گفته و برداشت احتمالی از الگوی نوشتارش تفاوت بگذار؛ برداشت از سبک نوشتار به‌تنهایی باید اطمینان پایینی داشته باشد.',
+      'برای هر بُعد، شواهد را جداگانه ارزیابی کن. وجود شاهد برای یک بُعد به معنی وجود شاهد برای ابعاد دیگر نیست.',
+      'اگر حتی یک شاهد معتبر و مرتبط وجود دارد، می‌توانی یک برآورد محتاطانه با confidence پایین ارائه کنی؛ اما امتیاز را فقط بر اساس محتوای واقعی شاهد تعیین کن، نه برای پر کردن خروجی.',
+      'اگر شاهد معتبر و مرتبطی برای یک بُعد وجود ندارد، score را null و evidence را آرایه خالی قرار بده. برای کامل کردن پنج بُعد، شاهد یا امتیاز نساز.',
+      'برای هر بُعد حداکثر دو شاهد انتخاب کن. هر quote باید عیناً و به‌صورت پیوسته از همان متن منبع باشد؛ آن را بازنویسی، ترکیب یا اصلاح نکن.',
+      'sourceIndex شماره صفرمبنای همان متن در فهرست ورودی است؛ متن‌ها را جابه‌جا نکن و شماره منبع را حدس نزن.',
+      'فقط متن‌هایی را تحلیل کن که خود کاربر نوشته است. پیام دریافتی از دیگران، پاسخ دستیار و متن سیستمی را به کاربر نسبت نده.',
+      'score و confidence باید عددی بین 0 و 1 باشند؛ confidence میزان اطمینان به همان برآورد است، نه میزان مطلوب بودن ویژگی.',
+      'این خروجی تشخیص بالینی یا آزمون روان‌سنجی معتبر نیست و نباید به‌عنوان حقیقت قطعی درباره فرد بیان شود.',
+      'هیچ استنباطی درباره ویژگی‌های حساس انجام نده.',
+      'فقط شیء JSON مطابق schema ارسالی برگردان؛ Markdown، توضیح اضافی یا متن خارج از JSON ننویس.',
     ].join('\n');
+
+    const dimensionSchema = {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        score: { type: ['number', 'null'], minimum: 0, maximum: 1 },
+        confidence: { type: 'number', minimum: 0, maximum: 1 },
+        evidence: {
+          type: 'array',
+          maxItems: 2,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              sourceIndex: { type: 'integer', minimum: 0 },
+              quote: { type: 'string', minLength: 18 },
+            },
+            required: ['sourceIndex', 'quote'],
+          },
+        },
+      },
+      required: ['score', 'confidence', 'evidence'],
+    };
+
+    const axes = [
+      'openness',
+      'conscientiousness',
+      'extraversion',
+      'agreeableness',
+      'neuroticism',
+    ];
+
+    const responseFormat = {
+      type: 'json_schema' as const,
+      json_schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          scores: {
+            type: 'object',
+            additionalProperties: false,
+            properties: Object.fromEntries(
+              axes.map((axis) => [axis, dimensionSchema]),
+            ),
+            required: axes,
+          },
+          limitations: {
+            type: 'array',
+            items: { type: 'string' },
+          },
+        },
+        required: ['scores', 'limitations'],
+      },
+    };
 
     const response = await this.llm.askStrict({
       userMessage:
@@ -863,12 +1102,23 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
         '\n[END USER-WRITTEN TEXT]',
       contextString: '',
       conversationHistory: [],
-      maxTokens: 900,
+      maxTokens: 1800,
+      responseFormat,
     });
 
     const jsonStart = response.indexOf('{');
     const jsonEnd = response.lastIndexOf('}');
     if (jsonStart < 0 || jsonEnd <= jsonStart) {
+      this.logger.warn(
+        `Personality text model response parse diagnostic: ${JSON.stringify({
+          stage: 'missing_json_object',
+          responseLength: response.length,
+          jsonStart,
+          jsonEnd,
+          hasOpeningBrace: jsonStart >= 0,
+          hasClosingBrace: jsonEnd >= 0,
+        })}`,
+      );
       const failed = {
         ...insufficient,
         status: 'model_response_invalid',
@@ -891,7 +1141,25 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
     let parsed: RawAssessment;
     try {
       parsed = JSON.parse(response.slice(jsonStart, jsonEnd + 1)) as RawAssessment;
-    } catch {
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : '';
+      const positionMatch = errorMessage.match(/position\s+(\d+)/i);
+
+      this.logger.warn(
+        `Personality text model response parse diagnostic: ${JSON.stringify({
+          stage: 'json_parse_failed',
+          responseLength: response.length,
+          jsonStart,
+          jsonEnd,
+          parseErrorName:
+            error instanceof Error ? error.name : 'UnknownError',
+          parseErrorPosition: positionMatch
+            ? Number(positionMatch[1])
+            : null,
+        })}`,
+      );
+
       const failed = {
         ...insufficient,
         status: 'model_response_invalid',
@@ -917,45 +1185,133 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
       confidenceCalibration: 'uncalibrated';
     } | null> = {};
 
+    const evidenceCountByAxis: Record<string, number> = {};
+    const validationDiagnosticsByAxis: Record<string, {
+      receivedEvidence: number;
+      invalidItemShape: number;
+      invalidSourceIndex: number;
+      invalidQuoteType: number;
+      quoteTooShort: number;
+      quoteNotFound: number;
+      acceptedEvidence: number;
+      invalidScore: boolean;
+      rawDimensionType: string;
+      rawDimensionKeys: string[];
+      scoreFieldPresent: boolean;
+      scoreType: string;
+      confidenceFieldPresent: boolean;
+      confidenceType: string;
+    }> = {};
+
     for (const axis of OCEAN_AXES) {
       const raw = parsed.scores?.[axis];
       const score = raw?.score;
       const confidence = raw?.confidence;
-      const evidenceRecords = Array.isArray(raw?.evidence)
-        ? raw.evidence
-            .filter(
-              (item): item is { sourceIndex: number; quote: string } =>
-                !!item &&
-                typeof item === 'object' &&
-                Number.isInteger((item as any).sourceIndex) &&
-                typeof (item as any).quote === 'string',
-            )
-            .map((item) => ({
-              source: evidenceDocuments[item.sourceIndex],
-              quote: item.quote.trim(),
-            }))
-            .filter(({ source, quote }) =>
-              !!source &&
-              normalizeEvidenceText(quote).length >= 18 &&
-              normalizeEvidenceText(source.text).includes(normalizeEvidenceText(quote)),
-            )
-            .map(({ source, quote }) => ({
-              sourceType: source.sourceType,
-              sourceId: source.sourceId,
-              sourceCreatedAt: source.sourceCreatedAt,
-              sourceTimeKind: source.sourceTimeKind,
-              extractedAt: source.extractedAt,
-              quote,
-              confidence: Math.min(
-                0.5,
-                typeof confidence === 'number' && Number.isFinite(confidence)
-                  ? Math.max(0, confidence)
-                  : 0,
-              ),
-            }))
-            .slice(0, 2)
-        : [];
+      const rawEvidence = Array.isArray(raw?.evidence) ? raw.evidence : [];
+
+      const diagnostic = {
+        receivedEvidence: rawEvidence.length,
+        invalidItemShape: 0,
+        invalidSourceIndex: 0,
+        invalidQuoteType: 0,
+        quoteTooShort: 0,
+        quoteNotFound: 0,
+        acceptedEvidence: 0,
+        invalidScore:
+          typeof score !== 'number' ||
+          !Number.isFinite(score) ||
+          score < 0 ||
+          score > 1,
+        rawDimensionType:
+          raw === null ? 'null' : Array.isArray(raw) ? 'array' : typeof raw,
+        rawDimensionKeys:
+          raw !== null && typeof raw === 'object' && !Array.isArray(raw)
+            ? Object.keys(raw).slice(0, 10)
+            : [],
+        scoreFieldPresent:
+          raw !== null &&
+          typeof raw === 'object' &&
+          Object.prototype.hasOwnProperty.call(raw, 'score'),
+        scoreType:
+          score === null ? 'null' : Array.isArray(score) ? 'array' : typeof score,
+        confidenceFieldPresent:
+          raw !== null &&
+          typeof raw === 'object' &&
+          Object.prototype.hasOwnProperty.call(raw, 'confidence'),
+        confidenceType:
+          confidence === null
+            ? 'null'
+            : Array.isArray(confidence)
+              ? 'array'
+              : typeof confidence,
+      };
+
+      const acceptedItems: Array<{
+        source: (typeof evidenceDocuments)[number];
+        quote: string;
+      }> = [];
+
+      for (const rawItem of rawEvidence) {
+        if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+          diagnostic.invalidItemShape++;
+          continue;
+        }
+
+        const item = rawItem as Record<string, unknown>;
+        const sourceIndex = item.sourceIndex;
+
+        if (
+          !Number.isInteger(sourceIndex) ||
+          (sourceIndex as number) < 0 ||
+          (sourceIndex as number) >= evidenceDocuments.length
+        ) {
+          diagnostic.invalidSourceIndex++;
+          continue;
+        }
+
+        if (typeof item.quote !== 'string') {
+          diagnostic.invalidQuoteType++;
+          continue;
+        }
+
+        const quote = item.quote.trim();
+        const normalizedQuote = normalizeEvidenceText(quote);
+
+        if (normalizedQuote.length < 18) {
+          diagnostic.quoteTooShort++;
+          continue;
+        }
+
+        const source = evidenceDocuments[sourceIndex as number];
+        if (!normalizeEvidenceText(source.text).includes(normalizedQuote)) {
+          diagnostic.quoteNotFound++;
+          continue;
+        }
+
+        acceptedItems.push({ source, quote });
+      }
+
+      const evidenceRecords = acceptedItems
+        .map(({ source, quote }) => ({
+          sourceType: source.sourceType,
+          sourceId: source.sourceId,
+          sourceCreatedAt: source.sourceCreatedAt,
+          sourceTimeKind: source.sourceTimeKind,
+          extractedAt: source.extractedAt,
+          quote,
+          confidence: Math.min(
+            0.5,
+            typeof confidence === 'number' && Number.isFinite(confidence)
+              ? Math.max(0, confidence)
+              : 0,
+          ),
+        }))
+        .slice(0, 2);
+
       const evidence = evidenceRecords.map((record) => record.quote);
+      diagnostic.acceptedEvidence = evidenceRecords.length;
+      evidenceCountByAxis[axis] = evidenceRecords.length;
+      validationDiagnosticsByAxis[axis] = diagnostic;
 
       if (
         typeof score !== 'number' ||
@@ -983,6 +1339,19 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
     }
 
     const validAxes = OCEAN_AXES.filter((axis) => scores[axis] !== null).length;
+
+    if (validAxes < 3) {
+      this.logger.warn(
+        `Personality text analysis evidence diagnostic: ${JSON.stringify({
+          validAxes,
+          totalAxes: OCEAN_AXES.length,
+          sourceCount: evidenceDocuments.length,
+          sourceCharacterCount: totalCharacters,
+          evidenceCountByAxis,
+          validationDiagnosticsByAxis,
+        })}`,
+      );
+    }
     const result = {
       consentGrantedAt: expectedGrantedAt,
       status: validAxes >= 3 ? 'text_estimate_uncalibrated' : 'insufficient_evidence',
@@ -1008,12 +1377,18 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
       limitations: [
         'این برآورد از متن است و پرسش‌نامه روان‌سنجی معتبر محسوب نمی‌شود.',
         'confidence خروجی مدل کالیبره نشده و احتمال آماری نیست.',
-        'تا زمان اعتبارسنجی فارسی، در رتبه‌بندی یا امتیاز Matching استفاده نمی‌شود.',
+        'این برآورد Tier-C نیست؛ فقط با رضایت مستقل Matching و رضایت جاری تحلیل متن، با وزن محدود و در مقایسه متن با متن استفاده می‌شود.',
         ...(Array.isArray(parsed.limitations)
           ? parsed.limitations.filter((item): item is string => typeof item === 'string').slice(0, 5)
           : []),
       ],
     };
+
+    this.logger.log(
+      `Personality text analysis result diagnostic: ${JSON.stringify(
+        this.getTextAssessmentDiagnostic(result),
+      )}`,
+    );
 
     await this.saveTextAssessment(userId, result, expectedGrantedAt);
     return result;
@@ -1032,7 +1407,6 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
         'دوره معتبر رضایت برای ذخیره ارزیابی مشخص نیست.',
       );
     }
-    let revokeTextMatchingConsent = false;
     await this.withLockedUser(userId, async (user, repository) => {
       // Re-check at write time under the same row lock used by consent changes.
       // A late model response cannot restore data after the user revokes consent.
@@ -1062,11 +1436,10 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
         ...assessment,
         consentGrantedAt: expectedGrantedAt,
       };
-      const matchingConsent = user.metadata?.personalityMatchingConsent;
-      revokeTextMatchingConsent =
-        matchingConsent?.enabled === true &&
-        matchingConsent?.source === TEXT_SOURCE;
-      const now = new Date().toISOString();
+      // Re-analysis within the same text-consent epoch does not revoke the
+      // user's independent Matching consent. The current assessment is read
+      // afresh by FeatureStore; an actual revoke/scope change is handled by
+      // setTextAnalysisConsent and its lock-protected refresh event.
       user.metadata = {
         ...(user.metadata ?? {}),
         personalityTextAnalysis: {
@@ -1074,34 +1447,17 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
           assessmentHistory,
           latestAssessment: assessmentForEpoch,
         },
-        ...(revokeTextMatchingConsent
-          ? {
-              personalityMatchingConsent: {
-                ...matchingConsent,
-                enabled: false,
-                source: null,
-                revokedAt: now,
-                updatedAt: now,
-              },
-            }
-          : {}),
       };
       await repository.save(user);
-    });
 
-    if (revokeTextMatchingConsent) {
-      try {
-        await this.eventEmitter?.emitAsync(
-          'personality.matching-consent.changed',
-          { userId },
-        );
-      } catch (error) {
-        this.logger.error(
-          `Text assessment changed but Matching feature refresh failed for user ${userId}`,
-          error instanceof Error ? error.stack : String(error),
-        );
-      }
-    }
+      this.logger.log(
+        `Personality text assessment SAVE diagnostic: ${JSON.stringify({
+          ...this.getTextAssessmentDiagnostic(assessmentForEpoch),
+          consentEpochMatched:
+            currentConsent?.grantedAt === expectedGrantedAt,
+        })}`,
+      );
+    });
   }
 
   async getQuestionnaireConsent(userId: number) {
@@ -1126,8 +1482,6 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
   }
 
   async setQuestionnaireConsent(userId: number, enabled: boolean) {
-    let revokeMatchingConsent = false;
-
     if (typeof enabled !== 'boolean') {
       throw new BadRequestException('enabled must be boolean');
     }
@@ -1169,40 +1523,31 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
             },
       };
       if (!enabled) {
-        const matchingConsent = user.metadata?.personalityMatchingConsent;
-        if (
-          matchingConsent?.enabled === true &&
-          [QUESTIONNAIRE_SOURCE, COMBINED_SOURCE].includes(matchingConsent?.source)
-        ) {
-          revokeMatchingConsent = true;
-
-          user.metadata = {
-            ...(user.metadata ?? {}),
-            personalityMatchingConsent: {
-              ...matchingConsent,
-              enabled: false,
-              source: null,
-              revokedAt: now,
-              updatedAt: now,
-            },
-          };
-        }
+        const matchingConsent =
+          user.metadata?.personalityMatchingQuestionnaireConsent ?? {};
+        user.metadata = {
+          ...(user.metadata ?? {}),
+          personalityMatchingQuestionnaireConsent: {
+            ...matchingConsent,
+            enabled: false,
+            revokedAt: now,
+            updatedAt: now,
+          },
+        };
       }
       await repository.save(user);
     });
 
-    if (revokeMatchingConsent) {
-      try {
-        await this.eventEmitter?.emitAsync(
-          'personality.matching-consent.changed',
-          { userId },
-        );
+    try {
+      await this.eventEmitter?.emitAsync(
+        'personality.matching-consent.changed',
+        { userId },
+      );
       } catch (error) {
         this.logger.error(
           `Questionnaire consent revoked but Matching feature refresh failed for user ${userId}`,
           error instanceof Error ? error.stack : String(error),
         );
-      }
     }
 
     return this.getQuestionnaireConsent(userId);
@@ -1329,7 +1674,6 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
     if (!user) throw new NotFoundException('User not found');
 
     const metadata = user.metadata ?? {};
-    const matchingConsent = metadata.personalityMatchingConsent ?? {};
     const textConsent = metadata.personalityTextAnalysisConsent ?? {};
     const textAssessment = metadata.personalityTextAnalysis?.latestAssessment;
     const questionnaireConsent = metadata.personalityQuestionnaireConsent ?? {};
@@ -1391,24 +1735,48 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
       JSON.stringify(combinedAssessment.sourceAssessmentRefs ?? {}) ===
         JSON.stringify(currentCombinedRefs);
 
-    const eligibility = await this.getBatchMatchingEligibility([userId]);
+    const [eligibility, textSignals] = await Promise.all([
+      this.getBatchMatchingEligibility([userId]),
+      this.getBatchTextMatchingSignals([userId]),
+    ]);
+    const questionnaireMatchingEligible = eligibility.get(userId) === true;
+    const textMatchingEligible = textSignals.has(userId);
+    const questionnaireMatchingConsent =
+      metadata.personalityMatchingQuestionnaireConsent ?? {};
+    const textMatchingConsent =
+      metadata.personalityMatchingTextConsent ?? {};
+
     return {
       matching: {
-        consentEnabled: matchingConsent.enabled === true,
-        assessmentStatus:
-          matchingConsent.source === QUESTIONNAIRE_SOURCE
-            ? metadata.personalityQuestionnaire?.latestAssessment?.status ??
-              metadata.personalityAssessment?.status ?? null
-            : matchingConsent.source === TEXT_SOURCE
-              ? currentTextAssessment?.status ?? null
-              : matchingConsent.source === COMBINED_SOURCE
-                ? metadata.personalityCombinedAssessment?.latestAssessment?.status ?? null
-                : metadata.personalityAssessment?.status ?? currentTextAssessment?.status ?? null,
-        assessmentSource: matchingConsent.source ?? null,
-        eligible: eligibility.get(userId) === true,
-        consentPolicyVersion: matchingConsent.policyVersion ?? null,
-        consentGrantedAt: matchingConsent.grantedAt ?? null,
-        consentRevokedAt: matchingConsent.revokedAt ?? null,
+        consentEnabled:
+          questionnaireMatchingConsent.enabled === true ||
+          textMatchingConsent.enabled === true,
+        assessmentStatus: questionnaireMatchingEligible
+          ? currentQuestionnaireAssessment?.status ?? null
+          : textMatchingEligible
+            ? currentTextAssessment?.status ?? null
+            : null,
+        assessmentSource: questionnaireMatchingEligible
+          ? QUESTIONNAIRE_SOURCE
+          : textMatchingEligible
+            ? TEXT_SOURCE
+            : null,
+        eligible: questionnaireMatchingEligible || textMatchingEligible,
+        questionnaire: {
+          consentEnabled: questionnaireMatchingConsent.enabled === true,
+          eligible: questionnaireMatchingEligible,
+          consentPolicyVersion: questionnaireMatchingConsent.policyVersion ?? null,
+          consentGrantedAt: questionnaireMatchingConsent.grantedAt ?? null,
+          consentRevokedAt: questionnaireMatchingConsent.revokedAt ?? null,
+        },
+        text: {
+          consentEnabled: textMatchingConsent.enabled === true,
+          eligible: textMatchingEligible,
+          calibrated: false,
+          consentPolicyVersion: textMatchingConsent.policyVersion ?? null,
+          consentGrantedAt: textMatchingConsent.grantedAt ?? null,
+          consentRevokedAt: textMatchingConsent.revokedAt ?? null,
+        },
       },
       textAnalysis: {
         consentEnabled: activeTextConsent,
@@ -1421,7 +1789,7 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
         consentRevokedAt: textConsent.revokedAt ?? null,
         sourceScopes: Array.isArray(textConsent.sources)
           ? textConsent.sources
-          : ['profile', 'messages'],
+          : [],
       },
       questionnaire: {
         consentEnabled: activeQuestionnaireConsent,
@@ -1471,27 +1839,29 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
         ? storedTextEstimate
         : undefined;
     const eligibility = await this.getBatchMatchingEligibility([userId]);
-    const matchingEligible = eligibility.get(userId) === true;
-    const matchingConsent = user?.metadata?.personalityMatchingConsent;
-    const selectedSource = matchingEligible ? matchingConsent?.source : null;
-    const combinedAssessment =
-      user?.metadata?.personalityCombinedAssessment?.latestAssessment;
+    const questionnaireMatchingEligible = eligibility.get(userId) === true;
+    const textSignals = await this.getBatchTextMatchingSignals([userId]);
+    const textMatchingSignal = textSignals.get(userId);
+    const matchingEligible =
+      questionnaireMatchingEligible || !!textMatchingSignal;
+    const selectedSource = questionnaireMatchingEligible
+      ? QUESTIONNAIRE_SOURCE
+      : textMatchingSignal
+        ? TEXT_SOURCE
+        : null;
 
     const ocean: Partial<Record<OceanAxis, number>> = {};
-    if (matchingEligible && selectedSource === QUESTIONNAIRE_SOURCE && personality) {
+    if (questionnaireMatchingEligible && personality) {
       for (const axis of OCEAN_AXES) {
         const value = (personality as any)[axis] ?? personality.ocean?.[axis];
         if (isFiniteOceanScore(value)) ocean[axis] = value;
       }
-    } else if (
-      matchingEligible &&
-      selectedSource === COMBINED_SOURCE &&
-      combinedAssessment?.scores
-    ) {
-      const combinedScores = combinedAssessment.scores;
+    } else if (textMatchingSignal?.scores) {
       for (const axis of OCEAN_AXES) {
-        const value = combinedScores[axis]?.score ?? combinedScores[axis];
-        if (isFiniteOceanScore(value)) ocean[axis] = value;
+        const value = textMatchingSignal.scores[axis];
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          ocean[axis] = value;
+        }
       }
     } else if (latestTextEstimate?.scores) {
       for (const axis of OCEAN_AXES) {
@@ -1519,20 +1889,26 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
 
     return {
       ocean,
-      oceanStatus: matchingEligible
+      oceanStatus: questionnaireMatchingEligible
         ? 'matching_validated_tier_c'
-        : latestTextEstimate?.status ??
-          (Object.keys(ocean).length ? 'legacy_unverified' : 'insufficient_data'),
-      oceanSource: matchingEligible
-        ? selectedSource
-        : latestTextEstimate?.source ??
-          (Object.keys(ocean).length ? 'legacy_unknown' : null),
+        : textMatchingSignal
+          ? latestTextEstimate?.status ?? 'text_estimate_uncalibrated'
+          : latestTextEstimate?.status ??
+            (Object.keys(ocean).length ? 'legacy_unverified' : 'insufficient_data'),
+      oceanSource: questionnaireMatchingEligible
+        ? QUESTIONNAIRE_SOURCE
+        : textMatchingSignal
+          ? TEXT_SOURCE
+          : latestTextEstimate?.source ??
+            (Object.keys(ocean).length ? 'legacy_unknown' : null),
       oceanAssessment:
-        matchingEligible && selectedSource === COMBINED_SOURCE
-          ? combinedAssessment ?? null
+        selectedSource === QUESTIONNAIRE_SOURCE
+          ? user?.metadata?.personalityQuestionnaire?.latestAssessment ??
+            user?.metadata?.personalityAssessment ??
+            null
           : latestTextEstimate ?? null,
       matchingEligible,
-      calibrated: matchingEligible,
+      calibrated: questionnaireMatchingEligible,
       sentiment: personality?.sentiment || 'neutral',
       emotion: personality?.emotion || 'neutral',
       weights,
@@ -1575,7 +1951,11 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
           user.metadata?.personalityTextAnalysisConsent;
         if (
           currentConsent?.enabled !== true ||
-          currentConsent?.grantedAt !== consent.grantedAt
+          currentConsent?.grantedAt !== consent.grantedAt ||
+          currentConsent?.policyVersion !==
+            PERSONALITY_TEXT_ANALYSIS_CONSENT_POLICY_VERSION ||
+          !Array.isArray(currentConsent?.sources) ||
+          !currentConsent.sources.includes('messages')
         ) {
           return;
         }
@@ -1629,15 +2009,15 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
       // Fail closed if a refreshed snapshot cannot be guaranteed after the
       // underlying personality scores change.
       await this.withLockedUser(userId, async (user, repository) => {
-        const consent = user.metadata?.personalityMatchingConsent;
+        const consent =
+          user.metadata?.personalityMatchingQuestionnaireConsent;
         if (consent?.enabled === true) {
           const now = new Date().toISOString();
           user.metadata = {
             ...(user.metadata ?? {}),
-            personalityMatchingConsent: {
+            personalityMatchingQuestionnaireConsent: {
               ...consent,
               enabled: false,
-              source: null,
               revokedAt: now,
               updatedAt: now,
             },

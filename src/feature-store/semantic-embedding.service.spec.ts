@@ -1,5 +1,8 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { SemanticEmbeddingService } from './semantic-embedding.service';
+import {
+  buildSemanticProfileText,
+  SemanticEmbeddingService,
+} from './semantic-embedding.service';
 
 const validResponse = () => ({
   embedding: Array(384).fill(0.01),
@@ -20,6 +23,21 @@ function harness(response: unknown) {
 }
 
 describe('SemanticEmbeddingService AI-002', () => {
+  it('includes partner preferences in semantic profile text', () => {
+    const text = buildSemanticProfileText({
+      partner_about: 'مهربان و اهل گفت‌وگو',
+      hobbies_partner: ['کتاب‌خوانی', 'سفر'],
+      values_partner: ['صداقت', 'خانواده'],
+    });
+
+    expect(text).toContain('مهربان و اهل گفت‌وگو');
+    expect(text).toContain('کتاب‌خوانی، سفر');
+    expect(text).toContain('صداقت، خانواده');
+    expect(text).toContain('توضیحات درباره شریک مطلوب');
+    expect(text).toContain('علایق و سرگرمی‌های مورد انتظار از شریک');
+    expect(text).toContain('ارزش‌های مورد انتظار از شریک');
+  });
+
   it('trims input, validates metadata and returns a normalized vector', async () => {
     const h = harness(validResponse());
 

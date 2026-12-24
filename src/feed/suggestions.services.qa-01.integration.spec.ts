@@ -208,6 +208,7 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
     const makeUser = (id: number, overrides: Record<string, any> = {}) => ({
       id,
       status: 'active',
+      isCompleted: true,
       nickname: `Synthetic-${id}`,
       gender: 'female',
       city: 'Synthetic City',
@@ -295,7 +296,12 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
 
     const service = new SuggestionService(
       {
-        findById: jest.fn(),
+        findById: jest.fn(async () => ({
+          id: viewerId,
+          status: 'active',
+          isCompleted: true,
+          gender: 'male',
+        })),
         findByIds: jest.fn(async () => users),
       } as any,
       interactionsService as any,
@@ -406,6 +412,7 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
     const user = {
       id: 20,
       status: 'active',
+      isCompleted: true,
       nickname: 'Synthetic-20',
       gender: 'female',
       city: 'Synthetic City',
@@ -421,7 +428,12 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
       userImages: [],
     };
     const usersService = {
-      findById: jest.fn(),
+      findById: jest.fn(async () => ({
+        id: viewerId,
+        status: 'active',
+        isCompleted: true,
+        gender: 'male',
+      })),
       findByIds: jest.fn(async (ids: number[]) =>
         ids.includes(20) ? [user] : [],
       ),
@@ -508,6 +520,7 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
     const user = {
       id: candidateId,
       status: 'active',
+      isCompleted: true,
       nickname: 'Synthetic-20',
       gender: 'female',
       city: 'Synthetic City',
@@ -554,7 +567,12 @@ describe('QA-01 — Feed and Suggestions service orchestration', () => {
     };
 
     const usersService = {
-      findById: jest.fn(),
+      findById: jest.fn(async () => ({
+        id: viewerId,
+        status: 'active',
+        isCompleted: true,
+        gender: 'male',
+      })),
       findByIds: jest.fn(async (ids: number[]) => {
         if (options.userLookupError) {
           throw new Error('synthetic user lookup failure');

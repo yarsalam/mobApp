@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsOptional } from 'class-validator';
+import { IsBoolean, IsIn } from 'class-validator';
 
 const MATCHING_CONSENT_SOURCES = [
   'validated_questionnaire',
@@ -8,7 +8,7 @@ const MATCHING_CONSENT_SOURCES = [
 export class PersonalityMatchingConsentDto {
   @IsBoolean()
   enabled: boolean;
-  @IsOptional()
+
   @IsIn(MATCHING_CONSENT_SOURCES)
-  source?: (typeof MATCHING_CONSENT_SOURCES)[number];
+  source: (typeof MATCHING_CONSENT_SOURCES)[number];
 }

@@ -183,6 +183,31 @@ describe('PersonalityCombinationService', () => {
     expect(lockedUserRepo.save).not.toHaveBeenCalled();
   });
 
+  it('returns a stored comparison when JSON object keys are reordered', async () => {
+    const user = makeUser();
+    const { service } = createHarness(user);
+
+    await service.buildAndPersist(7);
+
+    const stored = user.metadata.personalityAuxiliaryComparison.latestAssessment;
+    const epochs = stored.sourceConsentEpochs;
+    const refs = stored.sourceAssessmentRefs;
+
+    stored.sourceConsentEpochs = {
+      text: epochs.text,
+      questionnaire: epochs.questionnaire,
+    };
+    stored.sourceAssessmentRefs = {
+      text: refs.text,
+      questionnaire: refs.questionnaire,
+    };
+
+    await expect(service.getCurrent(7)).resolves.toMatchObject({
+      enabled: true,
+      assessment: stored,
+    });
+  });
+
   it('hides a stored comparison after either source consent epoch changes', async () => {
     const user = makeUser();
     const { service } = createHarness(user);
