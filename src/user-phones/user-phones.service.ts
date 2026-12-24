@@ -191,12 +191,22 @@ export class UserPhonesService {
     );
   }
 
+  async markAsRegistrationAccepted(userId: number, phone: string) {
+    await this.userPhonesRepo.update(
+      { user: { id: userId }, phone },
+      {
+        isVerified: true,
+        isActive: true,
+        verifiedAt: new Date(),
+      },
+    );
+  }
+
   async markAsActived(userId: number, phone: string) {
     await this.userPhonesRepo.update(
       { user: { id: userId }, phone },
       {
         isActive: true,
-        verifiedAt: new Date(),
       },
     );
   }
