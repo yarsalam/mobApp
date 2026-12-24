@@ -664,3 +664,21 @@ Commit `edbc2db9c205eb0e029f6674af12b6ff701dbcf9` separates phone verification, 
 - `markAsActived`: activates the phone without changing verification state.
 
 The targeted UserPhonesService test suite passed (1/1); TypeScript build typecheck completed successfully. The reported test is an ownership test for `verifyCode`; it does not directly test registration acceptance. No HTTP/DB registration-acceptance pass is claimed.
+
+
+<!-- AI-INVENTORY-EVIDENCE-UPDATE-2026-12-24 -->
+## Evidence addendum — 2026-12-24
+
+New bounded verification evidence:
+- Mobile regression: 26 Jest suites / 102 tests PASS; commit `91c34a64c6dbec02e6e01d5a2374565138afd2a9`.
+- Backend AI Assistant: 4 Jest suites / 37 tests PASS (`npx jest --runInBand src/ai-assistant`).
+- Backend TypeScript build check: PASS.
+- Backend and Mobile `git diff --check`: PASS.
+
+Status reconciliation:
+- AI-006 remains PARTIAL. The new Backend tests do not prove deployed JWT ownership enforcement, cross-user denial, provider-down runtime behavior, or Mobile end-to-end conversation persistence.
+- AI-001 remains OPEN.
+- AI-004 remains OPEN.
+- AI-035 remains PARTIAL.
+- No other AI identifier is promoted by this evidence addendum.
+- Mobile regression tests are recorded as bounded consumer/code regression evidence, not proof that all Mobile consumers or package acceptance criteria are complete.

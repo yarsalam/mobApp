@@ -952,3 +952,21 @@ The Package 1 and AI-004 test counts are separate batches and must not be combin
 - Verification evidence: `user-phones.service.spec.ts` passed (1 suite, 1 test); `npx tsc --noEmit --incremental false -p tsconfig.build.json` completed successfully.
 - Limitation: the reported unit test covers `verifyCode` ownership, not the new registration-acceptance method. Dedicated registration-acceptance HTTP/DB evidence is not established by this change.
 - Package 1 remains **IN PROGRESS**.
+
+
+<!-- AI-ROADMAP-STATUS-UPDATE-2026-12-24 -->
+## Verification progress update — 2026-12-24
+
+### Verified bounded results
+- Mobile regression: 26 suites / 102 tests PASS; commit `91c34a64c6dbec02e6e01d5a2374565138afd2a9`.
+- Backend AI Assistant: 4 suites / 37 tests PASS.
+- Backend TypeScript build check: PASS.
+- Backend and Mobile `git diff --check`: PASS.
+
+### Package disposition
+- Package 1 — Matching: IN PROGRESS. Existing bounded tests do not establish all live DB, Redis, Qdrant, authenticated HTTP, and Mobile acceptance criteria.
+- Package 6 — Assistant/Conversation: IN PROGRESS. Unit/service tests pass, but deployed authentication/ownership, cross-user denial, provider-down runtime, persistence, and real Mobile E2E remain acceptance gates.
+- Package 3 — Mobile/Admin consumers: NOT declared complete by the Mobile regression batch alone.
+- No Release-1 or Full Acceptance transition is authorized by this evidence.
+
+The Acceptance Ledger is the detailed evidence source. The Coverage Matrix and AI Inventory must retain the bounded scope above; do not infer package completion from test counts.

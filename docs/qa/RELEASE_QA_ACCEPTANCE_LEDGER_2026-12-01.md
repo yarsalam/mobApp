@@ -3063,3 +3063,39 @@ AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 rema
 - Evidence: `npx jest src/user-phones/user-phones.service.spec.ts --runInBand` — PASS, 1 suite / 1 test; `npx tsc --noEmit --incremental false -p tsconfig.build.json` — completed successfully.
 - Evidence limitation: the passing unit test is for `verifyCode` ownership and does not directly exercise `markAsRegistrationAccepted`. No dedicated HTTP/DB acceptance result is recorded here.
 - Acceptance status: implementation/typecheck evidence only; registration acceptance remains unverified at HTTP/DB level.
+
+
+<!-- QA-EXECUTION-UPDATE-2026-12-24 -->
+## QA execution update — 2026-12-24
+
+### Mobile regression verification
+- Result: PASS.
+- Jest suites: 26 passed.
+- Tests: 102 passed.
+- Mobile commit: `91c34a64c6dbec02e6e01d5a2374565138afd2a9`.
+- Branch: `fix/mobile-login-button-suggestion-reason-20261221`.
+- Remote synchronization: local HEAD and upstream were reported equal.
+- Scope: executed Mobile Jest regression suite. This does not establish full emulator, deployed API, or cross-service end-to-end acceptance.
+- Exact shell invocation was not retained in the supplied execution record; no command is inferred here.
+
+### Backend AI Assistant regression verification
+- Command: `npx jest --runInBand src/ai-assistant`
+- Result: PASS.
+- Suites: 4 passed.
+- Tests: 37 passed.
+- Scope: Backend AI Assistant Jest tests. This does not establish deployed authenticated API, cross-user conversation denial, live provider availability, or full Mobile E2E acceptance.
+
+### Backend static verification
+- Command: `npx tsc --noEmit --incremental false -p tsconfig.build.json`
+- Result: PASS.
+- Command: `git diff --check`
+- Result: PASS.
+
+### Acceptance boundary
+- These results are independent bounded verification batches; their test counts must not be added as a unique-test total without deduplication.
+- Mobile regression success does not close Package 3.
+- AI Assistant tests do not close Package 6.
+- Package 1 remains IN PROGRESS.
+- Package 6 remains IN PROGRESS.
+- No Release-1 or Full Acceptance approval is implied.
+- No database migration, production mutation, or deployment is established by these tests.
