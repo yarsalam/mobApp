@@ -654,3 +654,13 @@ These are local working-tree verification results. They do not establish that th
 - Package 1: IN PROGRESS.
 
 The two test batches are separate evidence records and must not be added together as a unique test count. No Release-1, production-readiness, or Full Acceptance approval is implied.
+
+<!-- PHONE-SERVICE-REGISTRATION-ACCEPTANCE-2026-12-24 -->
+## Phone Service implementation evidence — 2026-12-24
+
+Commit `edbc2db9c205eb0e029f6674af12b6ff701dbcf9` separates phone verification, registration acceptance, and profile activation:
+- `markAsVerified`: sets verification state and timestamp.
+- `markAsRegistrationAccepted`: sets verification and active state plus verification timestamp.
+- `markAsActived`: activates the phone without changing verification state.
+
+The targeted UserPhonesService test suite passed (1/1); TypeScript build typecheck completed successfully. The reported test is an ownership test for `verifyCode`; it does not directly test registration acceptance. No HTTP/DB registration-acceptance pass is claimed.

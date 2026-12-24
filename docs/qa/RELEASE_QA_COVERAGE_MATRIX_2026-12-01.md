@@ -1427,3 +1427,12 @@ The two test batches are separate and may exercise shared dependencies; their te
 These results do not prove live database/cache/vector-store integration, deployed authenticated API behavior, real Mobile acceptance, production concurrency, or complete release criteria.
 
 **Disposition:** AI-001 OPEN; AI-004 OPEN; AI-035 PARTIAL; Package 1 IN PROGRESS. No identifier promotion or Release-1 approval.
+
+<!-- PHONE-SERVICE-REGISTRATION-ACCEPTANCE-2026-12-24 -->
+## Registration / Phone Service coverage note — 2026-12-24
+
+- Implementation: registration acceptance uses `markAsRegistrationAccepted`; profile completion retains `markAsActived`.
+- Targeted service suite: PASS (1/1), but the test is `verifyCode` ownership and does not cover the new acceptance method.
+- TypeScript build typecheck: completed successfully.
+- Registration acceptance HTTP/DB behavior: NOT VERIFIED by this evidence.
+- Keep registration coverage **PARTIAL** until dedicated acceptance-path evidence is recorded. Do not infer a full registration PASS from the service unit test.

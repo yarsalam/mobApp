@@ -3053,3 +3053,13 @@ Not established by these batches:
 - Race-condition and production concurrency acceptance.
 
 AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 remains IN PROGRESS. No Release-1 or Full Acceptance approval is implied.
+
+<!-- PHONE-SERVICE-REGISTRATION-ACCEPTANCE-2026-12-24 -->
+## AUTH / Phone Service implementation record — 2026-12-24
+
+- Commit: `edbc2db9c205eb0e029f6674af12b6ff701dbcf9`
+- Scope: `src/user-phones/user-phones.service.ts`.
+- Change: separated `markAsRegistrationAccepted` from `markAsActived`; registration acceptance now sets `isVerified`, `isActive`, and `verifiedAt`; profile completion activation only sets `isActive`.
+- Evidence: `npx jest src/user-phones/user-phones.service.spec.ts --runInBand` — PASS, 1 suite / 1 test; `npx tsc --noEmit --incremental false -p tsconfig.build.json` — completed successfully.
+- Evidence limitation: the passing unit test is for `verifyCode` ownership and does not directly exercise `markAsRegistrationAccepted`. No dedicated HTTP/DB acceptance result is recorded here.
+- Acceptance status: implementation/typecheck evidence only; registration acceptance remains unverified at HTTP/DB level.

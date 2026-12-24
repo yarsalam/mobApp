@@ -940,3 +940,15 @@ These bounded runs do not establish:
 The Package 1 and AI-004 test counts are separate batches and must not be combined into a unique-test total without deduplication.
 
 **Disposition:** AI-001 OPEN; AI-004 OPEN; AI-035 PARTIAL. Package 1 remains IN PROGRESS. Do not transition to Package 2 or infer Release-1 / Full Acceptance from this checkpoint.
+
+<!-- PHONE-SERVICE-REGISTRATION-ACCEPTANCE-2026-12-24 -->
+## Phone Service registration acceptance update — 2026-12-24
+
+- Commit: `edbc2db9c205eb0e029f6674af12b6ff701dbcf9`.
+- `markAsVerified` remains the phone-verification operation.
+- `markAsRegistrationAccepted` is a separate operation that sets `isVerified=true`, `isActive=true`, and `verifiedAt`.
+- `markAsActived` remains a separate profile-completion operation and only sets `isActive=true`.
+- Registration acceptance calls `markAsRegistrationAccepted`; profile completion continues to call `markAsActived`.
+- Verification evidence: `user-phones.service.spec.ts` passed (1 suite, 1 test); `npx tsc --noEmit --incremental false -p tsconfig.build.json` completed successfully.
+- Limitation: the reported unit test covers `verifyCode` ownership, not the new registration-acceptance method. Dedicated registration-acceptance HTTP/DB evidence is not established by this change.
+- Package 1 remains **IN PROGRESS**.

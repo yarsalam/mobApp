@@ -2029,3 +2029,13 @@ The above results do not replace:
 - Remaining product-level exit criteria.
 
 AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 remains IN PROGRESS. These bounded results do not authorize Package 2 transition, Release-1, or Full Acceptance.
+
+<!-- PHONE-SERVICE-REGISTRATION-ACCEPTANCE-2026-12-24 -->
+## Phone registration acceptance verification requirement — 2026-12-24
+
+The phone lifecycle operations must be treated as separate contracts:
+1. `markAsVerified` records phone verification.
+2. `markAsRegistrationAccepted` records registration acceptance by setting `isVerified=true`, `isActive=true`, and `verifiedAt`.
+3. `markAsActived` activates the phone after profile completion and must not overwrite verification state.
+
+A unit test for an unrelated service behavior or a successful TypeScript typecheck is not sufficient to mark registration acceptance as accepted. Full acceptance requires dedicated evidence for the registration-acceptance path, including the relevant HTTP/application flow and persistence behavior. Until that evidence exists, keep registration coverage PARTIAL.
