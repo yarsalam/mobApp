@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { UnauthorizedException } from '@nestjs/common';
 import { ExecutionContext } from '@nestjs/common';
 import { createHash, createHmac } from 'crypto';
@@ -11,7 +12,7 @@ describe('AdminActorGuard', () => {
   const requestPath = '/admin-api/safety/moderation/images/42/approve';
   const body = {};
 
-  let redis: { setIfAbsent: jest.Mock };
+  let redis: { setIfAbsent: jest.Mock<RedisService['setIfAbsent']> };
   let request: any;
   let guard: AdminActorGuard;
 
@@ -77,7 +78,7 @@ describe('AdminActorGuard', () => {
     process.env.ADMIN_ACTOR_HMAC_SECRET = secret;
 
     redis = {
-      setIfAbsent: jest.fn().mockResolvedValue(true),
+      setIfAbsent: jest.fn<RedisService['setIfAbsent']>().mockResolvedValue(true),
     };
 
     guard = new AdminActorGuard(
