@@ -149,6 +149,21 @@ class ModerationFailClosedTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(endpoint=url.rsplit("/", 1)[-1]):
                 self.assertEqual(kwargs.get("headers"), expected_headers)
 
+    async def test_exemplar_embeddings_are_cached_between_messages(self):
+        engine = ModerationEngine()
+        fake = RecordingEmbeddingClient()
+
+        with patch("moderation_engine.httpx.AsyncClient", return_value=fake):
+            first = await engine._semantic_check("first ordinary message")
+            second = await engine._semantic_check("second ordinary message")
+
+        self.assertTrue(first["allowed"])
+        self.assertTrue(second["allowed"])
+        endpoints = [url.rsplit("/", 1)[-1] for url, _ in fake.requests]
+        self.assertEqual(endpoints.count("embed"), 2)
+        self.assertEqual(endpoints.count("batch"), 1)
+        self.assertEqual(endpoints.count("similarity"), 2 * len(_BANNED_EXEMPLARS))
+
     async def test_complete_valid_semantic_scan_can_return_allowed(self):
         engine = ModerationEngine()
         with patch("moderation_engine.httpx.AsyncClient", return_value=SimilarityClient(0.1)):
