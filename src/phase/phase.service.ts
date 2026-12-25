@@ -90,7 +90,7 @@ export class PhaseService {
   // ─── Learning Score ───────────────────────────────────────────────────────
 
   async calculateLearningScore(userId: number): Promise<number> {
-    const cacheKey = `phase:learning_score:${userId}`;
+    const cacheKey = `phase:learning_score:v2:${userId}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return parseFloat(cached);
 
@@ -134,56 +134,47 @@ export class PhaseService {
     userId: number,
     activeSince?: Date,
   ): Promise<number> {
-    const matchEvents = await this.eventRepo.find({
-      where: { userId, type: EventType.MATCH },
-      order: { createdAt: 'DESC' },
-      take: 2000,
-    });
+    // یک query برای تمام زوج‌ها؛ از N+1 query روی هر Match جلوگیری می‌شود.
+    // latest match برای هر زوج مبناست تا Matchهای تکراری پیام‌ها را دوباره نشمارند.
+    const rows = await this.eventRepo.query(
+      `SELECT
+         e.targetUserId AS targetId,
+         COUNT(m.id) AS messageCount,
+         SUM(CASE WHEN m.from_id = ? THEN 1 ELSE 0 END) AS userSent,
+         SUM(CASE WHEN m.from_id = e.targetUserId THEN 1 ELSE 0 END) AS targetSent,
+         MAX(m.created_at) AS lastMessageAt
+       FROM (
+         SELECT targetUserId, MAX(createdAt) AS matchedAt
+         FROM user_events
+         WHERE userId = ?
+           AND type = ?
+           AND targetUserId IS NOT NULL
+         GROUP BY targetUserId
+       ) e
+       INNER JOIN messages m
+         ON (
+           (m.from_id = ? AND m.to_id = e.targetUserId)
+           OR (m.from_id = e.targetUserId AND m.to_id = ?)
+         )
+        AND m.created_at >= e.matchedAt
+       GROUP BY e.targetUserId
+       HAVING COUNT(m.id) >= 3
+          AND SUM(CASE WHEN m.from_id = ? THEN 1 ELSE 0 END) > 0
+          AND SUM(CASE WHEN m.from_id = e.targetUserId THEN 1 ELSE 0 END) > 0`,
+      [
+        userId,
+        userId,
+        EventType.MATCH,
+        userId,
+        userId,
+        userId,
+      ],
+    ) as Array<{ targetId: number; messageCount: number; lastMessageAt: Date | string }>;
 
-    const latestMatchByPair = new Map<string, { targetId: number; matchedAt: Date }>();
-    for (const event of matchEvents) {
-      const targetId = Number(event.targetUserId);
-      if (!targetId || targetId === userId) continue;
-      const low = Math.min(userId, targetId);
-      const high = Math.max(userId, targetId);
-      const key = `${low}:${high}`;
-      if (!latestMatchByPair.has(key)) {
-        latestMatchByPair.set(key, { targetId, matchedAt: event.createdAt });
-      }
-    }
-
-    let qualified = 0;
-    for (const { targetId, matchedAt } of latestMatchByPair.values()) {
-      const rows = await this.messageRepo
-        .createQueryBuilder('m')
-        .select('m.from_id', 'senderId')
-        .addSelect('COUNT(*)', 'messageCount')
-        .addSelect('MAX(m.created_at)', 'lastMessageAt')
-        .where(
-          '((m.from_id = :userId AND m.to_id = :targetId) OR (m.from_id = :targetId AND m.to_id = :userId))',
-          { userId, targetId },
-        )
-        .andWhere('m.created_at >= :matchedAt', { matchedAt })
-        .groupBy('m.from_id')
-        .getRawMany<{ senderId: string | number; messageCount: string | number; lastMessageAt: Date }>();
-
-      const total = rows.reduce((sum, row) => sum + Number(row.messageCount), 0);
-      const bothReplied = rows.some((row) => Number(row.senderId) === userId) &&
-        rows.some((row) => Number(row.senderId) === targetId);
-      const lastMessageAt = rows.reduce<Date | null>((latest, row) => {
-        const value = new Date(row.lastMessageAt);
-        return !latest || value > latest ? value : latest;
-      }, null);
-
-      if (
-        total >= 3 &&
-        bothReplied &&
-        (!activeSince || (lastMessageAt !== null && lastMessageAt >= activeSince))
-      ) {
-        qualified += 1;
-      }
-    }
-    return qualified;
+    if (!activeSince) return rows.length;
+    return rows.filter(
+      (row) => new Date(row.lastMessageAt).getTime() >= activeSince.getTime(),
+    ).length;
   }
 
   async hasQualifiedConversation(userId: number): Promise<boolean> {
