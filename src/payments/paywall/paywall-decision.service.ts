@@ -8,6 +8,7 @@ import { VipService } from '../vip/vip.service';
 import { TrustScoreService } from 'src/trust/trust-score.service';
 import {
   evaluatePaywallPolicy,
+  hasEstablishedPresence,
   PaywallContext,
 } from './paywall-policy.engine';
 import { PaywallException } from './paywall.exception';
@@ -172,7 +173,7 @@ export class PaywallDecisionService {
 
     const activeDays10d = Number(rows[0]?.active_days_10d ?? 0);
     const activeDays30d = Number(rows[0]?.active_days_30d ?? 0);
-    return activeDays10d >= 7 || activeDays30d >= 20;
+    return hasEstablishedPresence(activeDays10d, activeDays30d);
   }
 
   private async reserveColdFreeMessage(userId: number): Promise<boolean> {
