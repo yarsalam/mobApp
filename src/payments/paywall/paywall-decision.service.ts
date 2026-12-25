@@ -151,7 +151,7 @@ export class PaywallDecisionService {
   }
 
   private async reserveColdFreeMessage(userId: number): Promise<boolean> {
-    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    const now = Date.now();
     const result = await this.userRepo
       .createQueryBuilder()
       .update(User)
@@ -170,7 +170,7 @@ export class PaywallDecisionService {
       .andWhere('phase = :phase', { phase: 'cold' })
       .andWhere('isCompleted = 1')
       .andWhere(
-        `CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.expiresAt')) AS DATETIME) > :now`,
+        `CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.expiresAt')) AS UNSIGNED) > :now`,
         { now },
       )
       .andWhere(
