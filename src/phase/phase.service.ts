@@ -237,7 +237,11 @@ export class PhaseService {
 
   // ─── Phase Calculation ────────────────────────────────────────────────────
 
-  async calculate(userId: number, externalMetrics?: any): Promise<UserPhase> {
+  async calculate(
+    userId: number,
+    externalMetrics?: any,
+    strict = false,
+  ): Promise<UserPhase> {
     try {
       // FIX: قبلاً فقط get7dMetrics صدا زده می‌شد و retentionDays، cityUsers، pastPayments
       // همیشه undefined بودند. حالا هر سه منبع موازی fetch می‌شوند.
@@ -329,6 +333,7 @@ export class PhaseService {
       this.logger.error(
         `Phase calculation failed for user ${userId}: ${error.message}`,
       );
+      if (strict) throw error;
       const fallback = await this.repo.findOne({ where: { userId } });
       if (!fallback) {
         return this.repo.save(
