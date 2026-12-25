@@ -116,7 +116,7 @@ export class PaywallDecisionService {
     _creditAmount: number,
   ): Promise<PaywallContext> {
     const [phase, credits, vip, trust, user] = await Promise.all([
-      this.phaseService.calculate(userId),
+      this.phaseService.calculate(userId, undefined, true),
       this.creditsService.get(userId),
       this.vipService.hasVip(userId),
       this.trustScoreService.getTrustContext(userId),
