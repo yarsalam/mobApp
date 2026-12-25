@@ -342,6 +342,14 @@ describe('AiAssistantService rewriteMessage', () => {
       moderation: { severity: 'low' },
     });
     expect(h.moderation.moderateMessage).toHaveBeenCalledTimes(2);
+    expect(h.openRouter.ask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userMessage: 'سلام، حالت چطوره؟',
+        systemPrompt: expect.stringContaining('کنش گفتاری'),
+        contextString: '',
+        maxTokens: 160,
+      }),
+    );
     expect(h.moderation.moderateMessage).toHaveBeenNthCalledWith(
       1, 'سلام، حالت چطوره؟', 7, 9, undefined, false, undefined, 'preview',
     );
