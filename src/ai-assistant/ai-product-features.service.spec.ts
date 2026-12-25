@@ -1,3 +1,4 @@
+import { describe, expect, it, jest } from '@jest/globals';
 import {
   BadRequestException,
   ForbiddenException,
@@ -204,6 +205,7 @@ describe('AiProductFeaturesService — AI-025 conversation summary', () => {
       expect.stringContaining('m.deleted_from = false'),
       { viewerId: 1, targetId: 2 },
     );
+    expect(h.query.where.mock.calls[0][0]).toContain('m.deleted_to = false');
     expect(h.query.andWhere).toHaveBeenCalledWith('m.moderationStatus = :status', { status: 'approved' });
     expect(h.query.orderBy).toHaveBeenCalledWith('m.created_at', 'DESC');
     expect(h.query.take).toHaveBeenCalledWith(20);
