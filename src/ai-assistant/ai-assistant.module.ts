@@ -16,6 +16,7 @@ import { FeatureStoreModule } from '../feature-store/feature-store.module';
 import { TrustModule } from '../trust/trust.module';
 import { QueuesModule } from 'src/queues/queues.module';
 import { PersonalityModule } from '../personality/personality.module';
+import { ModerationModule } from '../moderation/moderation.module';
 // RedisModule is @Global() — نیازی به import صریح نیست،
 // اما RedisService باید در providers این ماژول در دسترس باشد.
 // چون QdrantModule و RedisModule هر دو Global هستند، inject مستقیم کار می‌کند.
