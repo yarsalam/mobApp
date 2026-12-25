@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AiAssistantService } from './ai-assistant.service';
+import { AiProductFeaturesService } from './ai-product-features.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { IcebreakersDto } from './dto/icebreakers.dto';
@@ -23,7 +24,38 @@ import { RewriteMessageDto } from './dto/rewrite-message.dto';
 @Controller('ai-assistant')
 @UseGuards(JwtAuthGuard) // ← Guard روی کل controller
 export class AiAssistantController {
-  constructor(private readonly assistant: AiAssistantService) {}
+  constructor(
+    private readonly assistant: AiAssistantService,
+    private readonly productFeatures: AiProductFeaturesService,
+  ) {}
+
+
+  /** AI-024: Explain only fields visible on the public profile. */
+  @Post('profile-explanation')
+  async explainProfile(
+    @GetUser('id') userId: number,
+    @Body() body: { targetUserId: number },
+  ) {
+    return this.productFeatures.explainProfile(userId, Number(body.targetUserId));
+  }
+
+  /** AI-026: Compare only explicitly shared, visible profile attributes. */
+  @Post('compatibility-explanation')
+  async explainCompatibility(
+    @GetUser('id') userId: number,
+    @Body() body: { targetUserId: number },
+  ) {
+    return this.productFeatures.explainCompatibility(userId, Number(body.targetUserId));
+  }
+
+  /** AI-025: Summarize the authenticated user's approved, visible chat messages. */
+  @Post('conversation-summary')
+  async summarizeConversation(
+    @GetUser('id') userId: number,
+    @Body() body: { targetUserId: number },
+  ) {
+    return this.productFeatures.summarizeConversation(userId, Number(body.targetUserId));
+  }
 
   // ─── Advice ───────────────────────────────────────────────────────────────
 
