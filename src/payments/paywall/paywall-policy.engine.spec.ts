@@ -38,9 +38,15 @@ describe('evaluatePaywallPolicy', () => {
     });
   });
 
-  it('does not grant free messages to incomplete or otherwise ineligible profiles', () => {
+  it('requires the existing trust threshold', () => {
     expect(
-      evaluatePaywallPolicy({ ...base, coldFreeEligible: false }),
+      evaluatePaywallPolicy({ ...base, trustScore: 49 }),
+    ).toMatchObject({ allowed: false, denyReason: 'credits_required' });
+  });
+
+  it('requires the existing device-risk threshold', () => {
+    expect(
+      evaluatePaywallPolicy({ ...base, deviceRisk: 41 }),
     ).toMatchObject({ allowed: false, denyReason: 'credits_required' });
   });
 
