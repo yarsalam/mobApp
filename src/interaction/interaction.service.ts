@@ -148,11 +148,7 @@ export class InteractionsService {
               metadata: { matchedWith: fromId, source: 'mutual_like' },
             }),
           ]);
-          await Promise.all([
-            this.phaseService.learnFromFeedback(fromId, 'match'),
-            this.phaseService.learnFromFeedback(toId, 'match'),
-            this.personalityService.learnFromMatch(fromId, toId),
-          ]);
+          await this.personalityService.learnFromMatch(fromId, toId);
 
           const [userPhase, candidatePhase] = await Promise.all([
             this.phaseService.get(fromId),
