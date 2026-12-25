@@ -8,7 +8,6 @@ import { REDIS_CLIENT } from '../redis/redis.constants';
 import { FeatureStoreService } from 'src/feature-store/feature-store.service';
 import { User } from 'src/users/entities/user.entity';
 import { PartitionedEvent } from 'src/user-event/entities/partitioned-event.entity';
-import { Interaction } from 'src/interaction/entities/interaction.entity';
 import { Message } from 'src/message/entities/message.entity';
 import { EventType } from 'src/user-event/type/event-type.enum';
 import { PersonalityService } from 'src/personality/personality.service';
@@ -55,9 +54,6 @@ export class PhaseService {
 
     @Inject(REDIS_CLIENT)
     private readonly redis: Redis,
-
-    @InjectRepository(Interaction)
-    private readonly interactionRepo: Repository<Interaction>,
 
     @InjectRepository(Message)
     private readonly messageRepo: Repository<Message>,
@@ -129,23 +125,6 @@ export class PhaseService {
     return result;
   }
 
-  private calculateMessageDepth(messages: Array<{ content?: string }>): number {
-    if (messages.length === 0) return 0;
-
-    const contents = messages
-      .map((m) => m.content ?? '')
-      .filter((c) => c.trim().length > 0);
-
-    if (contents.length === 0) return 0;
-
-    const avgLength =
-      contents.reduce((sum, c) => sum + c.length, 0) / contents.length;
-
-    const uniqueMessages = new Set(contents.map((c) => c.trim().toLowerCase()));
-    const diversityRatio = uniqueMessages.size / contents.length;
-
-    return Math.min((avgLength / 100) * diversityRatio * 100, 100);
-  }
 
   /**
    * یک گفت‌وگوی واجد شرایط: پس از Match، حداقل سه پیام واقعی و
@@ -350,25 +329,6 @@ export class PhaseService {
     }
   }
 
-  private calculateQualityMultiplier(metrics: any): {
-    likeQuality: number;
-    messageQuality: number;
-  } {
-    const likeQuality =
-      metrics.matches7d > 0
-        ? Math.min(metrics.matches7d / (metrics.likes7d || 1), 1)
-        : 0.5;
-
-    // FIX: قبلاً receivedMessages7d هرگز پر نمی‌شد → messages7d > 0 بود ولی
-    // receivedMessages7d = 0 → messageQuality = 0 (اشتباه).
-    // حالا: اگر داده نداریم → default 0.5
-    const messageQuality =
-      (metrics.receivedMessages7d ?? 0) > 0 && metrics.messages7d > 0
-        ? Math.min(metrics.receivedMessages7d / metrics.messages7d, 1)
-        : 0.5;
-
-    return { likeQuality, messageQuality };
-  }
 
   // ─── Reinforcement Learning ───────────────────────────────────────────────
 
@@ -376,8 +336,6 @@ export class PhaseService {
     userId: number,
     event:
       | 'purchase'
-      | 'match'
-      | 'message'
       | 'boost_used'
       | 'churn'
       | 'profile_completed',
@@ -385,16 +343,12 @@ export class PhaseService {
   ) {
     const rewardMap: Record<string, number> = {
       purchase: 2,
-      match: 0.5,
-      message: 0.3,
       boost_used: 0.4,
       churn: -1,
       profile_completed: 1.5,
     };
 
     const targetWeightMap: Record<string, keyof PhaseWeights> = {
-      match: 'matches',
-      message: 'messages',
       boost_used: 'boostUsed',
       churn: 'retentionDays',
       profile_completed: 'profileCompleteness',
