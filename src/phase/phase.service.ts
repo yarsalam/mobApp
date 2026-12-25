@@ -450,6 +450,14 @@ export class PhaseService {
 
   // ─── Read API ─────────────────────────────────────────────────────────────
 
+  /**
+   * Read the persisted phase without creating or updating a record.
+   * Intended for diagnostics that must not trigger phase recalculation.
+   */
+  async getExistingReadOnly(userId: number): Promise<UserPhase | null> {
+    return this.repo.findOne({ where: { userId } });
+  }
+
   async get(userId: number): Promise<UserPhase> {
     let record = await this.repo.findOne({ where: { userId } });
     if (!record) {

@@ -108,6 +108,63 @@ export class PaywallDecisionService {
   }
 
   /**
+   * Read-only decision path for diagnostics.
+   * Does not recalculate phase, create/update phase records, arm quota,
+   * reserve free messages, or consume credits.
+   */
+  async canPerformActionReadOnly(
+    userId: number,
+    amount: number,
+  ): Promise<PaywallDecision> {
+    const [phaseRecord, hasQualifiedConversation, credits, vip, trust, user, establishedPresence] =
+      await Promise.all([
+        this.phaseService.getExistingReadOnly(userId),
+        this.phaseService.hasQualifiedConversation(userId),
+        this.creditsService.getBalanceReadOnly(userId),
+        this.vipService.hasVip(userId),
+        this.trustScoreService.getTrustContext(userId),
+        this.userRepo.findOne({
+          where: { id: userId },
+          select: ['id', 'isCompleted', 'metadata'],
+        }),
+        this.hasEstablishedPresence(userId),
+      ]);
+
+    const quota = user?.metadata?.paywallColdQuota;
+    const expiresAt = quota?.expiresAt ? new Date(quota.expiresAt).getTime() : 0;
+    const remaining =
+      expiresAt > Date.now()
+        ? Math.max(0, 3 - Number(quota?.used ?? 0))
+        : 0;
+    const phase = phaseRecord?.phase ?? 'unknown';
+    const context: PaywallContext = {
+      phase,
+      credits: credits,
+      vip,
+      trustScore: trust.trustScore,
+      deviceRisk: trust.deviceRisk,
+      coldFreeEligible: Boolean(
+        phase === 'cold' &&
+        user?.isCompleted &&
+        hasQualifiedConversation &&
+        establishedPresence,
+      ),
+      coldFreeMessagesRemaining: remaining,
+    };
+
+    const result = evaluatePaywallPolicy(context);
+    return {
+      allowed: result.allowed,
+      reason: result.reason,
+      denyReason: result.denyReason,
+      phase,
+      balance: context.credits,
+      trustScore: context.trustScore,
+      deviceRisk: context.deviceRisk,
+    };
+  }
+
+  /**
    * Phase قبل از تصمیم Paywall از داده جاری دوباره محاسبه می‌شود.
    * شکست هر منبع حیاتی باید به خطا منجر شود، نه fallback خوش‌بینانه
    * (مثلاً cold/trust=50) که دسترسی رایگان ناخواسته ایجاد کند.
