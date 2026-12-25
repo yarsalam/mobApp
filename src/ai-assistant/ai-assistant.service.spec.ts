@@ -87,6 +87,8 @@ function createHarness(llmResponse?: string, llmError?: Error) {
     userContextService as any,
     openRouter as any,
     {} as any,
+    {} as any,
+    {} as any,
   );
 
   return {
@@ -200,6 +202,8 @@ describe('AiAssistantService retryMessage', () => {
       userContextService as any,
       openRouter as any,
       userEventService as any,
+      {} as any,
+      {} as any,
     );
 
     return {
