@@ -115,8 +115,10 @@ export class PaywallDecisionService {
     userId: number,
     _creditAmount: number,
   ): Promise<PaywallContext> {
-    const [phase, credits, vip, trust, user] = await Promise.all([
-      this.phaseService.calculate(userId, undefined, true),
+    // Phase ابتدا refresh می‌شود؛ ممکن است همین محاسبه چرخه Cold جدید را
+    // در metadata ثبت کند، پس خواندن سهمیه باید بعد از آن انجام شود.
+    const phase = await this.phaseService.calculate(userId, undefined, true);
+    const [credits, vip, trust, user] = await Promise.all([
       this.creditsService.get(userId),
       this.vipService.hasVip(userId),
       this.trustScoreService.getTrustContext(userId),
