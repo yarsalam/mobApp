@@ -102,6 +102,65 @@ const createService = () => {
 };
 
 describe('PersonalityService consent and OCEAN safeguards', () => {
+  it('shows the questionnaire Matching checkbox for a complete current BFI-29 FA assessment without auto-granting consent', async () => {
+    const { service, userRepo, personalityRepo } = createService();
+    const grantedAt = '2026-12-25T10:00:00.000Z';
+    const user: any = {
+      id: 73,
+      status: 'active',
+      isCompleted: true,
+      metadata: {
+        personalityQuestionnaireConsent: {
+          enabled: true,
+          grantedAt,
+        },
+        personalityQuestionnaire: {
+          latestAssessment: {
+            instrumentId: 'bfi-29-fa',
+            instrumentVersion: 'bfi29-fa-minaei-hassani-1401-v1',
+            itemSetStatus: 'source_matched_item_set',
+            source: 'bfi-29-fa',
+            status: 'auxiliary_only_unvalidated',
+            consentGrantedAt: grantedAt,
+            assessedAt: '2026-12-25T10:05:00.000Z',
+            scores: Object.fromEntries(AXES.map((axis) => [axis, 3])),
+            matchingEligible: false,
+            calibrated: false,
+          },
+        },
+      },
+    };
+    userRepo.findOne.mockResolvedValue(user);
+    userRepo.find.mockResolvedValue([user]);
+    personalityRepo.find.mockResolvedValue([]);
+
+    const beforeOptIn = await service.getPersonalityMatchingConsent(73);
+    expect(beforeOptIn.visible).toBe(true);
+    expect(beforeOptIn.questionnaire).toMatchObject({
+      eligible: true,
+      enabled: false,
+    });
+
+    const afterOptIn = await service.setPersonalityMatchingConsent(
+      73,
+      true,
+      'validated_questionnaire',
+    );
+    expect(afterOptIn.questionnaire).toMatchObject({
+      eligible: true,
+      enabled: true,
+    });
+    expect(
+      user.metadata.personalityMatchingQuestionnaireConsent.assessmentRef,
+    ).toContain('bfi29-fa:');
+    expect(
+      user.metadata.personalityMatchingQuestionnaireConsent.validationId,
+    ).toBeUndefined();
+
+    const eligibility = await service.getBatchMatchingEligibility([73]);
+    expect(eligibility.get(73)).toBe(true);
+  });
+
   it('does not expose diagnostic personality similarity when either user is ineligible', async () => {
     const { service, userRepo, personalityRepo } = createService();
     userRepo.find.mockResolvedValue([

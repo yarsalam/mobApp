@@ -8,13 +8,13 @@ import {
 const neutralAnswers = () =>
   Object.fromEntries(BFI29_FA_ITEMS.map((item) => [item.id, 3])) as Record<number, number>;
 
-describe('BFI-29 Persian provisional instrument', () => {
-  it('contains exactly 29 unique items and keeps the instrument auxiliary-only', () => {
+describe('BFI-29 Persian product-accepted compatibility instrument', () => {
+  it('contains exactly 29 unique items and exposes the owner-accepted Matching eligibility', () => {
     const ids = BFI29_FA_ITEMS.map((item) => item.id);
     expect(BFI29_FA_ITEMS).toHaveLength(29);
     expect(new Set(ids).size).toBe(29);
     expect(BFI29_FA_INSTRUMENT.itemSetStatus).toBe('source_matched_item_set');
-    expect(BFI29_FA_INSTRUMENT.scoring.matchingEligible).toBe(false);
+    expect(BFI29_FA_INSTRUMENT.scoring.matchingEligible).toBe(true);
   });
 
   it('calculates a neutral factor mean of 3 for all five dimensions', () => {

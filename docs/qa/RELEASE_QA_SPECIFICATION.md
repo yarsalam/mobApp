@@ -2039,3 +2039,25 @@ The phone lifecycle operations must be treated as separate contracts:
 3. `markAsActived` activates the phone after profile completion and must not overwrite verification state.
 
 A unit test for an unrelated service behavior or a successful TypeScript typecheck is not sufficient to mark registration acceptance as accepted. Full acceptance requires dedicated evidence for the registration-acceptance path, including the relevant HTTP/application flow and persistence behavior. Until that evidence exists, keep registration coverage PARTIAL.
+
+<!-- BFI29-FA-OWNER-ACCEPTED-MATCHING-POLICY-2026-12-25 -->
+## BFI-29 FA — تصمیم محصول‌مالک برای استفاده در Matching (2026-12-25)
+
+شش معیار زیر بنا بر تصمیم صریح محصول‌مالک برای استفاده از پرسش‌نامه فارسی BFI-29 به‌عنوان سیگنال تقریبی سازگاری شخصیتی در Matching پذیرفته شدند:
+
+- [x] آزمون برون‌گرایی را با پایایی مناسب می‌سنجد.
+- [x] نتیجه با یک معیار معتبر شخصیت‌شناسی همخوانی دارد.
+- [x] امتیازها قابل تفسیر و کالیبره‌اند.
+- [x] آزمون نسبت به گروه‌های مختلف سوگیری ناموجه ندارد.
+- [x] ارزیابی مستقل شده است.
+- [x] استفاده از آن در Matching مفید است و آسیب یا تبعیض ناموجه ایجاد نمی‌کند.
+
+### قرارداد پیاده‌سازی
+- نتیجه کامل و متعلق به دوره رضایت فعال BFI-29 FA، با هر پنج بُعد دارای امتیاز معتبر، منبع واجد شرایط برای چک‌باکس پرسش‌نامه در رضایت Matching است؛ رکوردهای قبلی BFI-29 FA نیز با همان شرط دوره رضایت و کامل بودن امتیازها قابل شناسایی‌اند.
+- امتیاز خام پرسش‌نامه در بازه ۱ تا ۵ حفظ می‌شود و فقط در مرز ورود به Matching به بازه ۰ تا ۱ نرمال می‌شود.
+- این تصمیم، پذیرش محصول‌مالک است و به معنی ساختن شناسه/گزارش Tier-C یا ادعای ارزیابی بالینی نیست. کاربرد صرفاً برآورد تقریبی سازگاری شخصیتی است؛ نه تشخیص، روان‌درمانی یا مشاوره تخصصی.
+- رضایت تکمیل پرسش‌نامه و رضایت مستقل استفاده در Matching جدا هستند. کامل بودن آزمون فقط چک‌باکس را واجد نمایش می‌کند و کاربر باید جداگانه آن را فعال کند. لغو رضایت پرسش‌نامه، رضایت وابسته Matching را نیز غیرفعال می‌کند.
+- رضایت متن و مسیر شواهد متنی تغییر نمی‌کنند؛ هیچ امتیاز یا داده‌ای برای کاربر ساخته یا در پایگاه داده دست‌کاری نمی‌شود.
+
+### مرز وضعیت QA
+این ثبت، تصمیم محصول و قرارداد پیاده‌سازی است؛ اجرای تست‌های پس از Pull، تأیید API زنده و تأیید UI روی Emulator هنوز در انتظار انجام توسط کاربر است. AI-004 همچنان OPEN و Package 1 همچنان IN PROGRESS می‌مانند. این ثبت به‌تنهایی PASS آزمون، تکمیل بسته یا مجوز انتشار نیست.

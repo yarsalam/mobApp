@@ -36,13 +36,14 @@ export const BFI29_FA_INSTRUMENT = {
   },
   itemSetStatus: 'source_matched_item_set',
   itemSetNote:
-    'فهرست ۲۹ گویه و کلید نمره‌گذاری مطابق نسخه فارسی مورد استفاده در مطالعه مینائی و حسنی (۱۴۰۱) تثبیت شده است. شواهد روان‌سنجی منتشرشده به نمونه دانشجویی همان مطالعه محدود است و به‌تنهایی اعتبارسنجی مستقل برای جمعیت هدف یارسلام یا مجوز Matching محسوب نمی‌شود.',
+    'فهرست ۲۹ گویه و کلید نمره‌گذاری مطابق نسخه فارسی مورد استفاده در مطالعه مینائی و حسنی (۱۴۰۱) تثبیت شده است. بر اساس تصمیم محصول‌مالک، شش معیار پذیرش محصول برای استفاده از امتیازها به‌عنوان سیگنال تقریبی سازگاری شخصیتی در Matching پذیرفته شده‌اند؛ این تصمیم به معنی ابزار تشخیص بالینی یا روان‌درمانی نیست.',
   excludedOriginalItemIds: [1, 4, 6, 8, 10, 12, 18, 22, 23, 27, 29, 31, 33, 35, 43],
   scoring: {
     method: 'factor_mean',
     reverseFormula: '6 - response',
     allItemsRequired: true,
-    matchingEligible: false,
+    matchingEligible: true,
+    matchingEligibilityBasis: 'owner_accepted_bfi29_fa_product_criteria_v1',
   },
 } as const;
 

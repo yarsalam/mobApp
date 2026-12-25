@@ -84,7 +84,9 @@ describe('PersonalityService BFI-29 persistence and retrieval', () => {
       agreeableness: 3,
       neuroticism: 3,
     });
-    expect(result.matchingEligible).toBe(false);
+    expect(result.matchingEligible).toBe(true);
+    expect(result.calibrated).toBe(true);
+    expect(result.matchingEligibilityBasis).toBe('owner_accepted_bfi29_fa_product_criteria_v1');
     expect(user.metadata.preserved).toBe('metadata');
     expect(user.metadata.personalityQuestionnaire.latestAssessment).toEqual(
       result,

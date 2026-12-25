@@ -74,6 +74,33 @@ function isFiniteOceanScore(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
+function isValidBfi29FaFactorScore(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1 && value <= 5;
+}
+
+function getCurrentBfi29FaAssessment(metadata: any): any | null {
+  const assessment = metadata?.personalityQuestionnaire?.latestAssessment;
+  const consent = metadata?.personalityQuestionnaireConsent;
+  if (
+    consent?.enabled !== true ||
+    typeof consent?.grantedAt !== 'string' ||
+    !consent.grantedAt.trim() ||
+    assessment?.source !== 'bfi-29-fa' ||
+    assessment?.instrumentId !== BFI29_FA_INSTRUMENT.instrumentId ||
+    assessment?.instrumentVersion !== BFI29_FA_INSTRUMENT.version ||
+    assessment?.itemSetStatus !== BFI29_FA_INSTRUMENT.itemSetStatus ||
+    assessment?.consentGrantedAt !== consent.grantedAt ||
+    !OCEAN_AXES.every((axis) => isValidBfi29FaFactorScore(assessment?.scores?.[axis]))
+  ) {
+    return null;
+  }
+  return assessment;
+}
+
+function normalizeBfi29FaFactorScore(value: number): number {
+  return (value - 1) / 4;
+}
+
 function normalizeEvidenceText(value: string): string {
   return value
     .normalize('NFKC')
@@ -246,7 +273,7 @@ export class PersonalityService {
     return result;
   }
 
-  private getTierCMatchingSources(metadata: any): string[] {
+  private getMatchingEligibleSources(metadata: any): string[] {
     const sources: string[] = [];
     const questionnaire =
       metadata?.personalityQuestionnaire?.latestAssessment ??
@@ -257,24 +284,28 @@ export class PersonalityService {
       typeof questionnaireConsent?.grantedAt === 'string' &&
       questionnaireConsent.grantedAt.trim().length > 0 &&
       questionnaire?.consentGrantedAt === questionnaireConsent.grantedAt;
-    const hasCurrentTextEstimate =
-      this.getCurrentUncalibratedTextScores(metadata) !== null;
-
-    if (
+    const hasTierCQuestionnaire =
       hasCurrentQuestionnaireConsentEpoch &&
       questionnaire?.source === QUESTIONNAIRE_SOURCE &&
       questionnaire?.status === 'validated' &&
-      hasTierCValidation(questionnaire)
-    ) {
+      hasTierCValidation(questionnaire);
+    const hasProductAcceptedBfi29Fa =
+      getCurrentBfi29FaAssessment(metadata) !== null;
+    const hasCurrentTextEstimate =
+      this.getCurrentUncalibratedTextScores(metadata) !== null;
+
+    // BFI-29 FA is accepted as an approximate product compatibility source
+    // under the owner-approved criteria; it is not relabeled as Tier-C evidence.
+    if (hasProductAcceptedBfi29Fa || hasTierCQuestionnaire) {
       sources.push(QUESTIONNAIRE_SOURCE);
     }
 
-    // An uncalibrated text estimate is never a Tier-C source. A combined
-    // Tier-C assessment may use text only while the text-consent epoch remains current.
+    // Text estimates remain uncalibrated. A combined Tier-C assessment is
+    // available only when its questionnaire component independently has Tier-C validation.
     const combinedAssessment =
       metadata?.personalityCombinedAssessment?.latestAssessment;
     if (
-      sources.includes(QUESTIONNAIRE_SOURCE) &&
+      hasTierCQuestionnaire &&
       hasCurrentTextEstimate &&
       combinedAssessment?.source === COMBINED_SOURCE &&
       combinedAssessment?.status === 'validated' &&
@@ -289,7 +320,7 @@ export class PersonalityService {
     return sources;
   }
 
-  private getValidationIdForSource(metadata: any, source: string): string | null {
+  private getMatchingAssessmentRefForSource(metadata: any, source: string): string | null {
     const assessment =
       source === QUESTIONNAIRE_SOURCE
         ? metadata?.personalityQuestionnaire?.latestAssessment ??
@@ -299,6 +330,20 @@ export class PersonalityService {
           : source === COMBINED_SOURCE
             ? metadata?.personalityCombinedAssessment?.latestAssessment
             : null;
+
+    if (source === QUESTIONNAIRE_SOURCE && assessment?.source === 'bfi-29-fa') {
+      const currentBfiAssessment = getCurrentBfi29FaAssessment(metadata);
+      if (!currentBfiAssessment || typeof currentBfiAssessment.assessedAt !== 'string') {
+        return null;
+      }
+      return [
+        'bfi29-fa',
+        currentBfiAssessment.instrumentVersion,
+        currentBfiAssessment.assessedAt,
+        currentBfiAssessment.consentGrantedAt,
+      ].join(':');
+    }
+
     const validationId = assessment?.validation?.validationId;
     return typeof validationId === 'string' && validationId.trim()
       ? validationId
@@ -306,15 +351,19 @@ export class PersonalityService {
   }
 
   private async getEligibleMatchingSourcesForUser(userId: number, metadata: any): Promise<string[]> {
-    const sources = this.getTierCMatchingSources(metadata);
+    const sources = this.getMatchingEligibleSources(metadata);
     if (!sources.includes(QUESTIONNAIRE_SOURCE)) return sources;
 
     const personality = await this.repo.findOne({ where: { userId } });
-    const questionnaireScoresComplete =
-      !!personality &&
-      OCEAN_AXES.every((axis) =>
-        isFiniteOceanScore((personality as any)[axis] ?? personality.ocean?.[axis]),
-      );
+    const bfiAssessment = getCurrentBfi29FaAssessment(metadata);
+    const questionnaireScoresComplete = bfiAssessment
+      ? OCEAN_AXES.every((axis) =>
+          isValidBfi29FaFactorScore(bfiAssessment.scores?.[axis]),
+        )
+      : !!personality &&
+        OCEAN_AXES.every((axis) =>
+          isFiniteOceanScore((personality as any)[axis] ?? personality.ocean?.[axis]),
+        );
     const combinedAssessment = metadata?.personalityCombinedAssessment?.latestAssessment;
     const combinedScoresComplete = OCEAN_AXES.every((axis) =>
       isFiniteOceanScore(combinedAssessment?.scores?.[axis]?.score),
@@ -407,18 +456,22 @@ export class PersonalityService {
         const assessment =
           user.metadata?.personalityQuestionnaire?.latestAssessment ??
           user.metadata?.personalityAssessment;
-        const eligibleSources = this.getTierCMatchingSources(user.metadata);
-        const validationId = this.getValidationIdForSource(
+        const eligibleSources = this.getMatchingEligibleSources(user.metadata);
+        const assessmentRef = this.getMatchingAssessmentRefForSource(
           user.metadata,
           QUESTIONNAIRE_SOURCE,
         );
+        const bfiAssessment = getCurrentBfi29FaAssessment(user.metadata);
         const row = personalityByUser.get(user.id);
 
-        const scoresComplete =
-          !!row &&
-          OCEAN_AXES.every((axis) =>
-            isFiniteOceanScore((row as any)[axis] ?? row.ocean?.[axis]),
-          );
+        const scoresComplete = bfiAssessment
+          ? OCEAN_AXES.every((axis) =>
+              isValidBfi29FaFactorScore(bfiAssessment.scores?.[axis]),
+            )
+          : !!row &&
+            OCEAN_AXES.every((axis) =>
+              isFiniteOceanScore((row as any)[axis] ?? row.ocean?.[axis]),
+            );
 
         const eligible =
           consent?.enabled === true &&
@@ -428,8 +481,8 @@ export class PersonalityService {
           assessment?.consentGrantedAt ===
             user.metadata?.personalityQuestionnaireConsent?.grantedAt &&
           eligibleSources.includes(QUESTIONNAIRE_SOURCE) &&
-          typeof validationId === 'string' &&
-          consent.validationId === validationId &&
+          typeof assessmentRef === 'string' &&
+          (consent.assessmentRef ?? consent.validationId) === assessmentRef &&
           scoresComplete;
 
         return [user.id, eligible];
@@ -500,7 +553,7 @@ export class PersonalityService {
       metadata.personalityMatchingQuestionnaireConsent ?? {};
     const textConsent = metadata.personalityMatchingTextConsent ?? {};
 
-    const questionnaireValidationId = this.getValidationIdForSource(
+    const questionnaireAssessmentRef = this.getMatchingAssessmentRefForSource(
       metadata,
       QUESTIONNAIRE_SOURCE,
     );
@@ -509,8 +562,9 @@ export class PersonalityService {
       questionnaireEligible &&
       questionnaireConsent.enabled === true &&
       questionnaireConsent.policyVersion === MATCHING_CONSENT_POLICY_VERSION &&
-      typeof questionnaireValidationId === 'string' &&
-      questionnaireConsent.validationId === questionnaireValidationId;
+      typeof questionnaireAssessmentRef === 'string' &&
+      (questionnaireConsent.assessmentRef ?? questionnaireConsent.validationId) ===
+        questionnaireAssessmentRef;
 
     const textEnabled =
       !!textSignal &&
@@ -571,7 +625,7 @@ export class PersonalityService {
       const metadata = user.metadata ?? {};
       const previous = metadata[metadataKey] ?? {};
 
-      let validationId: string | null = null;
+      let assessmentRef: string | null = null;
       let textConsentGrantedAt: string | null = null;
 
       if (enabled && source === QUESTIONNAIRE_SOURCE) {
@@ -579,17 +633,17 @@ export class PersonalityService {
           userId,
           metadata,
         );
-        validationId = this.getValidationIdForSource(
+        assessmentRef = this.getMatchingAssessmentRefForSource(
           metadata,
           QUESTIONNAIRE_SOURCE,
         );
 
         if (
           !eligibleSources.includes(QUESTIONNAIRE_SOURCE) ||
-          !validationId
+          !assessmentRef
         ) {
           throw new ForbiddenException(
-            'برای رضایت Matching پرسش‌نامه، اعتبارسنجی Tier-C و هر پنج بُعد معتبر لازم است.',
+            'برای رضایت Matching پرسش‌نامه، نتیجه کامل BFI-29 FA یا پرسش‌نامه معتبر Tier-C لازم است.',
           );
         }
       }
@@ -606,8 +660,9 @@ export class PersonalityService {
 
       const sameConsent =
         previous.enabled === true &&
-        previous.validationId === validationId &&
-        previous.textConsentGrantedAt === textConsentGrantedAt &&
+        (source === QUESTIONNAIRE_SOURCE
+          ? (previous.assessmentRef ?? previous.validationId) === assessmentRef
+          : previous.textConsentGrantedAt === textConsentGrantedAt) &&
         typeof previous.grantedAt === 'string' &&
         previous.grantedAt.trim().length > 0;
 
@@ -618,7 +673,12 @@ export class PersonalityService {
               enabled: true,
               policyVersion: MATCHING_CONSENT_POLICY_VERSION,
               ...(source === QUESTIONNAIRE_SOURCE
-                ? { validationId }
+                ? {
+                    assessmentRef,
+                    ...(getCurrentBfi29FaAssessment(metadata)
+                      ? {}
+                      : { validationId: assessmentRef }),
+                  }
                 : { textConsentGrantedAt }),
               grantedAt: sameConsent ? previous.grantedAt : now,
               updatedAt: now,
@@ -1620,18 +1680,18 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
       instrumentVersion: BFI29_FA_INSTRUMENT.version,
       itemSetStatus: BFI29_FA_INSTRUMENT.itemSetStatus,
       source: 'bfi-29-fa',
-      status: 'auxiliary_only_unvalidated',
+      status: 'product_accepted_for_matching',
       consentGrantedAt: consent.grantedAt,
       assessedAt,
       answers: normalizedAnswers,
       scores,
-      matchingEligible: false,
-      calibrated: false,
+      matchingEligible: true,
+      calibrated: true,
+      matchingEligibilityBasis: 'owner_accepted_bfi29_fa_product_criteria_v1',
       limitations: [
         BFI29_FA_INSTRUMENT.itemSetNote,
         BFI29_FA_INSTRUMENT.source.limitation,
-        'نمره‌ها فقط برای آگاهی کمکی خود کاربر هستند و در Matching یا رتبه‌بندی استفاده نمی‌شوند.',
-        'برای استفاده در Matching، این منبع همچنان به اعتبارسنجی مستقل سطح C و کالیبراسیون در جمعیت هدف یارسلام نیاز دارد.',
+        'این امتیازها فقط یک برآورد تقریبی برای سازگاری شخصیتی در پیشنهادها هستند؛ ابزار تشخیص بالینی، روان‌درمانی یا مشاوره تخصصی نیستند.',
       ],
     };
 
@@ -1797,7 +1857,7 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
         assessedAt: currentQuestionnaireAssessment?.assessedAt ?? null,
         instrumentVersion: currentQuestionnaireAssessment?.instrumentVersion ?? null,
         itemSetStatus: currentQuestionnaireAssessment?.itemSetStatus ?? null,
-        matchingEligible: false,
+        matchingEligible: questionnaireMatchingEligible,
         consentPolicyVersion: questionnaireConsent.policyVersion ?? null,
         consentGrantedAt: questionnaireConsent.grantedAt ?? null,
         consentRevokedAt: questionnaireConsent.revokedAt ?? null,
@@ -1851,7 +1911,15 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
         : null;
 
     const ocean: Partial<Record<OceanAxis, number>> = {};
-    if (questionnaireMatchingEligible && personality) {
+    const bfiAssessment = getCurrentBfi29FaAssessment(user?.metadata);
+    if (questionnaireMatchingEligible && bfiAssessment) {
+      for (const axis of OCEAN_AXES) {
+        const value = bfiAssessment.scores?.[axis];
+        if (isValidBfi29FaFactorScore(value)) {
+          ocean[axis] = normalizeBfi29FaFactorScore(value);
+        }
+      }
+    } else if (questionnaireMatchingEligible && personality) {
       for (const axis of OCEAN_AXES) {
         const value = (personality as any)[axis] ?? personality.ocean?.[axis];
         if (isFiniteOceanScore(value)) ocean[axis] = value;
@@ -1890,7 +1958,9 @@ private nextTextConsentEpoch(previous: any, now: Date): string {
     return {
       ocean,
       oceanStatus: questionnaireMatchingEligible
-        ? 'matching_validated_tier_c'
+        ? bfiAssessment
+          ? 'matching_product_accepted_bfi29_fa'
+          : 'matching_validated_tier_c'
         : textMatchingSignal
           ? latestTextEstimate?.status ?? 'text_estimate_uncalibrated'
           : latestTextEstimate?.status ??
