@@ -65,6 +65,14 @@ const HIGH_RISK_THRESHOLD = 80;
 
 // ─── Policy evaluator ────────────────────────────────────────────────────────
 
+/** حضور تثبیت‌شده: ۷ روز فعال از ۱۰ روز یا ۲۰ روز فعال از ۳۰ روز. */
+export function hasEstablishedPresence(
+  activeDays10d: number,
+  activeDays30d: number,
+): boolean {
+  return activeDays10d >= 7 || activeDays30d >= 20;
+}
+
 export function evaluatePaywallPolicy(ctx: PaywallContext): PolicyResult {
   // ۱. امنیت اول: ریسک دستگاه بالا → رد کامل (حتی VIPها)
   if (ctx.deviceRisk > HIGH_RISK_THRESHOLD) {
