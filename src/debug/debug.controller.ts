@@ -1,9 +1,10 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, UseGuards } from '@nestjs/common';
 import { DevelopmentOnlyGuard } from 'src/common/guards/development-only.guard';
 import { VectorSearchService } from '../suggestion/retrieval/vector-search.service';
 import { SuggestionService } from '../suggestion/suggestion.service';
 import { RelationStatusService } from '../relation-status/relation-status.service';
 import { FeedAssemblerService } from 'src/feed/services/feed-assembler.service';
+import { PaywallDecisionService } from 'src/payments/paywall/paywall-decision.service';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -15,6 +16,7 @@ export class DebugController {
     private readonly suggestionService: SuggestionService,
     private readonly feedAssembler: FeedAssemblerService,
     private readonly relationStatus: RelationStatusService,
+    private readonly paywallDecision: PaywallDecisionService,
   ) {}
 
   /**
@@ -107,6 +109,12 @@ export class DebugController {
       const stack = e instanceof Error ? e.stack : undefined;
       return { error: message, stack };
     }
+  }
+
+  @Get('paywall-decision/:userId')
+  async testPaywallDecision(@Param('userId', ParseIntPipe) userId: number) {
+    // Read-only: never calls checkAndConsume or reserves a cold-return message.
+    return this.paywallDecision.canPerformAction(userId, 1);
   }
 
   @Get('relation/:userId/:targetId')
