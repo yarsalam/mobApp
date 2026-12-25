@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { User } from 'src/users/entities/user.entity';
 import { PaywallService } from './paywall.service';
 import { PaywallDecisionService } from './paywall-decision.service';
 import { PhaseModule } from '../../phase/phase.module';
@@ -22,6 +24,7 @@ import { RevenueModule } from 'src/revenue/revenue.module';
  */
 @Module({
   imports: [
+    TypeOrmModule.forFeature([User]),
     PhaseModule,
     DevicePhoneModule,
     VipModule,
