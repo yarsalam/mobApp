@@ -26,7 +26,7 @@
 | AI-001 | Recommendation | Matching | Backend → Mobile Suggestions | مسیر پایه موجود؛ صحت retrieval، قیود پیش از ranking، داده ناقص، وزن‌دهی پویا و کیفیت رتبه‌بندی زوجی نیازمند تکمیل است | OPEN | P0 | تکمیل قرارداد Nest/Python و fallback؛ اعمال قیود سخت پیش از retrieval/ranking؛ ترجیحات مثبت/منفی دوطرفه؛ حذف مؤلفه فاقد داده و بازتنظیم وزن؛ صلاحیت Personality زوجی پیش از اثرگذاری در retrieval و scoring؛ Geo بدون sentinel؛ جداسازی سیگنال تجاری؛ اعتبار cache/Qdrant؛ تنوع و آزمون مصرف‌کننده واقعی؛ Package 1: مسیر Suggestions تا Retrieval→RevenueScorer→MMR→enrichment بررسی شد؛ 4 suite/16 test PASS در Unit/Mock و service orchestration، اما HTTP/DB/live Redis-Qdrant و missing-feature policy هنوز باز است؛ وضعیت OPEN حفظ شود |
 | AI-002 | Embedding | Matching | Backend → Python → `VectorSearchService.findSemanticUsers` | PASS — پذیرش محدود: زنجیرهٔ زنده NestJS `/ai/embed` → ML `/api/embed` → Embedded AI `/embed`؛ JWT و کلیدهای سرویس؛ بردار 384تایی finite؛ metadata مدل `minilm-local-v1`؛ timeout، خطا و Trace ID؛ تست‌های HTTP DTO و محافظت endpoint Refresh؛ فیلتر دقیق نسخه/ابعاد در بازیابی معنایی؛ سیاست بردارهای قدیمی و Refresh تدریجی بررسی و تست شد | PASS — bounded scope | P0 | کیفیت end-to-end رتبه‌بندی Matching، backfill تضمین‌شدهٔ همهٔ کاربران و آمادگی انتشار Production در این پذیرش ادعا نمی‌شود؛ AI-001 مستقل باقی می‌ماند |
 | AI-003 | Similarity | Matching | مصرف‌کننده نهایی اثبات نشده | مسیر/قرارداد کامل در source review اثبات نشده | SOURCE GAP | P1 | مسیر واقعی، مالکیت داده و خروجی قابل مصرف |
-| AI-004 | Personality/OCEAN | Matching | Backend + Mobile | رضایت مستقل Matching، چرخه لغو رضایت، کنترل صلاحیت و مسیرهای تحلیل متن با کنترل رضایت پیاده‌سازی شده‌اند؛ پذیرش عملیاتی بی‌اثرشدن Redis/Qdrant، صلاحیت زوجی و هم‌زمانی هنوز کامل نیست | OPEN | P0 | پذیرش HTTP و Mobile؛ اعتبارسنجی مستقل Tier-C پرسش‌نامه؛ صلاحیت واقعی هر دو عضو زوج؛ Fail-Closed در تغییر و لغو رضایت؛ آزمون عملیاتی Redis/Qdrant و جلوگیری از upsert مجدد غیرمجاز؛ آزمون race و هم‌زمانی؛ بررسی سیاست نگهداری و حذف داده در محدوده مصوب؛ BFI-29 card در SettingsScreen mount شده و hookهای GET/PATCH/POST دارد؛ در PersonalityController/Module بررسی‌شده route و writer متناظر دیده نشد؛ BFI-29 provisional و matchingEligible=false؛ برای Release-1 feature-gate/hide تا API acceptance |
+| AI-004 | Personality/OCEAN | Matching | Backend + Mobile | رضایت مستقل منابع متن و پرسشنامه و اثر مستقل آن‌ها بر پیشنهادها پیاده‌سازی شده؛ تست زنده Mobile تأیید کرده پس از لغو یک منبع، پیشنهادها فقط از منبعِ دارای رضایت فعال استفاده می‌کنند. بسته ۵ در دامنه محصولی PASS با محدودیت فنی ثبت‌شده است | OPEN — بسته ۵: PASS محدود؛ وضعیت کلی AI-004 همچنان OPEN برای دامنه‌های فنی مستقل | P0 | ریسک‌های خارج از پذیرش بسته ۵: اثبات پاک‌سازی فیزیکی Redis/Qdrant؛ آزمون Race/TOCTOU میان Refresh و Revocation؛ اعتبارسنجی مستقل Tier-C برای BFI-29 (بدون ادعای علمی؛ پذیرش محصولی طبق معیار مصوب مالک محصول)؛ سایر پذیرش‌های کلی AI-004 |
 | AI-005 | Assistant Analysis | Matching | مصرف‌کننده یکپارچه اثبات نشده | کد/endpoint پایه؛ اتصال واقعی AssistantClientService اثبات نشده | SOURCE GAP | P1 | callsite، خروجی، provenance و مسیر بازگشت |
 | AI-006 | Assistant Advice/Chat | Matching | Backend + Mobile | مسیر Advice و chat مشاهده شده؛ کیفیت/تاریخچه/runtime محدود | PARTIAL | P0 | منبع داده، پاسخ قابل اعتماد، خطا و مسیر مصرف واقعی |
 | AI-007 | Feedback/Learning | Revenue / Learning | Backend queue/training | ingestion/queue پایه موجود؛ contract و provenance ناسازگار/ناقص | PARTIAL | P1 | consent، payload contract، نتیجه واقعی و pipeline قابل ردیابی |
@@ -755,3 +755,27 @@ Status reconciliation:
 - تست‌های ۴۲گانه و ۳۲گانه دو batch مستقل‌اند؛ تعداد آن‌ها به‌عنوان تعداد تست یکتا با هم جمع نمی‌شود.
 - AI-004 خارج از شناسه‌ها و محدوده بسته ۱ است و وضعیت مستقل خودش را حفظ می‌کند.
 - این بسته‌بندی به معنی Release-1 یا Full Acceptance کل محصول نیست و وضعیت بسته‌های دیگر را تغییر نمی‌دهد.
+
+
+<!-- PACKAGE-5-PERSONALITY-MATCHING-CONSENT-CLOSURE-2026-12-25 -->
+## بسته ۵ — Personality و Matching Consent — 2026-12-25
+
+**وضعیت بسته: PASS با محدودیت فنی ثبت‌شده.**
+
+**دامنه پذیرش محصولی:** مدیریت مستقل رضایت منبع شخصیت و اثر آن بر پیشنهادهای Matching.
+
+**شواهد محصولی ثبت‌شده (تأیید زنده کاربر در Mobile):**
+- در صورت واجد شرایط بودن و فعال بودن هر دو منبع برای زوج، توضیح تطبیق هر دو منبع شخصیت را نشان می‌دهد.
+- لغو رضایت یک منبع، رضایت منبع دیگر را لغو نمی‌کند.
+- پس از لغو یک منبع، پیشنهادها فقط بر اساس منبعی که رضایت آن همچنان فعال است نمایش داده می‌شوند؛ اثر منبع لغوشده در خروجی قابل مشاهده Matching اعمال نمی‌شود.
+- مسیر مصرف خروجی در اپ Mobile به‌صورت زنده مشاهده و تأیید شده است.
+- پذیرش BFI-29 برای کاربرد محصولی Matching بر مبنای معیارهای محصولی تأییدشده توسط مالک محصول است؛ این تصمیم ادعای اعتبارسنجی علمی مستقل Tier-C یا کاربرد بالینی نیست.
+
+**محدودیت‌های فنی ثبت‌شده و خارج از محدوده بستن این بسته:**
+- پاک‌سازی فیزیکی و عملیاتی تمام داده‌ها/Vectorهای مرتبط در Redis و Qdrant در این پذیرش زنده به‌صورت مستقل اثبات نشده است؛ پذیرش این بسته بر بی‌اثر شدن منبع لغوشده در خروجی Matching متمرکز است.
+- آزمون سنگین هم‌زمانی Refresh و Revocation و تضمین کامل رفع Race/TOCTOU انجام نشده و به‌عنوان ریسک فنی باقی می‌ماند. اصلاحات سنگین آن فعلاً خارج از محدوده بسته ۵ است.
+- اعتبارسنجی مستقل Tier-C برای BFI-29 ادعا نمی‌شود؛ استفاده محصولی آن تابع معیارهای مصوب مالک محصول است.
+
+**مرز شواهد:** این ثبت، رفتار محصولی زنده و استقلال رضایت‌ها را می‌پذیرد؛ به معنی اثبات حذف فیزیکی همه نسخه‌های داده، حل قطعی Race/TOCTOU، اعتبارسنجی علمی مستقل، یا تأیید کامل همه الزامات کلی AI-004 و AI-001 نیست. در این به‌روزرسانی تست جدیدی اجرا نشده است.
+
+**تصمیم:** بسته ۵ در دامنه پذیرش محصولی فوق **PASS / COMPLETE با محدودیت فنی ثبت‌شده** است. موارد فنی باقی‌مانده به‌عنوان ریسک/کار مستقل باقی می‌مانند و مانع بسته‌شدن این دامنه محصولی نیستند.
