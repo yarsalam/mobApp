@@ -25,10 +25,10 @@ function createHarness(options: {
     }),
   };
   const query = {
-    where: jest.fn().mockReturnThis(),
-    andWhere: jest.fn().mockReturnThis(),
-    orderBy: jest.fn().mockReturnThis(),
-    take: jest.fn().mockReturnThis(),
+    where: jest.fn((_sql: string, _params?: any) => query),
+    andWhere: jest.fn((_sql: string, _params?: any) => query),
+    orderBy: jest.fn((_field: string, _direction: string) => query),
+    take: jest.fn((_count: number) => query),
     getMany: jest.fn(async () => options.messages ?? []),
   };
   const messages = { createQueryBuilder: jest.fn(() => query) };
