@@ -78,7 +78,7 @@ export class TrustScoreService {
       relations: ['phones', 'devices'],
     });
 
-    if (!user || !user.phones?.length) return 50; // بدون شماره → ریسک متوسط
+    if (!user) return 50;
 
     let riskScore = 0;
     const uniquePhones = new Set(
