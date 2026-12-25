@@ -137,6 +137,7 @@ export class MessageService {
     }
 
     let isFree = false;
+    let usedColdFreeQuota = false;
 
     try {
       const decision = await this.paywallDecisionService.checkAndConsume(
@@ -145,8 +146,8 @@ export class MessageService {
         'send_message',
       );
 
-      isFree =
-        decision.reason === 'vip' || decision.reason === 'cold_phase_trusted';
+      usedColdFreeQuota = decision.reason === 'cold_phase_trusted';
+      isFree = decision.reason === 'vip' || usedColdFreeQuota;
     } catch (error) {
       if (error instanceof PaywallException) {
         throw error;
@@ -161,7 +162,23 @@ export class MessageService {
       is_free: isFree,
     });
 
-    const saved = await this.messageRepo.save(message);
+    let saved: Message;
+    try {
+      saved = await this.messageRepo.save(message);
+    } catch (error) {
+      // اگر ذخیره پیام شکست خورد، رزرو سهمیه آزادسازی شود.
+      if (usedColdFreeQuota) {
+        await this.paywallDecisionService
+          .releaseColdFreeMessage(fromUserId)
+          .catch((releaseError) =>
+            this.logger.error(
+              'Failed to release cold free-message reservation',
+              releaseError,
+            ),
+          );
+      }
+      throw error;
+    }
     // 📊 آپدیت Personality
     void this.messageRepo
       .find({

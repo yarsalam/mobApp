@@ -8,7 +8,6 @@ import { REDIS_CLIENT } from '../redis/redis.constants';
 import { FeatureStoreService } from 'src/feature-store/feature-store.service';
 import { User } from 'src/users/entities/user.entity';
 import { PartitionedEvent } from 'src/user-event/entities/partitioned-event.entity';
-import { Interaction } from 'src/interaction/entities/interaction.entity';
 import { Message } from 'src/message/entities/message.entity';
 import { EventType } from 'src/user-event/type/event-type.enum';
 import { PersonalityService } from 'src/personality/personality.service';
@@ -56,9 +55,6 @@ export class PhaseService {
     @Inject(REDIS_CLIENT)
     private readonly redis: Redis,
 
-    @InjectRepository(Interaction)
-    private readonly interactionRepo: Repository<Interaction>,
-
     @InjectRepository(Message)
     private readonly messageRepo: Repository<Message>,
 
@@ -94,75 +90,132 @@ export class PhaseService {
   // ─── Learning Score ───────────────────────────────────────────────────────
 
   async calculateLearningScore(userId: number): Promise<number> {
-    const cacheKey = `phase:learning_score:${userId}`;
+    const cacheKey = `phase:learning_score:v2:${userId}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return parseFloat(cached);
 
-    const [events, interactions, messages] = await Promise.all([
-      this.eventRepo.find({ where: { userId }, take: 100 }),
-      // FIX: sender relation با nested where — TypeORM این را درست resolve می‌کند
-      this.interactionRepo.find({
-        where: { sender: { id: userId } },
-        take: 500,
-      }),
-      // FIX: from_id و created_at در Message entity صریح تعریف شده‌اند — درست است
-      this.messageRepo.find({
-        where: { from_id: userId },
-        order: { created_at: 'DESC' },
-        take: 200,
-        select: { content: true },
-      }),
-    ]);
-
-    const usedFeatures = new Set(events.map((e) => e.type));
-    const featureDiversity = Math.min(usedFeatures.size / 10, 1) * 100;
-
-    const likes = interactions.filter((i) => i.type === 'like').length;
-    const matchCount = await this.eventRepo.count({
-      where: { userId, type: EventType.MATCH },
+    const events = await this.eventRepo.find({
+      where: { userId },
+      take: 200,
+      order: { createdAt: 'DESC' },
     });
-    const likeToMatchRate = likes > 0 ? (matchCount / likes) * 100 : 0;
 
-    const messageDepth = this.calculateMessageDepth(messages);
-    const slope = await this.metricsService.getEngagementSlope(userId);
-
+    // Match و پیام از امتیاز یادگیری حذف شده‌اند؛ تعامل زوج فقط در
+    // qualifiedConversationCount و فقط یک بار در Phase محاسبه می‌شود.
+    const nonConversationEvents = events.filter(
+      (event) =>
+        event.type !== EventType.MATCH &&
+        event.type !== EventType.MESSAGE_SENT,
+    );
+    const usedFeatures = new Set(nonConversationEvents.map((e) => e.type));
+    const featureDiversity = Math.min(usedFeatures.size / 10, 1) * 100;
+    const slopeRows = await this.eventRepo.query(
+      `SELECT
+         SUM(CASE WHEN createdAt >= NOW() - INTERVAL 7 DAY THEN 1 ELSE 0 END) AS recent,
+         SUM(CASE
+           WHEN createdAt >= NOW() - INTERVAL 14 DAY
+            AND createdAt < NOW() - INTERVAL 7 DAY
+           THEN 1 ELSE 0
+         END) AS previous
+       FROM user_events
+       WHERE userId = ?
+         AND type NOT IN (?, ?)`,
+      [userId, EventType.MATCH, EventType.MESSAGE_SENT],
+    );
+    const recentEvents = Number(slopeRows[0]?.recent ?? 0);
+    const previousEvents = Number(slopeRows[0]?.previous ?? 0);
+    const slope =
+      previousEvents === 0
+        ? recentEvents > 0
+          ? 1
+          : 0.5
+        : Math.min(
+            Math.max(Math.round((recentEvents / previousEvents) * 50) / 100, 0),
+            1,
+          );
     const guidanceRaw = await this.redis.get(`guidance:completion:${userId}`);
     const guidanceCompletion = guidanceRaw ? parseFloat(guidanceRaw) : 0;
 
+    // نرمال‌سازی وزن‌های باقی‌مانده به بازه ۰ تا ۱۰۰
     const learningScore =
-      featureDiversity * 0.25 +
-      likeToMatchRate * 0.25 +
-      messageDepth * 0.2 +
-      guidanceCompletion * 0.2 +
-      slope * 100 * 0.1;
+      (featureDiversity * 0.25 +
+        guidanceCompletion * 0.2 +
+        slope * 100 * 0.1) /
+      0.55;
 
     const result = Math.round(learningScore * 100) / 100;
     await this.redis.set(cacheKey, result.toString(), 'EX', 600);
-
     return result;
   }
 
-  private calculateMessageDepth(messages: Array<{ content?: string }>): number {
-    if (messages.length === 0) return 0;
 
-    const contents = messages
-      .map((m) => m.content ?? '')
-      .filter((c) => c.trim().length > 0);
+  /**
+   * یک گفت‌وگوی واجد شرایط: پس از Match، حداقل سه پیام واقعی و
+   * حداقل یک پیام از هر دو طرف. پیام یک‌طرفه یا Match بدون گفتگو شمرده نمی‌شود.
+   */
+  async getQualifiedConversationRows(
+    userId: number,
+  ): Promise<Array<{ targetId: number; messageCount: number; lastMessageAt: Date | string }>> {
+    // یک query برای تمام زوج‌ها؛ از N+1 query روی هر Match جلوگیری می‌شود.
+    // latest match برای هر زوج مبناست تا Matchهای تکراری پیام‌ها را دوباره نشمارند.
+    return this.eventRepo.query(
+      `SELECT
+         e.targetUserId AS targetId,
+         COUNT(m.id) AS messageCount,
+         MAX(m.created_at) AS lastMessageAt
+       FROM (
+         SELECT targetUserId, MAX(createdAt) AS matchedAt
+         FROM user_events
+         WHERE userId = ?
+           AND type = ?
+           AND targetUserId IS NOT NULL
+         GROUP BY targetUserId
+       ) e
+       INNER JOIN messages m
+         ON (
+           (m.from_id = ? AND m.to_id = e.targetUserId)
+           OR (m.from_id = e.targetUserId AND m.to_id = ?)
+         )
+        AND m.created_at >= e.matchedAt
+       GROUP BY e.targetUserId
+       HAVING COUNT(m.id) >= 3
+          AND SUM(CASE WHEN m.from_id = ? THEN 1 ELSE 0 END) > 0
+          AND SUM(CASE WHEN m.from_id = e.targetUserId THEN 1 ELSE 0 END) > 0`,
+      [userId, EventType.MATCH, userId, userId, userId],
+    );
+  }
 
-    if (contents.length === 0) return 0;
+  async hasQualifiedConversation(userId: number): Promise<boolean> {
+    return (await this.getQualifiedConversationRows(userId)).length > 0;
+  }
 
-    const avgLength =
-      contents.reduce((sum, c) => sum + c.length, 0) / contents.length;
-
-    const uniqueMessages = new Set(contents.map((c) => c.trim().toLowerCase()));
-    const diversityRatio = uniqueMessages.size / contents.length;
-
-    return Math.min((avgLength / 100) * diversityRatio * 100, 100);
+  private async armColdReturnQuota(userId: number): Promise<void> {
+    const startedAt = Date.now();
+    const expiresAt = startedAt + 30 * 86400000;
+    await this.userRepo.query(
+      `UPDATE \`user\`
+       SET metadata = JSON_SET(
+         COALESCE(metadata, JSON_OBJECT()),
+         '$.paywallColdQuota',
+         JSON_OBJECT('startedAt', ?, 'expiresAt', ?, 'used', 0)
+       )
+       WHERE id = ?
+         AND isCompleted = 1
+         AND (
+           JSON_EXTRACT(metadata, '$.paywallColdQuota.expiresAt') IS NULL
+           OR CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.expiresAt')) AS UNSIGNED) <= ?
+         )`,
+      [startedAt, expiresAt, userId, startedAt],
+    );
   }
 
   // ─── Phase Calculation ────────────────────────────────────────────────────
 
-  async calculate(userId: number, externalMetrics?: any): Promise<UserPhase> {
+  async calculate(
+    userId: number,
+    externalMetrics?: any,
+    strict = false,
+  ): Promise<UserPhase> {
     try {
       // FIX: قبلاً فقط get7dMetrics صدا زده می‌شد و retentionDays، cityUsers، pastPayments
       // همیشه undefined بودند. حالا هر سه منبع موازی fetch می‌شوند.
@@ -180,9 +233,16 @@ export class PhaseService {
         : 0;
 
       // ادغام همه metrics در یک object
+      const sevenDaysAgo = new Date(Date.now() - 7 * 86400000);
+      const qualifiedConversationRows =
+        await this.getQualifiedConversationRows(userId);
+      const qualifiedConversations7d = qualifiedConversationRows.filter(
+        (row) => new Date(row.lastMessageAt).getTime() >= sevenDaysAgo.getTime(),
+      ).length;
+      const hasQualifiedConversation = qualifiedConversationRows.length > 0;
       const baseMetrics = {
-        matches7d: raw7d.matches7d ?? 0,
-        messages7d: raw7d.messages7d ?? extraMetrics.messages7d ?? 0,
+        matches7d: qualifiedConversations7d,
+        messages7d: 0,
         views7d: raw7d.views7d ?? extraMetrics.views7d ?? 0,
         likes7d: raw7d.likes7d ?? 0,
         boostUsed7d: raw7d.boostUsed7d ?? extraMetrics.boostUsed7d ?? 0,
@@ -199,11 +259,9 @@ export class PhaseService {
           this.getSentimentScore(userId),
         ]);
 
-      const qualityMultiplier = this.calculateQualityMultiplier(baseMetrics);
-      const effectiveMatches =
-        baseMetrics.matches7d * qualityMultiplier.likeQuality;
-      const effectiveMessages =
-        baseMetrics.messages7d * qualityMultiplier.messageQuality;
+      // فقط گفت‌وگوی واجد شرایط امتیاز تعامل می‌گیرد؛ پیام خام جداگانه شمرده نمی‌شود.
+      const effectiveMatches = baseMetrics.matches7d;
+      const effectiveMessages = 0;
 
       const score =
         effectiveMatches * weights.matches +
@@ -225,6 +283,7 @@ export class PhaseService {
 
       let record = await this.repo.findOne({ where: { userId } });
       if (!record) record = this.repo.create({ userId });
+      const previousPhase = record.phase;
 
       record.score = safeScore;
       record.phase = phase;
@@ -232,14 +291,29 @@ export class PhaseService {
       record.everPaid = baseMetrics.pastPayments > 0;
 
       const saved = await this.repo.save(record);
+      // داده transient برای Paywall؛ همان محاسبه Phase مرجع qualification است.
+      saved.qualifiedConversationHistory = hasQualifiedConversation;
 
       await this.featureStore.syncPhaseScore(userId, phase, safeScore);
       await this.userRepo.update(userId, { phase: phase as any });
+
+      // سهمیه فقط هنگام بازگشت واقعی از warm/hot به cold و پس از
+      // داشتن حداقل یک گفت‌وگوی واجد شرایط فعال می‌شود.
+      if (
+        previousPhase &&
+        previousPhase !== 'cold' &&
+        phase === 'cold' &&
+        user?.isCompleted &&
+        hasQualifiedConversation
+      ) {
+        await this.armColdReturnQuota(userId);
+      }
       return saved;
     } catch (error) {
       this.logger.error(
         `Phase calculation failed for user ${userId}: ${error.message}`,
       );
+      if (strict) throw error;
       const fallback = await this.repo.findOne({ where: { userId } });
       if (!fallback) {
         return this.repo.save(
@@ -256,25 +330,6 @@ export class PhaseService {
     }
   }
 
-  private calculateQualityMultiplier(metrics: any): {
-    likeQuality: number;
-    messageQuality: number;
-  } {
-    const likeQuality =
-      metrics.matches7d > 0
-        ? Math.min(metrics.matches7d / (metrics.likes7d || 1), 1)
-        : 0.5;
-
-    // FIX: قبلاً receivedMessages7d هرگز پر نمی‌شد → messages7d > 0 بود ولی
-    // receivedMessages7d = 0 → messageQuality = 0 (اشتباه).
-    // حالا: اگر داده نداریم → default 0.5
-    const messageQuality =
-      (metrics.receivedMessages7d ?? 0) > 0 && metrics.messages7d > 0
-        ? Math.min(metrics.receivedMessages7d / metrics.messages7d, 1)
-        : 0.5;
-
-    return { likeQuality, messageQuality };
-  }
 
   // ─── Reinforcement Learning ───────────────────────────────────────────────
 
@@ -282,8 +337,6 @@ export class PhaseService {
     userId: number,
     event:
       | 'purchase'
-      | 'match'
-      | 'message'
       | 'boost_used'
       | 'churn'
       | 'profile_completed',
@@ -291,16 +344,12 @@ export class PhaseService {
   ) {
     const rewardMap: Record<string, number> = {
       purchase: 2,
-      match: 0.5,
-      message: 0.3,
       boost_used: 0.4,
       churn: -1,
       profile_completed: 1.5,
     };
 
     const targetWeightMap: Record<string, keyof PhaseWeights> = {
-      match: 'matches',
-      message: 'messages',
       boost_used: 'boostUsed',
       churn: 'retentionDays',
       profile_completed: 'profileCompleteness',

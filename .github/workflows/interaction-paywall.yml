@@ -1,0 +1,35 @@
+name: Interaction Paywall Contract
+
+on:
+  push:
+    branches: [fix/interaction-based-paywall-20261225]
+    paths:
+      - "src/payments/paywall/**"
+      - "src/phase/**"
+      - "src/trust/**"
+      - "src/message/**"
+      - "src/interaction/interaction.service.ts"
+      - "src/auth/device-phone/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/interaction-paywall.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backend-paywall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Paywall policy contract tests
+        run: npm test -- --runInBand src/payments/paywall/paywall-policy.engine.spec.ts
+      - name: Compile backend
+        run: npm run build

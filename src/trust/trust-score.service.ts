@@ -2,10 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
-import { UserEventService } from '../user-event/user-event.service';
 import { Report } from 'src/report-block/entities/report.entity';
 import { DevicePhoneService } from 'src/auth/device-phone/device-phone.service';
-import { EventType } from 'src/user-event/type/event-type.enum';
 
 export interface TrustContext {
   /** ۰–۱۰۰: اعتماد کلی کاربر (هویت، رفتار، سابقه) */
@@ -25,7 +23,6 @@ export class TrustScoreService {
     @InjectRepository(Report)
     private readonly reportRepo: Repository<Report>,
 
-    private readonly userEventService: UserEventService,
     private readonly devicePhoneService: DevicePhoneService,
   ) {}
 
@@ -66,17 +63,6 @@ export class TrustScoreService {
     });
     score -= reportCount * 5;
 
-    // ۶. رفتار مثبت در رویدادها
-    const events = await this.userEventService.getUserEvents(userId, {
-      limit: 100,
-    });
-    const positiveEvents = events.filter((e) =>
-      [EventType.LIKE, EventType.MESSAGE_SENT, EventType.MATCH].includes(
-        e.type,
-      ),
-    ).length;
-    score += Math.min(15, positiveEvents / 10);
-
     return Math.max(0, Math.min(100, Math.round(score)));
   }
 
@@ -89,29 +75,40 @@ export class TrustScoreService {
   async calculateDeviceRisk(userId: number): Promise<number> {
     const user = await this.userRepo.findOne({
       where: { id: userId },
-      relations: ['phones'],
+      relations: ['phones', 'devices'],
     });
 
-    if (!user || !user.phones?.length) return 50; // بدون شماره → ریسک متوسط
+    if (!user) return 50;
 
     let riskScore = 0;
-
-    for (const phoneRecord of user.phones) {
-      const phone = phoneRecord.phone;
-      if (!phone) continue;
-
-      // چند دستگاه از یک شماره استفاده کرده‌اند؟
+    const uniquePhones = new Set(
+      (user.phones ?? []).map((record) => record.phone).filter(Boolean),
+    );
+    for (const phone of uniquePhones) {
       const devicesPerPhone =
         await this.devicePhoneService.countUniqueDevices(phone);
-
-      // DevicePhoneService.countUniquePhones نیاز به deviceId دارد —
-      // آن را از user.devices بگیریم اگر موجود باشد.
-      // اگر موجود نبود، فقط از شاخص devicesPerPhone استفاده می‌کنیم.
       if (devicesPerPhone >= 5) riskScore += 50;
       else if (devicesPerPhone >= 3) riskScore += 30;
       else if (devicesPerPhone >= 2) riskScore += 10;
     }
 
+    // deviceId فیزیکی بین حساب‌ها مشترک است؛ هر device فقط یک بار امتیاز می‌گیرد.
+    const uniqueDevices = new Map(
+      (user.devices ?? []).map((device) => [
+        device.deviceId || `row:${device.id}`,
+        device.id,
+      ]),
+    );
+    for (const [physicalDeviceId, rowId] of uniqueDevices) {
+      const phonesPerDevice = physicalDeviceId.startsWith('row:')
+        ? await this.devicePhoneService.countUniquePhones(rowId)
+        : await this.devicePhoneService.countUniquePhonesByDeviceId(
+            physicalDeviceId,
+          );
+      if (phonesPerDevice >= 5) riskScore += 50;
+      else if (phonesPerDevice >= 3) riskScore += 30;
+      else if (phonesPerDevice >= 2) riskScore += 10;
+    }
     return Math.min(100, riskScore);
   }
 

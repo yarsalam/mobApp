@@ -1,13 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { User } from 'src/users/entities/user.entity';
 import { PhaseService } from '../../phase/phase.service';
 import { CreditsService } from '../credits/credits.service';
 import { VipService } from '../vip/vip.service';
 import { TrustScoreService } from 'src/trust/trust-score.service';
-import { RevenueAttributionService } from '../credits/../../revenue/revenue-attribution.service';
 import {
   evaluatePaywallPolicy,
+  hasEstablishedPresence,
   PaywallContext,
-  PolicyResult,
 } from './paywall-policy.engine';
 import { PaywallException } from './paywall.exception';
 
@@ -23,24 +25,6 @@ export interface PaywallDecision {
   deviceRisk?: number;
 }
 
-/**
- * PaywallDecisionService — Orchestrator خالص
- *
- * این سرویس هیچ منطق تصمیم‌گیری در خودش ندارد. فقط:
- *   ۱. داده می‌گیرد (از سرویس‌های تخصصی)
- *   ۲. به PaywallPolicyEngine می‌دهد
- *   ۳. نتیجه را اجرا می‌کند (consume credits اگر لازم بود)
- *
- * جداسازی مفاهیم:
- *   Phase     → engagement (PhaseService)
- *   Trust     → ریسک هویت و دستگاه (TrustScoreService)
- *   LTV       → ارزش آینده (RevenueAttributionService)
- *   Credits   → موجودی (CreditsService)
- *   Decision  → PaywallPolicyEngine (تابع خالص)
- *
- * Phase فقط engagement است — pastPayments از فرمول فاز حذف شده.
- * Revenue و Trust جداگانه‌اند و فقط در اینجا (لایه تصمیم) با هم ترکیب می‌شوند.
- */
 @Injectable()
 export class PaywallDecisionService {
   private readonly logger = new Logger(PaywallDecisionService.name);
@@ -50,12 +34,10 @@ export class PaywallDecisionService {
     private readonly creditsService: CreditsService,
     private readonly vipService: VipService,
     private readonly trustScoreService: TrustScoreService,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
   ) {}
 
-  /**
-   * بررسی و مصرف اعتبار در صورت لزوم — برای استفاده در MessageService.
-   * این متد اتمیک نیست در سطح DB، اما توالی را در یک نقطه نگه می‌دارد.
-   */
   async checkAndConsume(
     userId: number,
     amount: number,
@@ -78,13 +60,29 @@ export class PaywallDecisionService {
       });
     }
 
-    if (result.consumeCredits) {
+    let reason = result.reason;
+    if (result.reason === 'cold_phase_trusted') {
+      // رزرو اتمیک در MySQL؛ چند درخواست هم‌زمان نمی‌توانند از سه پیام عبور کنند.
+      const reserved = await this.reserveColdFreeMessage(userId);
+      if (!reserved) {
+        if (ctx.credits > 0) {
+          await this.creditsService.consume(userId, amount, action);
+          reason = 'credits_available';
+        } else {
+          throw new PaywallException({
+            reason: 'credits_required',
+            phase: ctx.phase,
+            balance: ctx.credits,
+          });
+        }
+      }
+    } else if (result.consumeCredits) {
       await this.creditsService.consume(userId, amount, action);
     }
 
     return {
       allowed: true,
-      reason: result.reason,
+      reason,
       phase: ctx.phase,
       balance: ctx.credits,
       trustScore: ctx.trustScore,
@@ -92,16 +90,12 @@ export class PaywallDecisionService {
     };
   }
 
-  /**
-   * نسخه فقط-خواندنی — برای UI قبل از ارسال.
-   */
   async canPerformAction(
     userId: number,
     amount: number,
   ): Promise<PaywallDecision> {
     const ctx = await this.buildContext(userId, amount);
     const result = evaluatePaywallPolicy(ctx);
-
     return {
       allowed: result.allowed,
       reason: result.reason,
@@ -114,50 +108,123 @@ export class PaywallDecisionService {
   }
 
   /**
-   * جمع‌آوری تمام سیگنال‌ها — هر سرویس مالک داده خودش است.
-   * Promise.allSettled برای اینکه اگر یک سرویس fail کرد بقیه ادامه دهند.
+   * Phase قبل از تصمیم Paywall از داده جاری دوباره محاسبه می‌شود.
+   * شکست هر منبع حیاتی باید به خطا منجر شود، نه fallback خوش‌بینانه
+   * (مثلاً cold/trust=50) که دسترسی رایگان ناخواسته ایجاد کند.
    */
   private async buildContext(
     userId: number,
-    creditAmount: number,
+    _creditAmount: number,
   ): Promise<PaywallContext> {
-    const [phaseResult, creditsResult, vipResult, trustResult] =
-      await Promise.allSettled([
-        this.phaseService.get(userId),
-        this.creditsService.get(userId),
-        this.vipService.hasVip(userId),
-        this.trustScoreService.getTrustContext(userId),
-      ]);
+    // Phase ابتدا refresh می‌شود؛ ممکن است همین محاسبه چرخه Cold جدید را
+    // در metadata ثبت کند، پس خواندن سهمیه باید بعد از آن انجام شود.
+    const phase = await this.phaseService.calculate(userId, undefined, true);
+    const [credits, vip, trust, user, establishedPresence] = await Promise.all([
+      this.creditsService.get(userId),
+      this.vipService.hasVip(userId),
+      this.trustScoreService.getTrustContext(userId),
+      this.userRepo.findOne({
+        where: { id: userId },
+        select: ['id', 'isCompleted', 'metadata'],
+      }),
+      this.hasEstablishedPresence(userId),
+    ]);
 
-    const phase =
-      phaseResult.status === 'fulfilled' ? phaseResult.value.phase : 'cold';
-
-    const credits =
-      creditsResult.status === 'fulfilled' ? creditsResult.value.balance : 0;
-
-    const vip = vipResult.status === 'fulfilled' ? vipResult.value : false;
-
-    const trust =
-      trustResult.status === 'fulfilled'
-        ? trustResult.value
-        : { trustScore: 50, deviceRisk: 50 };
-
-    // لاگ خطاهای جزئی بدون crash کل flow
-    if (phaseResult.status === 'rejected')
-      this.logger.warn(
-        `Phase fetch failed for ${userId}: ${phaseResult.reason}`,
-      );
-    if (trustResult.status === 'rejected')
-      this.logger.warn(
-        `Trust fetch failed for ${userId}: ${trustResult.reason}`,
-      );
+    const quota = user?.metadata?.paywallColdQuota;
+    const expiresAt = quota?.expiresAt ? new Date(quota.expiresAt).getTime() : 0;
+    const remaining =
+      expiresAt > Date.now()
+        ? Math.max(0, 3 - Number(quota?.used ?? 0))
+        : 0;
+    const hasQualifiedConversation =
+      phase.phase === 'cold' &&
+      user?.isCompleted === true &&
+      phase.qualifiedConversationHistory === true;
 
     return {
-      phase,
-      credits,
+      phase: phase.phase,
+      credits: credits.balance,
       vip,
       trustScore: trust.trustScore,
       deviceRisk: trust.deviceRisk,
+      coldFreeEligible: Boolean(
+        user?.isCompleted && hasQualifiedConversation && establishedPresence,
+      ),
+      coldFreeMessagesRemaining: remaining,
     };
+  }
+
+  /**
+   * حضور تثبیت‌شده بر اساس روزهای تقویمی دارای حداقل یک رویداد است؛
+   * تعداد رویدادهای یک روز، روز فعال را بیشتر نمی‌کند.
+   */
+  private async hasEstablishedPresence(userId: number): Promise<boolean> {
+    const rows = await this.userRepo.query(
+      `SELECT
+        COUNT(DISTINCT CASE
+          WHEN createdAt >= NOW() - INTERVAL 10 DAY THEN DATE(createdAt)
+        END) AS active_days_10d,
+        COUNT(DISTINCT DATE(createdAt)) AS active_days_30d
+      FROM user_events
+      WHERE userId = ?
+        AND createdAt >= NOW() - INTERVAL 30 DAY`,
+      [userId],
+    );
+
+    const activeDays10d = Number(rows[0]?.active_days_10d ?? 0);
+    const activeDays30d = Number(rows[0]?.active_days_30d ?? 0);
+    return hasEstablishedPresence(activeDays10d, activeDays30d);
+  }
+
+  private async reserveColdFreeMessage(userId: number): Promise<boolean> {
+    const now = Date.now();
+    const result = await this.userRepo
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        metadata: () =>
+          `JSON_SET(
+            COALESCE(metadata, JSON_OBJECT()),
+            '$.paywallColdQuota.used',
+            COALESCE(
+              CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.used')) AS UNSIGNED),
+              0
+            ) + 1
+          )`,
+      })
+      .where('id = :userId', { userId })
+      .andWhere('phase = :phase', { phase: 'cold' })
+      .andWhere('isCompleted = 1')
+      .andWhere(
+        `CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.expiresAt')) AS UNSIGNED) > :now`,
+        { now },
+      )
+      .andWhere(
+        `COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.used')) AS UNSIGNED), 0) < 3`,
+      )
+      .execute();
+    return (result.affected ?? 0) === 1;
+  }
+
+  async releaseColdFreeMessage(userId: number): Promise<void> {
+    await this.userRepo
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        metadata: () =>
+          `JSON_SET(
+            COALESCE(metadata, JSON_OBJECT()),
+            '$.paywallColdQuota.used',
+            GREATEST(
+              COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.used')) AS UNSIGNED), 0) - 1,
+              0
+            )
+          )`,
+      })
+      .where('id = :userId', { userId })
+      .andWhere(
+        `COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.used')) AS UNSIGNED), 0) > 0`,
+      )
+      .execute();
   }
 }
