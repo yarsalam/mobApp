@@ -1,4 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { User } from 'src/users/entities/user.entity';
 import { PhaseService } from '../../phase/phase.service';
 import { CreditsService } from '../credits/credits.service';
 import { VipService } from '../vip/vip.service';
@@ -30,6 +33,8 @@ export class PaywallDecisionService {
     private readonly creditsService: CreditsService,
     private readonly vipService: VipService,
     private readonly trustScoreService: TrustScoreService,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
   ) {}
 
   async checkAndConsume(
@@ -53,13 +58,30 @@ export class PaywallDecisionService {
         balance: ctx.credits,
       });
     }
-    if (result.consumeCredits) {
+
+    let reason = result.reason;
+    if (result.reason === 'cold_phase_trusted') {
+      // رزرو اتمیک در MySQL؛ چند درخواست هم‌زمان نمی‌توانند از سه پیام عبور کنند.
+      const reserved = await this.reserveColdFreeMessage(userId);
+      if (!reserved) {
+        if (ctx.credits > 0) {
+          await this.creditsService.consume(userId, amount, action);
+          reason = 'credits_available';
+        } else {
+          throw new PaywallException({
+            reason: 'credits_required',
+            phase: ctx.phase,
+            balance: ctx.credits,
+          });
+        }
+      }
+    } else if (result.consumeCredits) {
       await this.creditsService.consume(userId, amount, action);
     }
 
     return {
       allowed: true,
-      reason: result.reason,
+      reason,
       phase: ctx.phase,
       balance: ctx.credits,
       trustScore: ctx.trustScore,
@@ -93,12 +115,27 @@ export class PaywallDecisionService {
     userId: number,
     _creditAmount: number,
   ): Promise<PaywallContext> {
-    const [phase, credits, vip, trust] = await Promise.all([
+    const [phase, credits, vip, trust, user] = await Promise.all([
       this.phaseService.calculate(userId),
       this.creditsService.get(userId),
       this.vipService.hasVip(userId),
       this.trustScoreService.getTrustContext(userId),
+      this.userRepo.findOne({
+        where: { id: userId },
+        select: ['id', 'isCompleted', 'metadata'],
+      }),
     ]);
+
+    const quota = user?.metadata?.paywallColdQuota;
+    const expiresAt = quota?.expiresAt ? new Date(quota.expiresAt).getTime() : 0;
+    const remaining =
+      expiresAt > Date.now()
+        ? Math.max(0, 3 - Number(quota?.used ?? 0))
+        : 0;
+    const hasQualifiedConversation =
+      phase.phase === 'cold' &&
+      user?.isCompleted === true &&
+      (await this.phaseService.hasQualifiedConversation(userId));
 
     return {
       phase: phase.phase,
@@ -106,6 +143,60 @@ export class PaywallDecisionService {
       vip,
       trustScore: trust.trustScore,
       deviceRisk: trust.deviceRisk,
+      coldFreeEligible: Boolean(user?.isCompleted && hasQualifiedConversation),
+      coldFreeMessagesRemaining: remaining,
     };
+  }
+
+  private async reserveColdFreeMessage(userId: number): Promise<boolean> {
+    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    const result = await this.userRepo
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        metadata: () =>
+          `JSON_SET(
+            COALESCE(metadata, JSON_OBJECT()),
+            '$.paywallColdQuota.used',
+            COALESCE(
+              CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.used')) AS UNSIGNED),
+              0
+            ) + 1
+          )`,
+      })
+      .where('id = :userId', { userId })
+      .andWhere('phase = :phase', { phase: 'cold' })
+      .andWhere('isCompleted = 1')
+      .andWhere(
+        `CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.expiresAt')) AS DATETIME) > :now`,
+        { now },
+      )
+      .andWhere(
+        `COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.used')) AS UNSIGNED), 0) < 3`,
+      )
+      .execute();
+    return (result.affected ?? 0) === 1;
+  }
+
+  async releaseColdFreeMessage(userId: number): Promise<void> {
+    await this.userRepo
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        metadata: () =>
+          `JSON_SET(
+            COALESCE(metadata, JSON_OBJECT()),
+            '$.paywallColdQuota.used',
+            GREATEST(
+              COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.used')) AS UNSIGNED), 0) - 1,
+              0
+            )
+          )`,
+      })
+      .where('id = :userId', { userId })
+      .andWhere(
+        `COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.used')) AS UNSIGNED), 0) > 0`,
+      )
+      .execute();
   }
 }
