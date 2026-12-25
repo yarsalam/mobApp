@@ -1,6 +1,28 @@
 /// <reference types="jest" />
 import { describe, it, expect } from '@jest/globals';
-import { evaluatePaywallPolicy, PaywallContext } from './paywall-policy.engine';
+import {
+  evaluatePaywallPolicy,
+  hasEstablishedPresence,
+  PaywallContext,
+} from './paywall-policy.engine';
+
+describe('hasEstablishedPresence', () => {
+  it('accepts seven distinct active days in the last ten days', () => {
+    expect(hasEstablishedPresence(7, 7)).toBe(true);
+  });
+
+  it('accepts twenty distinct active days in the last thirty days', () => {
+    expect(hasEstablishedPresence(6, 20)).toBe(true);
+  });
+
+  it('rejects activity below both distinct-day thresholds', () => {
+    expect(hasEstablishedPresence(6, 19)).toBe(false);
+  });
+
+  it('does not treat many events on one day as many active days', () => {
+    expect(hasEstablishedPresence(1, 1)).toBe(false);
+  });
+});
 
 describe('evaluatePaywallPolicy', () => {
   const base: PaywallContext = {
