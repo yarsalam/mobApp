@@ -1,3 +1,4 @@
+import { describe, it, expect } from '@jest/globals';
 import { evaluatePaywallPolicy, PaywallContext } from './paywall-policy.engine';
 
 describe('evaluatePaywallPolicy', () => {
