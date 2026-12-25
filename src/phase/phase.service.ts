@@ -205,12 +205,8 @@ export class PhaseService {
   }
 
   private async armColdReturnQuota(userId: number): Promise<void> {
-    const now = new Date();
-    const startedAt = now.toISOString().slice(0, 19).replace('T', ' ');
-    const expiresAt = new Date(now.getTime() + 30 * 86400000)
-      .toISOString()
-      .slice(0, 19)
-      .replace('T', ' ');
+    const startedAt = Date.now();
+    const expiresAt = startedAt + 30 * 86400000;
     await this.userRepo.query(
       `UPDATE \`user\`
        SET metadata = JSON_SET(
@@ -222,7 +218,7 @@ export class PhaseService {
          AND isCompleted = 1
          AND (
            JSON_EXTRACT(metadata, '$.paywallColdQuota.expiresAt') IS NULL
-           OR CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.expiresAt')) AS DATETIME) <= ?
+           OR CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.expiresAt')) AS UNSIGNED) <= ?
          )`,
       [startedAt, expiresAt, userId, startedAt],
     );
