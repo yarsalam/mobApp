@@ -97,8 +97,11 @@ export class TrustScoreService {
 
     // بررسی معکوس: چند شماره روی هر device ثبت شده است.
     for (const device of user.devices ?? []) {
-      const phonesPerDevice =
-        await this.devicePhoneService.countUniquePhones(device.id);
+      const phonesPerDevice = device.deviceId
+        ? await this.devicePhoneService.countUniquePhonesByDeviceId(
+            device.deviceId,
+          )
+        : await this.devicePhoneService.countUniquePhones(device.id);
       if (phonesPerDevice >= 5) riskScore += 50;
       else if (phonesPerDevice >= 3) riskScore += 30;
       else if (phonesPerDevice >= 2) riskScore += 10;
