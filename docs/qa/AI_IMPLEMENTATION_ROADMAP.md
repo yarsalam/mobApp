@@ -1012,7 +1012,7 @@ The Acceptance Ledger is the detailed evidence source. The Coverage Matrix and A
 <!-- PACKAGE-1-CLOSURE-2026-12-25 -->
 ## بسته ۱ — تأیید نهایی پذیرش محصولی Matching — 2026-12-25
 
-<badge>PASS — بسته ۱ بسته شد</badge>
+**وضعیت: PASS — بسته ۱ بسته شد**
 
 این تصمیم، checkpointهای قبلیِ «در انتظار تست زنده/API تا Mobile» را با شواهد جدید همین تاریخ به‌روزرسانی می‌کند. دامنه پذیرش، همان خروجی محصولی تعریف‌شده برای بسته ۱ است؛ معیار فنی یا تست جدیدی به آن اضافه نشده است.
 
