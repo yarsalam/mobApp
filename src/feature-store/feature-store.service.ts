@@ -350,7 +350,6 @@ export class FeatureStoreService implements OnModuleInit {
     await this.refreshSingle(event.userId);
   }
 
-  @Cron('*/5 * * * *')
   async getWeightArray(
     redisKey: string,
     defaults: number[],
