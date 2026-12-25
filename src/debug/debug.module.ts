@@ -6,6 +6,7 @@ import { SuggestionModule } from 'src/suggestion/suggestion.module';
 import { FeedModule } from 'src/feed/feed.module';
 import { RelationStatusModule } from 'src/relation-status/relation-status.module';
 import { DevelopmentOnlyGuard } from 'src/common/guards/development-only.guard';
+import { PaywallModule } from 'src/payments/paywall/paywall.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { DevelopmentOnlyGuard } from 'src/common/guards/development-only.guard';
     SuggestionModule,
     FeedModule,
     RelationStatusModule,
+    PaywallModule,
   ],
   controllers: [DebugController],
   providers: [DebugService, DevelopmentOnlyGuard],
