@@ -58,7 +58,7 @@ describe('AiProductFeaturesService — AI-024 profile explanation', () => {
         highlights: [
           { claim: 'هر دو در تهران هستند.', source: 'city' },
           { claim: 'ادعای بدون منبع', source: 'unknown' },
-          { claim: 'ادعای خالی', source: 'city' },
+          { claim: '   ', source: 'city' },
         ],
         limitations: ['این خلاصه ارزیابی شخصیت نیست.'],
       }),
