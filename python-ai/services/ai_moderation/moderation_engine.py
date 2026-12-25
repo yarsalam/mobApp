@@ -236,7 +236,7 @@ class ModerationEngine:
                     if similarities and max_sim > 0
                     else None
                 )
-        if max_sim >= SEMANTIC_THRESHOLD:
+                if max_sim >= SEMANTIC_THRESHOLD:
                     return {
                         "allowed": False,
                         "reason": "semantic_violation",
