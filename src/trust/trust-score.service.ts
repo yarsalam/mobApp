@@ -81,32 +81,34 @@ export class TrustScoreService {
     if (!user || !user.phones?.length) return 50; // بدون شماره → ریسک متوسط
 
     let riskScore = 0;
-
-    for (const phoneRecord of user.phones) {
-      const phone = phoneRecord.phone;
-      if (!phone) continue;
-
-      // چند دستگاه از یک شماره استفاده کرده‌اند؟
+    const uniquePhones = new Set(
+      (user.phones ?? []).map((record) => record.phone).filter(Boolean),
+    );
+    for (const phone of uniquePhones) {
       const devicesPerPhone =
         await this.devicePhoneService.countUniqueDevices(phone);
-
       if (devicesPerPhone >= 5) riskScore += 50;
       else if (devicesPerPhone >= 3) riskScore += 30;
       else if (devicesPerPhone >= 2) riskScore += 10;
     }
 
-    // بررسی معکوس: چند شماره روی هر device ثبت شده است.
-    for (const device of user.devices ?? []) {
-      const phonesPerDevice = device.deviceId
-        ? await this.devicePhoneService.countUniquePhonesByDeviceId(
-            device.deviceId,
-          )
-        : await this.devicePhoneService.countUniquePhones(device.id);
+    // deviceId فیزیکی بین حساب‌ها مشترک است؛ هر device فقط یک بار امتیاز می‌گیرد.
+    const uniqueDevices = new Map(
+      (user.devices ?? []).map((device) => [
+        device.deviceId || `row:${device.id}`,
+        device.id,
+      ]),
+    );
+    for (const [physicalDeviceId, rowId] of uniqueDevices) {
+      const phonesPerDevice = physicalDeviceId.startsWith('row:')
+        ? await this.devicePhoneService.countUniquePhones(rowId)
+        : await this.devicePhoneService.countUniquePhonesByDeviceId(
+            physicalDeviceId,
+          );
       if (phonesPerDevice >= 5) riskScore += 50;
       else if (phonesPerDevice >= 3) riskScore += 30;
       else if (phonesPerDevice >= 2) riskScore += 10;
     }
-
     return Math.min(100, riskScore);
   }
 
