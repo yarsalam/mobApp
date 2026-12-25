@@ -62,6 +62,7 @@ import { OpenRouterClientService } from './llm/openrouter-client.service';
     UserEventModule,
     PaymentsModule,
     RelationStatusModule,
+    ModerationModule,
     FeatureStoreModule,
     TrustModule,
 		PersonalityModule,
