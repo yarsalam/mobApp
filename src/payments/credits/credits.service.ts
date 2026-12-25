@@ -18,6 +18,15 @@ export class CreditsService {
     private readonly dataSource: DataSource,
   ) {}
 
+  /**
+   * Read balance without creating a wallet row.
+   * Safe for diagnostics and policy previews.
+   */
+  async getBalanceReadOnly(userId: number): Promise<number> {
+    const credits = await this.repo.findOne({ where: { userId } });
+    return Number(credits?.balance ?? 0);
+  }
+
   async get(userId: number) {
     let credits = await this.repo.findOne({ where: { userId } });
     if (!credits) {
