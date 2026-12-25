@@ -153,18 +153,15 @@ export class PhaseService {
    * یک گفت‌وگوی واجد شرایط: پس از Match، حداقل سه پیام واقعی و
    * حداقل یک پیام از هر دو طرف. پیام یک‌طرفه یا Match بدون گفتگو شمرده نمی‌شود.
    */
-  async getQualifiedConversationCount(
+  async getQualifiedConversationRows(
     userId: number,
-    activeSince?: Date,
-  ): Promise<number> {
+  ): Promise<Array<{ targetId: number; messageCount: number; lastMessageAt: Date | string }>> {
     // یک query برای تمام زوج‌ها؛ از N+1 query روی هر Match جلوگیری می‌شود.
     // latest match برای هر زوج مبناست تا Matchهای تکراری پیام‌ها را دوباره نشمارند.
-    const rows = await this.eventRepo.query(
+    return this.eventRepo.query(
       `SELECT
          e.targetUserId AS targetId,
          COUNT(m.id) AS messageCount,
-         SUM(CASE WHEN m.from_id = ? THEN 1 ELSE 0 END) AS userSent,
-         SUM(CASE WHEN m.from_id = e.targetUserId THEN 1 ELSE 0 END) AS targetSent,
          MAX(m.created_at) AS lastMessageAt
        FROM (
          SELECT targetUserId, MAX(createdAt) AS matchedAt
@@ -184,24 +181,12 @@ export class PhaseService {
        HAVING COUNT(m.id) >= 3
           AND SUM(CASE WHEN m.from_id = ? THEN 1 ELSE 0 END) > 0
           AND SUM(CASE WHEN m.from_id = e.targetUserId THEN 1 ELSE 0 END) > 0`,
-      [
-        userId,
-        userId,
-        EventType.MATCH,
-        userId,
-        userId,
-        userId,
-      ],
-    ) as Array<{ targetId: number; messageCount: number; lastMessageAt: Date | string }>;
-
-    if (!activeSince) return rows.length;
-    return rows.filter(
-      (row) => new Date(row.lastMessageAt).getTime() >= activeSince.getTime(),
-    ).length;
+      [userId, EventType.MATCH, userId, userId, userId],
+    );
   }
 
   async hasQualifiedConversation(userId: number): Promise<boolean> {
-    return (await this.getQualifiedConversationCount(userId)) > 0;
+    return (await this.getQualifiedConversationRows(userId)).length > 0;
   }
 
   private async armColdReturnQuota(userId: number): Promise<void> {
@@ -249,8 +234,12 @@ export class PhaseService {
 
       // ادغام همه metrics در یک object
       const sevenDaysAgo = new Date(Date.now() - 7 * 86400000);
-      const qualifiedConversations7d =
-        await this.getQualifiedConversationCount(userId, sevenDaysAgo);
+      const qualifiedConversationRows =
+        await this.getQualifiedConversationRows(userId);
+      const qualifiedConversations7d = qualifiedConversationRows.filter(
+        (row) => new Date(row.lastMessageAt).getTime() >= sevenDaysAgo.getTime(),
+      ).length;
+      const hasQualifiedConversation = qualifiedConversationRows.length > 0;
       const baseMetrics = {
         matches7d: qualifiedConversations7d,
         messages7d: 0,
@@ -302,6 +291,8 @@ export class PhaseService {
       record.everPaid = baseMetrics.pastPayments > 0;
 
       const saved = await this.repo.save(record);
+      // داده transient برای Paywall؛ همان محاسبه Phase مرجع qualification است.
+      saved.qualifiedConversationHistory = hasQualifiedConversation;
 
       await this.featureStore.syncPhaseScore(userId, phase, safeScore);
       await this.userRepo.update(userId, { phase: phase as any });
@@ -313,7 +304,7 @@ export class PhaseService {
         previousPhase !== 'cold' &&
         phase === 'cold' &&
         user?.isCompleted &&
-        (await this.hasQualifiedConversation(userId))
+        hasQualifiedConversation
       ) {
         await this.armColdReturnQuota(userId);
       }
