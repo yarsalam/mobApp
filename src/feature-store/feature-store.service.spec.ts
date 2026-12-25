@@ -128,6 +128,45 @@ describe('FeatureStoreService personality isolation', () => {
     ]);
     expect(feature.personalityVector).toEqual([0.7, 0.6, 0.5, 0, 0]);
   });
+
+  it('keeps independently eligible questionnaire and text signals together', async () => {
+    const service = Object.create(
+      FeatureStoreService.prototype,
+    ) as FeatureStoreService;
+    (service as any).featureRepo = {
+      find: jest.fn(async () => [
+        { userId: 7, personalityVector: [0.2, 0.3, 0.4, 0.5, 0.6] },
+      ]),
+    };
+    (service as any).personalityService = {
+      getBatchMatchingEligibility: jest.fn(async () => new Map([[7, true]])),
+      getBatchTextMatchingSignals: jest.fn(async (ids: number[]) => {
+        expect(ids).toEqual([7]);
+        return new Map([
+          [7, {
+            scores: {
+              openness: 0.7,
+              conscientiousness: 0.6,
+              extraversion: 0.5,
+            },
+            consentEpoch: '2026-12-23T10:00:00.000Z',
+          }],
+        ]);
+      }),
+    };
+    (service as any).getWeightArray = jest.fn(async () => [1, 1, 1, 1, 1]);
+
+    const feature = (await service.getBatchFeatures([7])).get(7)!;
+
+    expect(feature.personalityMatchingEligible).toBe(true);
+    expect(feature.personalityQuestionnaireSignalEligible).toBe(true);
+    expect(feature.personalityQuestionnaireVector).toEqual([0.2, 0.3, 0.4, 0.5, 0.6]);
+    expect(feature.personalityTextSignalEligible).toBe(true);
+    expect(feature.personalityTextVector).toEqual([0.7, 0.6, 0.5, 0, 0]);
+    expect(feature.personalitySignalType).toBe('combined');
+    expect(feature.personalitySignalEligible).toBe(true);
+  });
+
 });
 
 describe('FeatureStoreService semantic Qdrant v2 backfill', () => {
