@@ -32,7 +32,7 @@ function createHarness(options: {
   };
   const messages = { createQueryBuilder: jest.fn(() => query) };
   const openRouter = {
-    askStrict: jest.fn(async () => {
+    askStrict: jest.fn(async (_request: { contextString: string }) => {
       if (options.llmError) throw options.llmError;
       return options.llmResponse ?? '{}';
     }),
