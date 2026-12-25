@@ -118,7 +118,7 @@ export class PaywallDecisionService {
     // Phase ابتدا refresh می‌شود؛ ممکن است همین محاسبه چرخه Cold جدید را
     // در metadata ثبت کند، پس خواندن سهمیه باید بعد از آن انجام شود.
     const phase = await this.phaseService.calculate(userId, undefined, true);
-    const [credits, vip, trust, user] = await Promise.all([
+    const [credits, vip, trust, user, establishedPresence] = await Promise.all([
       this.creditsService.get(userId),
       this.vipService.hasVip(userId),
       this.trustScoreService.getTrustContext(userId),
@@ -126,6 +126,7 @@ export class PaywallDecisionService {
         where: { id: userId },
         select: ['id', 'isCompleted', 'metadata'],
       }),
+      this.hasEstablishedPresence(userId),
     ]);
 
     const quota = user?.metadata?.paywallColdQuota;
@@ -145,9 +146,33 @@ export class PaywallDecisionService {
       vip,
       trustScore: trust.trustScore,
       deviceRisk: trust.deviceRisk,
-      coldFreeEligible: Boolean(user?.isCompleted && hasQualifiedConversation),
+      coldFreeEligible: Boolean(
+        user?.isCompleted && hasQualifiedConversation && establishedPresence,
+      ),
       coldFreeMessagesRemaining: remaining,
     };
+  }
+
+  /**
+   * حضور تثبیت‌شده بر اساس روزهای تقویمی دارای حداقل یک رویداد است؛
+   * تعداد رویدادهای یک روز، روز فعال را بیشتر نمی‌کند.
+   */
+  private async hasEstablishedPresence(userId: number): Promise<boolean> {
+    const rows = await this.userRepo.query(
+      `SELECT
+        COUNT(DISTINCT CASE
+          WHEN createdAt >= NOW() - INTERVAL 10 DAY THEN DATE(createdAt)
+        END) AS active_days_10d,
+        COUNT(DISTINCT DATE(createdAt)) AS active_days_30d
+      FROM user_events
+      WHERE userId = ?
+        AND createdAt >= NOW() - INTERVAL 30 DAY`,
+      [userId],
+    );
+
+    const activeDays10d = Number(rows[0]?.active_days_10d ?? 0);
+    const activeDays30d = Number(rows[0]?.active_days_30d ?? 0);
+    return activeDays10d >= 7 || activeDays30d >= 20;
   }
 
   private async reserveColdFreeMessage(userId: number): Promise<boolean> {
