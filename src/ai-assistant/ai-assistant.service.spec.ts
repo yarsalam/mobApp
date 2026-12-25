@@ -292,3 +292,93 @@ describe('AiAssistantService retryMessage', () => {
     expect(h.msgRepo.save).not.toHaveBeenCalled();
   });
 });
+
+
+describe('AiAssistantService rewriteMessage', () => {
+  const createRewriteHarness = (checks: any[] = []) => {
+    const userRepo = {
+      findOne: jest.fn(async () => ({ id: 9, status: 'active' })),
+    };
+    const relationStatus = {
+      getEffectiveRelation: jest.fn(async () => ({ isBlocked: false })),
+    };
+    const moderation = {
+      moderateMessage: jest.fn(async () =>
+        checks.length ? checks.shift() : {
+          severity: 'low',
+          action: 'allow',
+          warning: undefined,
+        },
+      ),
+    };
+    const openRouter = {
+      ask: jest.fn(async () => 'متن بازنویسی‌شده'),
+    };
+    const service = new AiAssistantService(
+      {} as any,
+      {} as any,
+      userRepo as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      openRouter as any,
+      {} as any,
+      relationStatus as any,
+      moderation as any,
+    );
+    return { service, userRepo, relationStatus, moderation, openRouter };
+  };
+
+  it('returns a draft after both source and rewritten text pass preview moderation', async () => {
+    const h = createRewriteHarness();
+    const result = await h.service.rewriteMessage(7, 9, 'سلام، حالت چطوره؟');
+
+    expect(result).toMatchObject({
+      draft: 'متن بازنویسی‌شده',
+      draftOnly: true,
+      moderation: { severity: 'low' },
+    });
+    expect(h.moderation.moderateMessage).toHaveBeenCalledTimes(2);
+    expect(h.moderation.moderateMessage).toHaveBeenNthCalledWith(
+      1, 'سلام، حالت چطوره؟', 7, 9, undefined, false, undefined, 'preview',
+    );
+    expect(h.moderation.moderateMessage).toHaveBeenNthCalledWith(
+      2, 'متن بازنویسی‌شده', 7, 9, undefined, false, undefined, 'preview',
+    );
+  });
+
+  it('does not send unsafe source text to the model', async () => {
+    const h = createRewriteHarness([
+      { severity: 'high', action: 'block' },
+    ]);
+
+    await expect(
+      h.service.rewriteMessage(7, 9, 'متن نامناسب'),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(h.openRouter.ask).not.toHaveBeenCalled();
+  });
+
+  it('does not return a rewritten draft when the result is high severity', async () => {
+    const h = createRewriteHarness([
+      { severity: 'low', action: 'allow' },
+      { severity: 'critical', action: 'block' },
+    ]);
+
+    await expect(
+      h.service.rewriteMessage(7, 9, 'متن اولیه'),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('rejects blocked conversations before calling the model', async () => {
+    const h = createRewriteHarness();
+    h.relationStatus.getEffectiveRelation.mockResolvedValue({ isBlocked: true } as any);
+
+    await expect(
+      h.service.rewriteMessage(7, 9, 'متن اولیه'),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(h.openRouter.ask).not.toHaveBeenCalled();
+  });
+});
