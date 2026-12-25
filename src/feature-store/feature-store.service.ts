@@ -461,13 +461,11 @@ export class FeatureStoreService implements OnModuleInit {
     eligibility: Map<number, boolean>,
   ): Promise<Map<number, UserFeatureSnapshot>> {
     const result = new Map<number, UserFeatureSnapshot>();
-    const textCandidates = features.filter(
-      (feature) => eligibility.get(feature.userId) !== true,
-    );
-
-    const textSignals = textCandidates.length
+    // Resolve text independently for every user. Questionnaire eligibility must
+    // never suppress an independently consented text estimate.
+    const textSignals = features.length
       ? await this.getSafeBatchTextMatchingSignals(
-          textCandidates.map((feature) => feature.userId),
+          features.map((feature) => feature.userId),
         )
       : new Map<
           number,
@@ -482,8 +480,6 @@ export class FeatureStoreService implements OnModuleInit {
       : DEFAULT_PERSONALITY_WEIGHTS;
 
     for (const feature of features) {
-      const questionnaireEligible = eligibility.get(feature.userId) === true;
-
       const storedVector = feature.personalityVector;
       const validStoredVector =
         Array.isArray(storedVector) &&
@@ -491,53 +487,72 @@ export class FeatureStoreService implements OnModuleInit {
         storedVector.every(
           (value) => typeof value === 'number' && Number.isFinite(value),
         );
-
-      if (questionnaireEligible && validStoredVector) {
-        result.set(feature.userId, {
-          ...feature,
-          personalityMatchingEligible: true,
-          personalitySignalEligible: true,
-          personalitySignalType: 'tier_c',
-          personalitySignalConsentEpoch: null,
-          personalitySignalDimensions: [...PERSONALITY_AXES],
-        });
-        continue;
-      }
+      const questionnaireEligible =
+        eligibility.get(feature.userId) === true && validStoredVector;
 
       const textSignal = textSignals.get(feature.userId);
-      const dimensions = textSignal
+      const textDimensions = textSignal
         ? PERSONALITY_AXES.filter((axis) => {
             const value = textSignal.scores[axis];
             return typeof value === 'number' && Number.isFinite(value);
           })
         : [];
+      const textEligible = !!textSignal && textDimensions.length >= 3;
+      const textVector = PERSONALITY_AXES.map((axis, index) => {
+        const value = textEligible && textDimensions.includes(axis)
+          ? textSignal!.scores[axis]
+          : 0;
+        return value * weights[index];
+      });
 
-      if (textSignal && dimensions.length >= 3) {
-        const vector = PERSONALITY_AXES.map((axis, index) => {
-          const value = dimensions.includes(axis) ? textSignal.scores[axis] : 0;
-          return value * weights[index];
-        });
-
-        result.set(feature.userId, {
-          ...feature,
-          personalityMatchingEligible: false,
-          personalitySignalEligible: true,
-          personalitySignalType: 'text_estimate_uncalibrated',
-          personalitySignalConsentEpoch: textSignal.consentEpoch,
-          personalitySignalDimensions: [...dimensions],
-          personalityVector: vector,
-        });
-        continue;
-      }
+      const questionnaireVector = questionnaireEligible
+        ? [...storedVector!]
+        : new Array(VECTOR_DIMS.personality).fill(0);
+      const safeTextVector = textEligible
+        ? textVector
+        : new Array(VECTOR_DIMS.personality).fill(0);
+      const signalSources = [
+        ...(questionnaireEligible ? ['questionnaire'] : []),
+        ...(textEligible ? ['text'] : []),
+      ];
 
       result.set(feature.userId, {
         ...feature,
-        personalityMatchingEligible: false,
-        personalitySignalEligible: false,
-        personalitySignalType: null,
-        personalitySignalConsentEpoch: null,
-        personalitySignalDimensions: [],
-        personalityVector: new Array(VECTOR_DIMS.personality).fill(0),
+        // Keep legacy fields stable for consumers not yet using source-specific
+        // vectors, while exposing both independently gated sources to scoring.
+        personalityMatchingEligible: questionnaireEligible,
+        personalityQuestionnaireSignalEligible: questionnaireEligible,
+        personalityQuestionnaireVector: questionnaireVector,
+        personalityQuestionnaireDimensions: questionnaireEligible
+          ? [...PERSONALITY_AXES]
+          : [],
+        personalityTextSignalEligible: textEligible,
+        personalityTextVector: safeTextVector,
+        personalityTextDimensions: textEligible ? [...textDimensions] : [],
+        personalityTextSignalConsentEpoch: textEligible
+          ? textSignal!.consentEpoch
+          : null,
+        personalitySignalEligible: signalSources.length > 0,
+        personalitySignalType:
+          signalSources.length === 2
+            ? 'combined'
+            : questionnaireEligible
+              ? 'tier_c'
+              : textEligible
+                ? 'text_estimate_uncalibrated'
+                : null,
+        personalitySignalConsentEpoch: textEligible
+          ? textSignal!.consentEpoch
+          : null,
+        personalitySignalDimensions: [
+          ...new Set([
+            ...(questionnaireEligible ? PERSONALITY_AXES : []),
+            ...(textEligible ? textDimensions : []),
+          ]),
+        ],
+        personalityVector: questionnaireEligible
+          ? questionnaireVector
+          : safeTextVector,
       });
     }
 
