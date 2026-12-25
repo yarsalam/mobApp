@@ -120,7 +120,7 @@ export class PaywallDecisionService {
       await Promise.all([
         this.phaseService.getExistingReadOnly(userId),
         this.phaseService.hasQualifiedConversation(userId),
-        this.creditsService.get(userId),
+        this.creditsService.getBalanceReadOnly(userId),
         this.vipService.hasVip(userId),
         this.trustScoreService.getTrustContext(userId),
         this.userRepo.findOne({
@@ -139,7 +139,7 @@ export class PaywallDecisionService {
     const phase = phaseRecord?.phase ?? 'unknown';
     const context: PaywallContext = {
       phase,
-      credits: credits.balance,
+      credits: credits,
       vip,
       trustScore: trust.trustScore,
       deviceRisk: trust.deviceRisk,
