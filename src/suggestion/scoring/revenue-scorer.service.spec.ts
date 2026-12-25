@@ -117,6 +117,77 @@ describe('RevenueScorerService — consent-filtered personality features', () =>
   });
 });
 
+
+describe('RevenueScorerService — combined personality sources', () => {
+  it('uses questionnaire and text signals together only when both users qualify for each source', async () => {
+    const common = {
+      ...validSnapshot(),
+      personalityMatchingEligible: true,
+      personalityQuestionnaireSignalEligible: true,
+      personalityQuestionnaireDimensions: [
+        'openness',
+        'conscientiousness',
+        'extraversion',
+        'agreeableness',
+        'neuroticism',
+      ],
+      personalityTextSignalEligible: true,
+      personalityTextDimensions: ['openness', 'conscientiousness', 'extraversion'],
+    };
+    const features = new Map<number, any>([
+      [1, {
+        ...common,
+        personalityQuestionnaireVector: [1, 1, 1, 1, 1],
+        personalityTextVector: [0.8, 0.6, 0.4, 0, 0],
+      }],
+      [2, {
+        ...common,
+        personalityQuestionnaireVector: [0.8, 0.8, 0.8, 0.8, 0.8],
+        personalityTextVector: [0.6, 0.6, 0.2, 0, 0],
+      }],
+    ]);
+    const { service } = createService(features);
+    const score = (await service.scoreBatch(1, [2]))[0];
+
+    expect(score.components.personalitySignalType).toBe('combined');
+    expect(score.components.personalitySignalSources).toEqual(['questionnaire', 'text']);
+    expect(score.components.personalityFit).toBeCloseTo(
+      (0.8 * 0.15 + (1 - (0.2 + 0 + 0.2) / 3) * 0.05) / 0.2,
+      5,
+    );
+  });
+
+  it('does not use a source unless that same source is eligible for both users', async () => {
+    const features = new Map<number, any>([
+      [1, {
+        ...validSnapshot(),
+        personalityMatchingEligible: true,
+        personalityQuestionnaireSignalEligible: true,
+        personalityQuestionnaireVector: [1, 1, 1, 1, 1],
+        personalityQuestionnaireDimensions: ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism'],
+        personalityTextSignalEligible: true,
+        personalityTextVector: [0.8, 0.6, 0.4, 0, 0],
+        personalityTextDimensions: ['openness', 'conscientiousness', 'extraversion'],
+      }],
+      [2, {
+        ...validSnapshot(),
+        personalityMatchingEligible: true,
+        personalityQuestionnaireSignalEligible: true,
+        personalityQuestionnaireVector: [0.8, 0.8, 0.8, 0.8, 0.8],
+        personalityQuestionnaireDimensions: ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism'],
+        personalityTextSignalEligible: false,
+        personalityTextVector: [0, 0, 0, 0, 0],
+        personalityTextDimensions: [],
+      }],
+    ]);
+    const { service } = createService(features);
+    const score = (await service.scoreBatch(1, [2]))[0];
+
+    expect(score.components.personalitySignalType).toBe('tier_c');
+    expect(score.components.personalitySignalSources).toEqual(['questionnaire']);
+  });
+});
+
 describe('RevenueScorerService — revenue separation', () => {
   it('does not let LTV or purchase propensity change candidate match ranking', async () => {
     const common = validSnapshot();
