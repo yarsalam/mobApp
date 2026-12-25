@@ -16,7 +16,8 @@ export interface RevenueScore {
     mutualPreferenceFit: number | null;
     profileFit: number | null;
     personalityFit: number | null;
-    personalitySignalType: 'tier_c' | 'text_estimate_uncalibrated' | null;
+    personalitySignalType: 'tier_c' | 'text_estimate_uncalibrated' | 'combined' | null;
+    personalitySignalSources?: Array<'questionnaire' | 'text'>;
     behaviorFit: number | null;
     geoFit: number | null;
     trustFit: number | null;
@@ -124,65 +125,111 @@ export class RevenueScorerService {
             candidate.profileVector,
           );
 
-          const userSignalType =
-            userFeatures.personalitySignalEligible === true
-              ? userFeatures.personalitySignalType
-              : null;
-          const candidateSignalType =
-            candidate.personalitySignalEligible === true
-              ? candidate.personalitySignalType
-              : null;
-          const personalitySignalType =
-            userSignalType &&
-            userSignalType === candidateSignalType &&
-            (userSignalType === 'tier_c' ||
-              userSignalType === 'text_estimate_uncalibrated')
-              ? userSignalType
-              : null;
-          const userDimensions = Array.isArray(userFeatures.personalitySignalDimensions)
-            ? userFeatures.personalitySignalDimensions
-            : personalitySignalType === 'tier_c'
-              ? [
-                  'openness',
-                  'conscientiousness',
-                  'extraversion',
-                  'agreeableness',
-                  'neuroticism',
-                ]
-              : [];
-          const candidateDimensions = Array.isArray(candidate.personalitySignalDimensions)
-            ? candidate.personalitySignalDimensions
-            : personalitySignalType === 'tier_c'
-              ? [
-                  'openness',
-                  'conscientiousness',
-                  'extraversion',
-                  'agreeableness',
-                  'neuroticism',
-                ]
-              : [];
-          const commonDimensions = userDimensions.filter((axis) =>
-            candidateDimensions.includes(axis),
+          const allAxes = [
+            'openness',
+            'conscientiousness',
+            'extraversion',
+            'agreeableness',
+            'neuroticism',
+          ];
+          const userQuestionnaireEligible =
+            userFeatures.personalityQuestionnaireSignalEligible ??
+            (userFeatures.personalityMatchingEligible === true ||
+              (userFeatures.personalitySignalEligible === true &&
+                userFeatures.personalitySignalType === 'tier_c'));
+          const candidateQuestionnaireEligible =
+            candidate.personalityQuestionnaireSignalEligible ??
+            (candidate.personalityMatchingEligible === true ||
+              (candidate.personalitySignalEligible === true &&
+                candidate.personalitySignalType === 'tier_c'));
+          const userQuestionnaireVector =
+            userFeatures.personalityQuestionnaireVector ??
+            (userQuestionnaireEligible ? userFeatures.personalityVector : undefined);
+          const candidateQuestionnaireVector =
+            candidate.personalityQuestionnaireVector ??
+            (candidateQuestionnaireEligible ? candidate.personalityVector : undefined);
+          const userQuestionnaireDimensions =
+            userFeatures.personalityQuestionnaireDimensions ??
+            (userQuestionnaireEligible ? allAxes : []);
+          const candidateQuestionnaireDimensions =
+            candidate.personalityQuestionnaireDimensions ??
+            (candidateQuestionnaireEligible ? allAxes : []);
+          const questionnaireDimensions = userQuestionnaireDimensions.filter(
+            (axis) => candidateQuestionnaireDimensions.includes(axis),
           );
-          const personalityEligible =
-            personalitySignalType !== null &&
-            commonDimensions.length >= 3 &&
-            this.hasPersonalityEvidence(userFeatures.personalityVector) &&
-            this.hasPersonalityEvidence(candidate.personalityVector);
+          const questionnaireFit =
+            userQuestionnaireEligible &&
+            candidateQuestionnaireEligible &&
+            questionnaireDimensions.length >= 3 &&
+            this.hasPersonalityEvidence(userQuestionnaireVector) &&
+            this.hasPersonalityEvidence(candidateQuestionnaireVector)
+              ? this.vectorAgreement(
+                  userQuestionnaireVector!,
+                  candidateQuestionnaireVector!,
+                  questionnaireDimensions,
+                )
+              : null;
 
-          const personalityFit = personalityEligible
-            ? this.vectorAgreement(
-                userFeatures.personalityVector!,
-                candidate.personalityVector!,
-                commonDimensions,
-              )
-            : null;
+          const userTextEligible =
+            userFeatures.personalityTextSignalEligible ??
+            (userFeatures.personalitySignalEligible === true &&
+              userFeatures.personalitySignalType === 'text_estimate_uncalibrated');
+          const candidateTextEligible =
+            candidate.personalityTextSignalEligible ??
+            (candidate.personalitySignalEligible === true &&
+              candidate.personalitySignalType === 'text_estimate_uncalibrated');
+          const userTextVector =
+            userFeatures.personalityTextVector ??
+            (userTextEligible ? userFeatures.personalityVector : undefined);
+          const candidateTextVector =
+            candidate.personalityTextVector ??
+            (candidateTextEligible ? candidate.personalityVector : undefined);
+          const userTextDimensions =
+            userFeatures.personalityTextDimensions ??
+            (userTextEligible ? userFeatures.personalitySignalDimensions ?? [] : []);
+          const candidateTextDimensions =
+            candidate.personalityTextDimensions ??
+            (candidateTextEligible ? candidate.personalitySignalDimensions ?? [] : []);
+          const textDimensions = userTextDimensions.filter((axis) =>
+            candidateTextDimensions.includes(axis),
+          );
+          const textFit =
+            userTextEligible &&
+            candidateTextEligible &&
+            textDimensions.length >= 3 &&
+            this.hasPersonalityEvidence(userTextVector) &&
+            this.hasPersonalityEvidence(candidateTextVector)
+              ? this.vectorAgreement(
+                  userTextVector!,
+                  candidateTextVector!,
+                  textDimensions,
+                )
+              : null;
+
+          // Each source is compared only with the same source from the other
+          // user. If both pairs qualify, both contribute with their existing
+          // source-specific weights; neither source masks the other.
+          const personalitySignalSources: Array<'questionnaire' | 'text'> = [
+            ...(questionnaireFit === null ? [] : ['questionnaire' as const]),
+            ...(textFit === null ? [] : ['text' as const]),
+          ];
+          const personalitySignalType =
+            personalitySignalSources.length === 2
+              ? 'combined'
+              : questionnaireFit !== null
+                ? 'tier_c'
+                : textFit !== null
+                  ? 'text_estimate_uncalibrated'
+                  : null;
           const personalityWeight =
-            personalityFit === null
-              ? 0
-              : personalitySignalType === 'text_estimate_uncalibrated'
-                ? 0.05
-                : 0.15;
+            (questionnaireFit === null ? 0 : 0.15) +
+            (textFit === null ? 0 : 0.05);
+          const personalityFit =
+            personalityWeight > 0
+              ? ((questionnaireFit ?? 0) * (questionnaireFit === null ? 0 : 0.15) +
+                  (textFit ?? 0) * (textFit === null ? 0 : 0.05)) /
+                personalityWeight
+              : null;
 
           const behaviorFit = this.cosine01(
             userFeatures.behaviorVector,
@@ -265,6 +312,7 @@ export class RevenueScorerService {
               personalityFit,
               personalitySignalType:
                 personalityFit === null ? null : personalitySignalType,
+              personalitySignalSources,
               behaviorFit,
               geoFit,
               trustFit: null,
