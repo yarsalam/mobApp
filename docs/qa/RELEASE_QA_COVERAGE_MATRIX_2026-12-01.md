@@ -138,7 +138,7 @@ Financial integration tests must use an isolated synthetic environment. No real 
 | AI-001 | Recommendation | /recommend | Product call site, auth, output quality, persistence | OPEN — URL/path/payload contract mismatch; controller guard and input validation not evidenced |
 | AI-002 | Embedding | NestJS `POST /ai/embed` → ML `POST /api/embed` → Embedded AI `POST /embed`; Matching `VectorSearchService.findSemanticUsers`; Feature Store refresh | Input/output contract, authentication, 384 dimensions, model/version provenance, timeout, error handling, DTO HTTP validation, Trace ID, semantic consumer query filter, refresh-route authorization, and legacy-vector compatibility boundary | PASS — bounded implementation/QA scope. Live NestJS request with synthetic JWT returned HTTP 201; 384 finite values, model `/app/models/minilm-model`, version `minilm-local-v1`; ML→Embedded AI HTTP 200; unauthenticated Backend HTTP 401; Trace ID `ai002-live-synthetic-002` returned unchanged. Backend focused Jest: 9 suites/45 tests PASS plus refresh-safety test 1 suite/1 test PASS; DTO HTTP negatives 11/11; TypeScript check previously PASS; Python ML client 10/10, Embedded AI auth 8/8, moderation auth 7/7, assistant 1/1, backlink 1/1 PASS. Semantic retrieval requires exact model/version/dimension metadata. Legacy points without metadata are excluded and may be replaced on a successful eligible-user refresh; no guaranteed full backfill. Production rollout and end-to-end ranking quality are outside this bounded acceptance |
 | AI-003 | Similarity | /similarity-by-id | Identity, authorization, result quality | SOURCE GAP — no exposed NestJS route or matching Python endpoint |
-| AI-004 | Personality | Personality AI client and personality controller | JWT guards, account eligibility, text-analysis consent, message ownership/moderation, consent-epoch checks, revoke propagation, cache/vector invalidation, account lifecycle | OPEN — source review confirms JwtAuthGuard on sentiment/emotion POST routes and service-level consent/epoch checks before and after AI processing. Strict LLM failure handling and consent-change refresh have bounded Unit/Mock evidence. Deployed route acceptance, operational Redis/Qdrant invalidation, pairwise Matching behavior, and account deletion/lifecycle acceptance remain unverified |
+| AI-004 | Personality | Personality AI client and personality controller | JWT guards, account eligibility, independent source consent, revoke propagation, cache/vector invalidation, account lifecycle | OPEN overall — Package 5 PASS (bounded product acceptance): user-confirmed live Mobile behavior shows combined eligible sources, independent revocation, and suggestions using only the source whose consent remains active. Technical limitations remain: physical Redis/Qdrant cleanup not independently proven; Refresh/Revocation Race/TOCTOU not stress-tested; independent Tier-C validation for BFI-29 is not claimed; broader account lifecycle acceptance remains separate |
 | AI-005 | Assistant analysis | /api/assistant/analyze | SOURCE GAP — AssistantClientService is unregistered and has no product call-site; Python analyze endpoint exists but real product flow is unproven. Handler auth/ownership controls are not evidenced. | SOURCE GAP |
 | AI-006 | Assistant advice | /api/assistant/advice/:userId | PARTIAL — real NestJS GET /ai-assistant/advice uses JwtAuthGuard and JWT-derived userId; AiAssistantService builds advice from problem, phase and guidance services. Python /api/assistant/advice endpoint is not connected through the unreferenced AssistantClientService; output quality is not runtime-validated. | PARTIAL |
 | AI-007 | AI feedback | /feedback/train_incremental | PARTIAL — real NestJS feedback creation, BullMQ processing, image feedback and admin training paths exist. Both queue processors wrap feedback in {feedback: ...} while Python expects FeedbackRequest directly; the train_conversion job also has an incompatible {feedbacks, timestamp} shape. Explicit training consent, revocation and data provenance are not evidenced. | PARTIAL |
@@ -1530,3 +1530,27 @@ These test batches do not establish live MySQL/Redis/Qdrant acceptance, deployed
 - تست‌های ۴۲گانه و ۳۲گانه دو batch مستقل‌اند؛ تعداد آن‌ها به‌عنوان تعداد تست یکتا با هم جمع نمی‌شود.
 - AI-004 خارج از شناسه‌ها و محدوده بسته ۱ است و وضعیت مستقل خودش را حفظ می‌کند.
 - این بسته‌بندی به معنی Release-1 یا Full Acceptance کل محصول نیست و وضعیت بسته‌های دیگر را تغییر نمی‌دهد.
+
+
+<!-- PACKAGE-5-PERSONALITY-MATCHING-CONSENT-CLOSURE-2026-12-25 -->
+## بسته ۵ — Personality و Matching Consent — 2026-12-25
+
+**وضعیت بسته: PASS با محدودیت فنی ثبت‌شده.**
+
+**دامنه پذیرش محصولی:** مدیریت مستقل رضایت منبع شخصیت و اثر آن بر پیشنهادهای Matching.
+
+**شواهد محصولی ثبت‌شده (تأیید زنده کاربر در Mobile):**
+- در صورت واجد شرایط بودن و فعال بودن هر دو منبع برای زوج، توضیح تطبیق هر دو منبع شخصیت را نشان می‌دهد.
+- لغو رضایت یک منبع، رضایت منبع دیگر را لغو نمی‌کند.
+- پس از لغو یک منبع، پیشنهادها فقط بر اساس منبعی که رضایت آن همچنان فعال است نمایش داده می‌شوند؛ اثر منبع لغوشده در خروجی قابل مشاهده Matching اعمال نمی‌شود.
+- مسیر مصرف خروجی در اپ Mobile به‌صورت زنده مشاهده و تأیید شده است.
+- پذیرش BFI-29 برای کاربرد محصولی Matching بر مبنای معیارهای محصولی تأییدشده توسط مالک محصول است؛ این تصمیم ادعای اعتبارسنجی علمی مستقل Tier-C یا کاربرد بالینی نیست.
+
+**محدودیت‌های فنی ثبت‌شده و خارج از محدوده بستن این بسته:**
+- پاک‌سازی فیزیکی و عملیاتی تمام داده‌ها/Vectorهای مرتبط در Redis و Qdrant در این پذیرش زنده به‌صورت مستقل اثبات نشده است؛ پذیرش این بسته بر بی‌اثر شدن منبع لغوشده در خروجی Matching متمرکز است.
+- آزمون سنگین هم‌زمانی Refresh و Revocation و تضمین کامل رفع Race/TOCTOU انجام نشده و به‌عنوان ریسک فنی باقی می‌ماند. اصلاحات سنگین آن فعلاً خارج از محدوده بسته ۵ است.
+- اعتبارسنجی مستقل Tier-C برای BFI-29 ادعا نمی‌شود؛ استفاده محصولی آن تابع معیارهای مصوب مالک محصول است.
+
+**مرز شواهد:** این ثبت، رفتار محصولی زنده و استقلال رضایت‌ها را می‌پذیرد؛ به معنی اثبات حذف فیزیکی همه نسخه‌های داده، حل قطعی Race/TOCTOU، اعتبارسنجی علمی مستقل، یا تأیید کامل همه الزامات کلی AI-004 و AI-001 نیست. در این به‌روزرسانی تست جدیدی اجرا نشده است.
+
+**تصمیم:** بسته ۵ در دامنه پذیرش محصولی فوق **PASS / COMPLETE با محدودیت فنی ثبت‌شده** است. موارد فنی باقی‌مانده به‌عنوان ریسک/کار مستقل باقی می‌مانند و مانع بسته‌شدن این دامنه محصولی نیستند.
