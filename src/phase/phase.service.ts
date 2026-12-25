@@ -109,7 +109,30 @@ export class PhaseService {
     );
     const usedFeatures = new Set(nonConversationEvents.map((e) => e.type));
     const featureDiversity = Math.min(usedFeatures.size / 10, 1) * 100;
-    const slope = await this.metricsService.getEngagementSlope(userId);
+    const slopeRows = await this.eventRepo.query(
+      `SELECT
+         SUM(CASE WHEN createdAt >= NOW() - INTERVAL 7 DAY THEN 1 ELSE 0 END) AS recent,
+         SUM(CASE
+           WHEN createdAt >= NOW() - INTERVAL 14 DAY
+            AND createdAt < NOW() - INTERVAL 7 DAY
+           THEN 1 ELSE 0
+         END) AS previous
+       FROM user_events
+       WHERE userId = ?
+         AND type NOT IN (?, ?)`,
+      [userId, EventType.MATCH, EventType.MESSAGE_SENT],
+    );
+    const recentEvents = Number(slopeRows[0]?.recent ?? 0);
+    const previousEvents = Number(slopeRows[0]?.previous ?? 0);
+    const slope =
+      previousEvents === 0
+        ? recentEvents > 0
+          ? 1
+          : 0.5
+        : Math.min(
+            Math.max(Math.round((recentEvents / previousEvents) * 50) / 100, 0),
+            1,
+          );
     const guidanceRaw = await this.redis.get(`guidance:completion:${userId}`);
     const guidanceCompletion = guidanceRaw ? parseFloat(guidanceRaw) : 0;
 
