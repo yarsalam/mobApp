@@ -137,7 +137,7 @@ export class PaywallDecisionService {
     const hasQualifiedConversation =
       phase.phase === 'cold' &&
       user?.isCompleted === true &&
-      (await this.phaseService.hasQualifiedConversation(userId));
+      phase.qualifiedConversationHistory === true;
 
     return {
       phase: phase.phase,
