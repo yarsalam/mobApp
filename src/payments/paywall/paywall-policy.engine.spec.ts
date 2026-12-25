@@ -1,0 +1,75 @@
+import { evaluatePaywallPolicy, PaywallContext } from './paywall-policy.engine';
+
+describe('evaluatePaywallPolicy', () => {
+  const base: PaywallContext = {
+    phase: 'cold',
+    trustScore: 70,
+    deviceRisk: 10,
+    credits: 0,
+    vip: false,
+    coldFreeEligible: true,
+    coldFreeMessagesRemaining: 3,
+  };
+
+  it('allows at most the available cold-return quota', () => {
+    expect(evaluatePaywallPolicy(base)).toMatchObject({
+      allowed: true,
+      reason: 'cold_phase_trusted',
+      consumeCredits: false,
+    });
+  });
+
+  it('requires credits after the three-message quota is exhausted', () => {
+    expect(
+      evaluatePaywallPolicy({ ...base, coldFreeMessagesRemaining: 0 }),
+    ).toMatchObject({
+      allowed: false,
+      denyReason: 'credits_required',
+      consumeCredits: false,
+    });
+  });
+
+  it('does not grant cold free messages without a qualified two-way conversation', () => {
+    expect(
+      evaluatePaywallPolicy({ ...base, coldFreeEligible: false }),
+    ).toMatchObject({
+      allowed: false,
+      denyReason: 'credits_required',
+    });
+  });
+
+  it('does not grant free messages to incomplete or otherwise ineligible profiles', () => {
+    expect(
+      evaluatePaywallPolicy({ ...base, coldFreeEligible: false }),
+    ).toMatchObject({ allowed: false, denyReason: 'credits_required' });
+  });
+
+  it('uses credits outside cold phase', () => {
+    expect(
+      evaluatePaywallPolicy({ ...base, phase: 'warm', credits: 2 }),
+    ).toMatchObject({
+      allowed: true,
+      reason: 'credits_available',
+      consumeCredits: true,
+    });
+  });
+
+  it('keeps the high device-risk block above VIP', () => {
+    expect(
+      evaluatePaywallPolicy({ ...base, vip: true, deviceRisk: 90 }),
+    ).toMatchObject({
+      allowed: false,
+      denyReason: 'high_device_risk',
+    });
+  });
+
+  it('keeps VIP free when device risk is not high', () => {
+    expect(
+      evaluatePaywallPolicy({ ...base, vip: true }),
+    ).toMatchObject({
+      allowed: true,
+      reason: 'vip',
+      consumeCredits: false,
+    });
+  });
+});
