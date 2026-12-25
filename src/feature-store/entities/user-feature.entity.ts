@@ -9,13 +9,24 @@ export class UserFeatureSnapshot {
   personalitySignalEligible?: boolean;
 
   /** Runtime provenance; text estimates are explicitly non-calibrated. */
-  personalitySignalType?: 'tier_c' | 'text_estimate_uncalibrated' | null;
+  personalitySignalType?: 'tier_c' | 'text_estimate_uncalibrated' | 'combined' | null;
 
   /** Current text-analysis consent epoch; used to prevent stale signal reuse. */
   personalitySignalConsentEpoch?: string | null;
 
   /** Axes with accepted evidence; text comparisons use only shared axes. */
   personalitySignalDimensions?: string[];
+
+  /** Runtime-only questionnaire signal, independently gated for both users. */
+  personalityQuestionnaireSignalEligible?: boolean;
+  personalityQuestionnaireVector?: number[];
+  personalityQuestionnaireDimensions?: string[];
+
+  /** Runtime-only text signal, independently gated for both users. */
+  personalityTextSignalEligible?: boolean;
+  personalityTextVector?: number[];
+  personalityTextDimensions?: string[];
+  personalityTextSignalConsentEpoch?: string | null;
 
   @PrimaryColumn()
   userId: number;
