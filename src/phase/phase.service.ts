@@ -98,47 +98,34 @@ export class PhaseService {
     const cached = await this.redis.get(cacheKey);
     if (cached) return parseFloat(cached);
 
-    const [events, interactions, messages] = await Promise.all([
-      this.eventRepo.find({ where: { userId }, take: 100 }),
-      // FIX: sender relation با nested where — TypeORM این را درست resolve می‌کند
-      this.interactionRepo.find({
-        where: { sender: { id: userId } },
-        take: 500,
-      }),
-      // FIX: from_id و created_at در Message entity صریح تعریف شده‌اند — درست است
-      this.messageRepo.find({
-        where: { from_id: userId },
-        order: { created_at: 'DESC' },
-        take: 200,
-        select: { content: true },
-      }),
-    ]);
-
-    const usedFeatures = new Set(events.map((e) => e.type));
-    const featureDiversity = Math.min(usedFeatures.size / 10, 1) * 100;
-
-    const likes = interactions.filter((i) => i.type === 'like').length;
-    const matchCount = await this.eventRepo.count({
-      where: { userId, type: EventType.MATCH },
+    const events = await this.eventRepo.find({
+      where: { userId },
+      take: 200,
+      order: { createdAt: 'DESC' },
     });
-    const likeToMatchRate = likes > 0 ? (matchCount / likes) * 100 : 0;
 
-    const messageDepth = this.calculateMessageDepth(messages);
+    // Match و پیام از امتیاز یادگیری حذف شده‌اند؛ تعامل زوج فقط در
+    // qualifiedConversationCount و فقط یک بار در Phase محاسبه می‌شود.
+    const nonConversationEvents = events.filter(
+      (event) =>
+        event.type !== EventType.MATCH &&
+        event.type !== EventType.MESSAGE_SENT,
+    );
+    const usedFeatures = new Set(nonConversationEvents.map((e) => e.type));
+    const featureDiversity = Math.min(usedFeatures.size / 10, 1) * 100;
     const slope = await this.metricsService.getEngagementSlope(userId);
-
     const guidanceRaw = await this.redis.get(`guidance:completion:${userId}`);
     const guidanceCompletion = guidanceRaw ? parseFloat(guidanceRaw) : 0;
 
+    // نرمال‌سازی وزن‌های باقی‌مانده به بازه ۰ تا ۱۰۰
     const learningScore =
-      featureDiversity * 0.25 +
-      likeToMatchRate * 0.25 +
-      messageDepth * 0.2 +
-      guidanceCompletion * 0.2 +
-      slope * 100 * 0.1;
+      (featureDiversity * 0.25 +
+        guidanceCompletion * 0.2 +
+        slope * 100 * 0.1) /
+      0.55;
 
     const result = Math.round(learningScore * 100) / 100;
     await this.redis.set(cacheKey, result.toString(), 'EX', 600);
-
     return result;
   }
 
@@ -158,6 +145,94 @@ export class PhaseService {
     const diversityRatio = uniqueMessages.size / contents.length;
 
     return Math.min((avgLength / 100) * diversityRatio * 100, 100);
+  }
+
+  /**
+   * یک گفت‌وگوی واجد شرایط: پس از Match، حداقل سه پیام واقعی و
+   * حداقل یک پیام از هر دو طرف. پیام یک‌طرفه یا Match بدون گفتگو شمرده نمی‌شود.
+   */
+  async getQualifiedConversationCount(
+    userId: number,
+    activeSince?: Date,
+  ): Promise<number> {
+    const matchEvents = await this.eventRepo.find({
+      where: { userId, type: EventType.MATCH },
+      order: { createdAt: 'DESC' },
+      take: 2000,
+    });
+
+    const latestMatchByPair = new Map<string, { targetId: number; matchedAt: Date }>();
+    for (const event of matchEvents) {
+      const targetId = Number(event.targetUserId);
+      if (!targetId || targetId === userId) continue;
+      const low = Math.min(userId, targetId);
+      const high = Math.max(userId, targetId);
+      const key = `${low}:${high}`;
+      if (!latestMatchByPair.has(key)) {
+        latestMatchByPair.set(key, { targetId, matchedAt: event.createdAt });
+      }
+    }
+
+    let qualified = 0;
+    for (const { targetId, matchedAt } of latestMatchByPair.values()) {
+      const rows = await this.messageRepo
+        .createQueryBuilder('m')
+        .select('m.from_id', 'senderId')
+        .addSelect('COUNT(*)', 'messageCount')
+        .addSelect('MAX(m.created_at)', 'lastMessageAt')
+        .where(
+          '((m.from_id = :userId AND m.to_id = :targetId) OR (m.from_id = :targetId AND m.to_id = :userId))',
+          { userId, targetId },
+        )
+        .andWhere('m.created_at >= :matchedAt', { matchedAt })
+        .groupBy('m.from_id')
+        .getRawMany<{ senderId: string | number; messageCount: string | number; lastMessageAt: Date }>();
+
+      const total = rows.reduce((sum, row) => sum + Number(row.messageCount), 0);
+      const bothReplied = rows.some((row) => Number(row.senderId) === userId) &&
+        rows.some((row) => Number(row.senderId) === targetId);
+      const lastMessageAt = rows.reduce<Date | null>((latest, row) => {
+        const value = new Date(row.lastMessageAt);
+        return !latest || value > latest ? value : latest;
+      }, null);
+
+      if (
+        total >= 3 &&
+        bothReplied &&
+        (!activeSince || (lastMessageAt !== null && lastMessageAt >= activeSince))
+      ) {
+        qualified += 1;
+      }
+    }
+    return qualified;
+  }
+
+  async hasQualifiedConversation(userId: number): Promise<boolean> {
+    return (await this.getQualifiedConversationCount(userId)) > 0;
+  }
+
+  private async armColdReturnQuota(userId: number): Promise<void> {
+    const now = new Date();
+    const startedAt = now.toISOString().slice(0, 19).replace('T', ' ');
+    const expiresAt = new Date(now.getTime() + 30 * 86400000)
+      .toISOString()
+      .slice(0, 19)
+      .replace('T', ' ');
+    await this.userRepo.query(
+      `UPDATE \`user\`
+       SET metadata = JSON_SET(
+         COALESCE(metadata, JSON_OBJECT()),
+         '$.paywallColdQuota',
+         JSON_OBJECT('startedAt', ?, 'expiresAt', ?, 'used', 0)
+       )
+       WHERE id = ?
+         AND isCompleted = 1
+         AND (
+           JSON_EXTRACT(metadata, '$.paywallColdQuota.expiresAt') IS NULL
+           OR CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.paywallColdQuota.expiresAt')) AS DATETIME) <= ?
+         )`,
+      [startedAt, expiresAt, userId, startedAt],
+    );
   }
 
   // ─── Phase Calculation ────────────────────────────────────────────────────
@@ -180,9 +255,12 @@ export class PhaseService {
         : 0;
 
       // ادغام همه metrics در یک object
+      const sevenDaysAgo = new Date(Date.now() - 7 * 86400000);
+      const qualifiedConversations7d =
+        await this.getQualifiedConversationCount(userId, sevenDaysAgo);
       const baseMetrics = {
-        matches7d: raw7d.matches7d ?? 0,
-        messages7d: raw7d.messages7d ?? extraMetrics.messages7d ?? 0,
+        matches7d: qualifiedConversations7d,
+        messages7d: 0,
         views7d: raw7d.views7d ?? extraMetrics.views7d ?? 0,
         likes7d: raw7d.likes7d ?? 0,
         boostUsed7d: raw7d.boostUsed7d ?? extraMetrics.boostUsed7d ?? 0,
@@ -199,11 +277,9 @@ export class PhaseService {
           this.getSentimentScore(userId),
         ]);
 
-      const qualityMultiplier = this.calculateQualityMultiplier(baseMetrics);
-      const effectiveMatches =
-        baseMetrics.matches7d * qualityMultiplier.likeQuality;
-      const effectiveMessages =
-        baseMetrics.messages7d * qualityMultiplier.messageQuality;
+      // فقط گفت‌وگوی واجد شرایط امتیاز تعامل می‌گیرد؛ پیام خام جداگانه شمرده نمی‌شود.
+      const effectiveMatches = baseMetrics.matches7d;
+      const effectiveMessages = 0;
 
       const score =
         effectiveMatches * weights.matches +
@@ -225,6 +301,7 @@ export class PhaseService {
 
       let record = await this.repo.findOne({ where: { userId } });
       if (!record) record = this.repo.create({ userId });
+      const previousPhase = record.phase;
 
       record.score = safeScore;
       record.phase = phase;
@@ -235,6 +312,18 @@ export class PhaseService {
 
       await this.featureStore.syncPhaseScore(userId, phase, safeScore);
       await this.userRepo.update(userId, { phase: phase as any });
+
+      // سهمیه فقط هنگام بازگشت واقعی از warm/hot به cold و پس از
+      // داشتن حداقل یک گفت‌وگوی واجد شرایط فعال می‌شود.
+      if (
+        previousPhase &&
+        previousPhase !== 'cold' &&
+        phase === 'cold' &&
+        user?.isCompleted &&
+        (await this.hasQualifiedConversation(userId))
+      ) {
+        await this.armColdReturnQuota(userId);
+      }
       return saved;
     } catch (error) {
       this.logger.error(
