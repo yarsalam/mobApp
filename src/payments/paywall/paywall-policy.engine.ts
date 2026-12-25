@@ -27,6 +27,10 @@ export interface PaywallContext {
   credits: number;
   /** آیا اشتراک VIP فعال دارد؟ */
   vip: boolean;
+  /** آیا کاربر پروفایل کامل و سابقه گفت‌وگوی دوطرفه واجد شرایط دارد؟ */
+  coldFreeEligible?: boolean;
+  /** پیام رایگان باقی‌مانده در چرخه بازگشت به Cold */
+  coldFreeMessagesRemaining?: number;
 }
 
 export type DenyReason = 'high_device_risk' | 'credits_required';
@@ -82,7 +86,9 @@ export function evaluatePaywallPolicy(ctx: PaywallContext): PolicyResult {
   if (
     ctx.phase === 'cold' &&
     ctx.trustScore >= COLD_FREE_MIN_TRUST &&
-    ctx.deviceRisk <= COLD_FREE_MAX_DEVICE_RISK
+    ctx.deviceRisk <= COLD_FREE_MAX_DEVICE_RISK &&
+    ctx.coldFreeEligible === true &&
+    (ctx.coldFreeMessagesRemaining ?? 0) > 0
   ) {
     return {
       allowed: true,
