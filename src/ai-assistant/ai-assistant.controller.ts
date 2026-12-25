@@ -14,6 +14,7 @@ import { IcebreakersDto } from './dto/icebreakers.dto';
 import { GetUser } from 'src/auth/decorator/get-user/get-user.decorator';
 import { StartConversationDto } from './dto/start-conversation.dto';
 import { SuggestReplyDto } from './dto/suggest-reply.dto';
+import { RewriteMessageDto } from './dto/rewrite-message.dto';
 
 /**
  * همه endpointها با JwtAuthGuard محافظت می‌شوند.
@@ -106,6 +107,19 @@ export class AiAssistantController {
     @Body() dto: IcebreakersDto,
   ) {
     return this.assistant.getIcebreakers(userId, dto.targetUserId);
+  }
+
+  /** POST /ai-assistant/rewrite-message — returns a draft, never sends it. */
+  @Post('rewrite-message')
+  async rewriteMessage(
+    @GetUser('id') userId: number,
+    @Body() body: RewriteMessageDto,
+  ) {
+    return this.assistant.rewriteMessage(
+      userId,
+      body.targetUserId,
+      body.message,
+    );
   }
 
   /**
