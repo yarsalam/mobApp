@@ -23,6 +23,7 @@ import { ModerationModule } from '../moderation/moderation.module';
 
 import { AiAssistantController } from './ai-assistant.controller';
 import { AiAssistantService } from './ai-assistant.service';
+import { AiProductFeaturesService } from './ai-product-features.service';
 import { AssistantConversation } from './entities/assistant-conversation.entity';
 import { AssistantMessage } from './entities/assistant-message.entity';
 import { ProfileVisitor } from 'src/profile-visitors/entities/profile-visitor.entity';
@@ -70,6 +71,7 @@ import { OpenRouterClientService } from './llm/openrouter-client.service';
   controllers: [AiAssistantController],
   providers: [
     AiAssistantService,
+    AiProductFeaturesService,
     ProblemDetectorService,
     GuidanceGeneratorService,
     PhaseOptimizerService,
