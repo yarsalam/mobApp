@@ -71,6 +71,8 @@ class ModerationEngine:
 
     def __init__(self):
         self._cache: Dict[str, Dict] = {}
+        self._exemplar_embeddings: List[List[float]] | None = None
+        self._exemplar_embeddings_lock = asyncio.Lock()
 
     # ── API عمومی ──────────────────────────────────────────────────────────────
 
@@ -143,14 +145,30 @@ class ModerationEngine:
     async def _semantic_check(self, text: str) -> Dict:
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
-                # embedding متن ورودی
-                r = await client.post(
+                text_request = client.post(
                     f"{EMBEDDING_SERVICE_URL}/embed",
                     json={"text": text},
                     headers=EMBEDDING_INTERNAL_HEADERS,
                 )
-                r.raise_for_status()
-                text_payload = r.json()
+
+                # The input embedding and fixed exemplar batch are independent.
+                # Populate the exemplar cache once, while keeping failures retryable.
+                async with self._exemplar_embeddings_lock:
+                    if self._exemplar_embeddings is None:
+                        text_response, batch_response = await asyncio.gather(
+                            text_request,
+                            client.post(
+                                f"{EMBEDDING_SERVICE_URL}/embed/batch",
+                                json={"texts": _BANNED_EXEMPLARS},
+                                headers=EMBEDDING_INTERNAL_HEADERS,
+                            ),
+                        )
+                    else:
+                        text_response = await text_request
+                        batch_response = None
+
+                text_response.raise_for_status()
+                text_payload = text_response.json()
                 text_emb = text_payload.get("embedding") if isinstance(text_payload, dict) else None
                 if not isinstance(text_emb, list) or not text_emb:
                     raise ValueError("embedding service returned an invalid text vector")
@@ -162,57 +180,63 @@ class ModerationEngine:
                     raise ValueError("embedding service returned non-finite text vector values")
                 text_emb = [float(value) for value in text_emb]
 
-                # embedding همه exemplarها به صورت batch
-                r_batch = await client.post(
-                    f"{EMBEDDING_SERVICE_URL}/embed/batch",
-                    json={"texts": _BANNED_EXEMPLARS},
-                    headers=EMBEDDING_INTERNAL_HEADERS,
-                )
-                r_batch.raise_for_status()
-                batch_payload = r_batch.json()
-                exemplar_embs = batch_payload.get("embeddings") if isinstance(batch_payload, dict) else None
-                if not isinstance(exemplar_embs, list) or len(exemplar_embs) != len(_BANNED_EXEMPLARS):
-                    raise ValueError("embedding service returned an incomplete exemplar batch")
+                if batch_response is not None:
+                    batch_response.raise_for_status()
+                    batch_payload = batch_response.json()
+                    raw_embeddings = batch_payload.get("embeddings") if isinstance(batch_payload, dict) else None
+                    if not isinstance(raw_embeddings, list) or len(raw_embeddings) != len(_BANNED_EXEMPLARS):
+                        raise ValueError("embedding service returned an incomplete exemplar batch")
 
-                validated_exemplars = []
-                for ex_emb in exemplar_embs:
-                    if not isinstance(ex_emb, list) or len(ex_emb) != len(text_emb):
-                        raise ValueError("embedding service returned an incompatible exemplar vector")
-                    if any(
-                        isinstance(value, bool) or not isinstance(value, (int, float))
-                        or not math.isfinite(float(value))
-                        for value in ex_emb
-                    ):
-                        raise ValueError("embedding service returned non-finite exemplar vector values")
-                    validated_exemplars.append([float(value) for value in ex_emb])
+                    validated_exemplars: List[List[float]] = []
+                    for embedding in raw_embeddings:
+                        if not isinstance(embedding, list) or len(embedding) != len(text_emb):
+                            raise ValueError("embedding service returned an incompatible exemplar vector")
+                        if any(
+                            isinstance(value, bool) or not isinstance(value, (int, float))
+                            or not math.isfinite(float(value))
+                            for value in embedding
+                        ):
+                            raise ValueError("embedding service returned non-finite exemplar vector values")
+                        validated_exemplars.append([float(value) for value in embedding])
 
-                # بررسی similarity با همه exemplarها؛ هر پاسخ ناقص/نامعتبر fail-closed است.
-                max_sim = 0.0
-                matched_exemplar = None
+                    self._exemplar_embeddings = validated_exemplars
 
-                for exemplar, ex_emb in zip(_BANNED_EXEMPLARS, validated_exemplars):
-                    r_sim = await client.post(
+                exemplar_embs = self._exemplar_embeddings
+                if exemplar_embs is None or any(len(vector) != len(text_emb) for vector in exemplar_embs):
+                    raise ValueError("cached exemplar vector dimension does not match text vector")
+
+                # All five independent comparisons run concurrently. Every result
+                # is still validated; any failed/invalid comparison fails closed.
+                similarity_responses = await asyncio.gather(*[
+                    client.post(
                         f"{EMBEDDING_SERVICE_URL}/similarity",
                         json={"vector_a": text_emb, "vector_b": ex_emb},
                         headers=EMBEDDING_INTERNAL_HEADERS,
                     )
-                    r_sim.raise_for_status()
-                    similarity_payload = r_sim.json()
-                    sim = similarity_payload.get("similarity") if isinstance(similarity_payload, dict) else None
+                    for ex_emb in exemplar_embs
+                ])
+                similarities = []
+                for response in similarity_responses:
+                    response.raise_for_status()
+                    payload = response.json()
+                    similarity = payload.get("similarity") if isinstance(payload, dict) else None
                     if (
-                        isinstance(sim, bool)
-                        or not isinstance(sim, (int, float))
-                        or not math.isfinite(float(sim))
-                        or float(sim) < -1.0
-                        or float(sim) > 1.0
+                        isinstance(similarity, bool)
+                        or not isinstance(similarity, (int, float))
+                        or not math.isfinite(float(similarity))
+                        or float(similarity) < -1.0
+                        or float(similarity) > 1.0
                     ):
                         raise ValueError("embedding service returned an invalid similarity")
-                    sim = float(sim)
-                    if sim > max_sim:
-                        max_sim = sim
-                        matched_exemplar = exemplar
+                    similarities.append(float(similarity))
 
-                if max_sim >= SEMANTIC_THRESHOLD:
+                max_sim = max(similarities, default=0.0)
+                matched_exemplar = (
+                    _BANNED_EXEMPLARS[similarities.index(max_sim)]
+                    if similarities and max_sim > 0
+                    else None
+                )
+        if max_sim >= SEMANTIC_THRESHOLD:
                     return {
                         "allowed": False,
                         "reason": "semantic_violation",
