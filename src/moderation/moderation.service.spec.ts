@@ -23,6 +23,21 @@ function makeQueryBuilder(rows: any[] = []) {
   return builder;
 }
 
+async function withModerationUrl<T>(run: () => Promise<T>): Promise<T> {
+  const previousUrl = process.env.AI_MODERATION_URL;
+  process.env.AI_MODERATION_URL = 'http://moderation.test';
+
+  try {
+    return await run();
+  } finally {
+    if (previousUrl === undefined) {
+      delete process.env.AI_MODERATION_URL;
+    } else {
+      process.env.AI_MODERATION_URL = previousUrl;
+    }
+  }
+}
+
 function makeService(options: any = {}) {
   const userRepo: any = {
     findOne: jest.fn(async () => options.user ?? {
@@ -535,62 +550,67 @@ describe('ModerationService queue retry contracts', () => {
   });
 
   it('enqueues an AI failure using the original operationId', async () => {
-    const httpService = {
-      post: jest.fn(() =>
-        throwError(() => new Error('AI service unavailable')),
-      ),
-    };
+    await withModerationUrl(async () => {
+      const httpService = {
+        post: jest.fn(() =>
+          throwError(() => new Error('AI service unavailable')),
+        ),
+      };
 
-    const h = makeService({ httpService });
+      const h = makeService({ httpService });
 
-    const result = await h.service.moderateMessage(
-      'hello there',
-      42,
-      99,
-      undefined,
-      false,
-      'ai-failure-operation-001',
-      'commit',
-    );
+      const result = await h.service.moderateMessage(
+        'hello there',
+        42,
+        99,
+        undefined,
+        false,
+        'ai-failure-operation-001',
+        'commit',
+      );
 
-    expect(result.flags).toContain('moderation_unavailable');
-    expect(httpService.post).toHaveBeenCalledTimes(1);
-    expect(h.moderationQueue.add).toHaveBeenCalledTimes(1);
+      expect(result.flags).toContain('moderation_unavailable');
+      expect(httpService.post).toHaveBeenCalledTimes(1);
+      expect(h.moderationQueue.add).toHaveBeenCalledTimes(1);
 
-    const [, payload] = h.moderationQueue.add.mock.calls[0];
+      const [, payload] = h.moderationQueue.add.mock.calls[0];
 
-    expect(payload.operationId).toBe('ai-failure-operation-001');
-    expect(payload.senderId).toBe(42);
-    expect(payload.receiverId).toBe(99);
+      expect(payload.operationId).toBe('ai-failure-operation-001');
+      expect(payload.senderId).toBe(42);
+      expect(payload.receiverId).toBe(99);
+    });
   });
 
   it('returns fallback moderation when queue enqueue fails', async () => {
-    const moderationQueue = {
-      add: jest.fn(async () => {
-        throw new Error('Redis queue unavailable');
-      }),
-    };
+    await withModerationUrl(async () => {
+      const moderationQueue = {
+        add: jest.fn(async () => {
+          throw new Error('Redis queue unavailable');
+        }),
+      };
 
-    const httpService = {
-      post: jest.fn(() =>
-        throwError(() => new Error('AI service unavailable')),
-      ),
-    };
+      const httpService = {
+        post: jest.fn(() =>
+          throwError(() => new Error('AI service unavailable')),
+        ),
+      };
 
-    const h = makeService({ httpService, moderationQueue });
+      const h = makeService({ httpService, moderationQueue });
 
-    const result = await h.service.moderateMessage(
-      'hello there',
-      42,
-      99,
-      undefined,
-      false,
-      'queue-failure-operation-001',
-      'commit',
-    );
+      const result = await h.service.moderateMessage(
+        'hello there',
+        42,
+        99,
+        undefined,
+        false,
+        'queue-failure-operation-001',
+        'commit',
+      );
 
-    expect(moderationQueue.add).toHaveBeenCalledTimes(1);
-    expect(result.flags).toContain('moderation_unavailable');
-    expect(result.action).toBe('pending');
+      expect(httpService.post).toHaveBeenCalledTimes(1);
+      expect(moderationQueue.add).toHaveBeenCalledTimes(1);
+      expect(result.flags).toContain('moderation_unavailable');
+      expect(result.action).toBe('pending');
+    });
   });
 });
