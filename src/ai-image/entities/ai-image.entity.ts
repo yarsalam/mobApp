@@ -7,6 +7,7 @@ import {
 } from 'typeorm';
 
 @Entity('ai_image')
+@Index('uq_ai_image_user_image', ['userImageId'], { unique: true })
 export class AiImage {
   @PrimaryGeneratedColumn()
   id: number;
@@ -15,7 +16,6 @@ export class AiImage {
   @Column()
   userId: number;
 
-  @Index()
   @Column({ type: 'int', nullable: true })
   userImageId?: number;
 
