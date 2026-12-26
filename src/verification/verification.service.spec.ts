@@ -63,6 +63,54 @@ describe('VerificationService consent history', () => {
     expect(userEventService.getUserEvents).not.toHaveBeenCalled();
   });
 
+  it('requires a completed clear AI analysis for the approved main reference photo', async () => {
+    const userRepo = {
+      findOne: jest.fn().mockResolvedValue({
+        id: 42,
+        isFaceVerified: false,
+        userImages: [
+          {
+            id: 501,
+            isMain: true,
+            approved: true,
+            moderationStatus: 'approved',
+            aiAnalysisStatus: 'pending',
+            aiSafetyStatus: 'unknown',
+            path: '/private/42/800/photo.webp',
+          },
+        ],
+      }),
+    };
+    const redis = {
+      setIfAbsent: jest.fn(),
+      incr: jest.fn(),
+      expire: jest.fn(),
+    };
+    const httpService = { post: jest.fn() };
+    const userEventService = { log: jest.fn() };
+    const service = new VerificationService(
+      userRepo as any,
+      httpService as any,
+      redis as any,
+      userEventService as any,
+      {} as any,
+    );
+
+    const result = await service.requestVerification(
+      42,
+      {
+        buffer: Buffer.from('synthetic-selfie'),
+        mimetype: 'image/jpeg',
+      } as Express.Multer.File,
+      true,
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain('عکس اصلی تأییدشده');
+    expect(redis.setIfAbsent).not.toHaveBeenCalled();
+    expect(httpService.post).not.toHaveBeenCalled();
+  });
+
   it('does not impose a latest-100-events limit on historical consent', async () => {
     const { service, queryBuilder, userEventService } = createService({
       id: 1,
