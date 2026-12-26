@@ -212,39 +212,44 @@ export class VerificationService {
         throw new Error('Invalid face verification confidence');
       }
 
-      if (result.verified) {
-        /*
-         * فقط درخواست اول که isFaceVerified=false را تغییر می‌دهد،
-         * پاداش Trust می‌گیرد. درخواست‌های هم‌زمان هم پاداش تکراری
-         * دریافت نمی‌کنند.
-         */
-        const updateResult = await this.userRepo
-          .createQueryBuilder()
-          .update(User)
-          .set({
-            isFaceVerified: true,
-            faceVerifiedAt: new Date(),
-            trustScore: () => 'LEAST(100, COALESCE(trustScore, 50) + 15)',
-          })
-          .where('id = :userId', { userId })
-          .andWhere('isFaceVerified = :verified', { verified: false })
-          .execute();
+      const attemptId = uuidv4();
+      let verificationUpdated = false;
 
-        if (updateResult.affected) {
-          await this.queueUpdate(userId);
+      // Persist the verification decision and its audit/outbox event atomically.
+      await this.userRepo.manager.transaction(async (manager) => {
+        if (result.verified) {
+          const updateResult = await manager
+            .getRepository(User)
+            .createQueryBuilder()
+            .update(User)
+            .set({
+              isFaceVerified: true,
+              faceVerifiedAt: new Date(),
+              trustScore: () => 'LEAST(100, COALESCE(trustScore, 50) + 15)',
+            })
+            .where('id = :userId', { userId })
+            .andWhere('isFaceVerified = :verified', { verified: false })
+            .execute();
+          verificationUpdated = Boolean(updateResult.affected);
         }
-      }
 
-      await this.userEventService.log({
-        userId,
-        type: EventType.FACE_VERIFICATION_RESULT,
-        metadata: {
-          verified: result.verified,
-          confidence,
-          purpose: 'face-similarity-only-no-identity-or-liveness-claim',
-          source,
-        },
+        await this.userEventService.logWithManager(manager, {
+          userId,
+          type: EventType.FACE_VERIFICATION_RESULT,
+          idempotencyKey: `face-verification-result:${attemptId}`,
+          metadata: {
+            attemptId,
+            verified: result.verified,
+            confidence,
+            purpose: 'face-similarity-only-no-identity-or-liveness-claim',
+            source,
+          },
+        });
       });
+
+      if (verificationUpdated) {
+        await this.queueUpdate(userId);
+      }
 
       return {
         success: true,
