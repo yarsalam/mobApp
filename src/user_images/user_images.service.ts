@@ -137,6 +137,15 @@ export class UserImageService {
       return true;
     }
 
+    // A public image must have a completed AI safety result. A flagged result
+    // is visible only after an audited Admin override approved moderation.
+    if (
+      image.aiAnalysisStatus !== 'completed' ||
+      !['clear', 'flagged'].includes(image.aiSafetyStatus ?? '')
+    ) {
+      return false;
+    }
+
     const block = await this.blockRepository.findOne({
       where: [
         {
@@ -468,6 +477,8 @@ export class UserImageService {
               user: { id: userId },
               approved: true,
               moderationStatus: 'approved',
+              aiAnalysisStatus: 'completed',
+              aiSafetyStatus: 'clear',
             },
           });
 
@@ -573,6 +584,8 @@ export class UserImageService {
           user: { id: userId },
           approved: true,
           moderationStatus: 'approved',
+          aiAnalysisStatus: 'completed',
+          aiSafetyStatus: 'clear',
         },
       });
 
