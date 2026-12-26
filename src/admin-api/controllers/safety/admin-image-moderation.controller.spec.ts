@@ -160,9 +160,9 @@ describe('AdminImageModerationController', () => {
   it('approves with the verified admin actor ID', async () => {
     service.approve.mockResolvedValue({ success: true } as any);
 
-    await controller.approveImage(10, 20, request(7));
+    await controller.approveImage(10, 20, {}, request(7));
 
-    expect(service.approve).toHaveBeenCalledWith(20, 10, 7);
+    expect(service.approve).toHaveBeenCalledWith(20, 10, 7, undefined);
   });
 
   it('requires a verified admin actor before rejecting', () => {
