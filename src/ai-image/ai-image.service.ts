@@ -43,10 +43,23 @@ export class AiImageService {
     }
 
     const jobId = `ai-image-${dto.userImageId}`;
+    const recordUploadEvent = () =>
+      this.userEventService.log({
+        userId: dto.userId,
+        type: EventType.AI_IMAGE_UPLOADED,
+        idempotencyKey: `ai-image-upload:${dto.userImageId}`,
+        metadata: {
+          imageId: dto.userImageId,
+          filename: dto.filename,
+          analysisStatus: 'queued',
+        },
+      });
+
     const existingJob = await this.queue.getJob(jobId);
     if (existingJob) {
       const state = await existingJob.getState();
       if (['waiting', 'active', 'delayed', 'prioritized', 'waiting-children'].includes(state)) {
+        await recordUploadEvent();
         return saved;
       }
       await existingJob.remove();
@@ -64,16 +77,7 @@ export class AiImageService {
           removeOnFail: true,
         },
       );
-      await this.userEventService.log({
-        userId: dto.userId,
-        type: EventType.AI_IMAGE_UPLOADED,
-        idempotencyKey: `ai-image-upload:${dto.userImageId}`,
-        metadata: {
-          imageId: dto.userImageId,
-          filename: dto.filename,
-          analysisStatus: 'queued',
-        },
-      });
+      await recordUploadEvent();
     } catch (error) {
       this.logger.error(
         `Could not enqueue image analysis for image ${dto.userImageId}`,
