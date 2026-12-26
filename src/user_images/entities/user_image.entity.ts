@@ -10,19 +10,19 @@ import { User } from 'src/users/entities/user.entity';
 import { ImageVisibility } from '../enums/image-visibility.enum';
 import { UserImageSelectedUser } from './user-image-selected-user.entity';
 
-@Entity('user_images') // نام جدول جدید
+@Entity('user_images')
 export class UserImage {
   @PrimaryGeneratedColumn()
   id: number;
 
   @Column({ type: 'varchar', length: 255 })
-  filename: string; // نام فایل اصلی تصویر
+  filename: string;
 
   @Column({ type: 'varchar', length: 255 })
-  path: string; // مسیر کامل فایل در سرور
+  path: string;
 
   @Column({ type: 'varchar', length: 255 })
-  url: string; // URL عمومی که برای دسترسی به تصویر استفاده می‌شود
+  url: string;
 
   @Column({
     type: 'enum',
@@ -35,7 +35,7 @@ export class UserImage {
   selectedUsers: UserImageSelectedUser[];
 
   @Column({ type: 'boolean', default: false })
-  approved: boolean; // تایید شده بودن تصویر یا خیر
+  approved: boolean;
 
   @ManyToOne(() => User, (user) => user.userImages, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
@@ -65,6 +65,18 @@ export class UserImage {
     default: 'pending',
   })
   moderationStatus: string;
+
+  @Column({ type: 'varchar', length: 20, default: 'pending' })
+  aiAnalysisStatus: 'pending' | 'processing' | 'completed' | 'failed';
+
+  @Column({ type: 'varchar', length: 20, default: 'unknown' })
+  aiSafetyStatus: 'unknown' | 'clear' | 'flagged' | 'unavailable';
+
+  @Column({ type: 'json', nullable: true })
+  aiAnalysisResult?: Record<string, any> | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  aiAnalyzedAt?: Date | null;
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   created_at: Date;
