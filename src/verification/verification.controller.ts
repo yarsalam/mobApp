@@ -14,7 +14,7 @@ import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { VerificationService } from './verification.service';
 
 type AuthenticatedRequest = {
-  user?: { sub?: number | string };
+  user?: { id?: number | string; sub?: number | string };
 };
 
 @Controller('verification')
@@ -24,7 +24,7 @@ export class VerificationController {
 
   @Get('status')
   getStatus(@Req() request: AuthenticatedRequest) {
-    const userId = Number(request.user?.sub);
+    const userId = Number(request.user?.id ?? request.user?.sub);
     if (!Number.isSafeInteger(userId) || userId <= 0) {
       throw new BadRequestException('شناسه کاربر معتبر نیست');
     }
@@ -48,7 +48,7 @@ export class VerificationController {
     @UploadedFile() selfie: Express.Multer.File,
     @Body('consent') consent: string | boolean,
   ) {
-    const userId = Number(request.user?.sub);
+    const userId = Number(request.user?.id ?? request.user?.sub);
     if (!Number.isSafeInteger(userId) || userId <= 0) {
       throw new BadRequestException('شناسه کاربر معتبر نیست');
     }
