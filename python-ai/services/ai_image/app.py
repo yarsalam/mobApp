@@ -93,6 +93,15 @@ async def analyze_image(file: UploadFile = File(...)):
 
 @app.get("/health")
 async def health():
+    try:
+        _get_nsfw_detector()
+    except Exception as exc:
+        logger.exception("AI image safety model is not ready")
+        raise HTTPException(
+            status_code=503,
+            detail="Image safety model unavailable",
+        ) from exc
+
     return {
         "status": "healthy",
         "service": "ai_image",
