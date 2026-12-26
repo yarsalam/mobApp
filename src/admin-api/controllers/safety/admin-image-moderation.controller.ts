@@ -89,6 +89,23 @@ export class AdminImageModerationController {
     return new StreamableFile(createReadStream(filePath));
   }
 
+  @Post('users/:id/images/:imageId/requeue')
+  requeueImage(
+    @Param('id', ParseIntPipe) ownerId: number,
+    @Param('imageId', ParseIntPipe) imageId: number,
+    @Req() request: AdminActorRequest,
+  ) {
+    const adminId = request.adminActorId;
+    if (
+      typeof adminId !== 'number' ||
+      !Number.isSafeInteger(adminId) ||
+      adminId <= 0
+    ) {
+      throw new BadRequestException('Verified admin actor is required');
+    }
+    return this.moderationService.requeue(imageId, ownerId, adminId);
+  }
+
   @Post('users/:id/images/:imageId/approve')
   approveImage(
     @Param('id', ParseIntPipe) ownerId: number,
