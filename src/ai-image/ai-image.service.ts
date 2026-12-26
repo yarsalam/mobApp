@@ -58,7 +58,7 @@ export class AiImageService {
     const existingJob = await this.queue.getJob(jobId);
     if (existingJob) {
       const state = await existingJob.getState();
-      if (['waiting', 'active', 'delayed', 'prioritized', 'waiting-children'].includes(state)) {
+      if (['waiting', 'active', 'delayed', 'prioritized', 'paused', 'waiting-children'].includes(state)) {
         await recordUploadEvent();
         return saved;
       }
