@@ -59,6 +59,29 @@ describe('PROFILE-PRIVACY-014..016 — moderation and image visibility', () => {
     );
   });
 
+  it('findAllUsersExceptMe only joins public images with completed AI safety', async () => {
+    const qb = makeQueryBuilder([]);
+    const repo: any = {
+      createQueryBuilder: jest.fn(() => qb),
+    };
+
+    const service = new UserFilterService(repo);
+    await service.findAllUsersExceptMe(10);
+
+    expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
+      'user.userImages',
+      'images',
+      expect.stringContaining('images.aiAnalysisStatus = :aiAnalysisStatus'),
+      expect.objectContaining({
+        visibility: 'public',
+        approved: true,
+        moderationStatus: 'approved',
+        aiAnalysisStatus: 'completed',
+        aiSafetyStatuses: ['clear', 'flagged'],
+      }),
+    );
+  });
+
   it('015 — Explore query joins only images approved by moderation and AI safety', async () => {
     const qb = makeQueryBuilder([]);
     const repo: any = {
