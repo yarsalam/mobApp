@@ -8,7 +8,15 @@ from fastapi.testclient import TestClient
 IMAGE_SERVICE_PATH = Path(__file__).resolve().parents[1] / "services" / "ai_image"
 sys.path.insert(0, str(IMAGE_SERVICE_PATH))
 
-import app as image_app  # noqa: E402
+import importlib.util  # noqa: E402
+
+_image_spec = importlib.util.spec_from_file_location(
+    "ai_image_app_package7",
+    IMAGE_SERVICE_PATH / "app.py",
+)
+image_app = importlib.util.module_from_spec(_image_spec)
+sys.modules[_image_spec.name] = image_app
+_image_spec.loader.exec_module(image_app)
 
 
 class AiImageSafetyContractTests(unittest.TestCase):
