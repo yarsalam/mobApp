@@ -12,6 +12,8 @@ describe('AdminApiVerificationController', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    service.hasConsent.mockResolvedValue(true);
+    service.requestVerification.mockResolvedValue({ success: true, verified: false });
     controller = new AdminApiVerificationController(service as any);
   });
 
