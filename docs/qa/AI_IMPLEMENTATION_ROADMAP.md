@@ -1067,3 +1067,27 @@ The Acceptance Ledger is the detailed evidence source. The Coverage Matrix and A
 **مرز شواهد:** این ثبت، رفتار محصولی زنده و استقلال رضایت‌ها را می‌پذیرد؛ به معنی اثبات حذف فیزیکی همه نسخه‌های داده، حل قطعی Race/TOCTOU، اعتبارسنجی علمی مستقل، یا تأیید کامل همه الزامات کلی AI-004 و AI-001 نیست. در این به‌روزرسانی تست جدیدی اجرا نشده است.
 
 **تصمیم:** بسته ۵ در دامنه پذیرش محصولی فوق **PASS / COMPLETE با محدودیت فنی ثبت‌شده** است. موارد فنی باقی‌مانده به‌عنوان ریسک/کار مستقل باقی می‌مانند و مانع بسته‌شدن این دامنه محصولی نیستند.
+
+
+<!-- PACKAGE-6-EXECUTION-UPDATE-2026-12-26 -->
+## Package 6 — bounded implementation and regression update — 2026-12-26
+
+### Published source state
+- Backend feature commit: `9e3013705c66c7d3772d6ea1aaf0f7f598d73415`; merged to `main` through PR #48 (merge commit `0e1f1259d4cf225b8239a0fb7d8da58e1745ce53`).
+- Moderation fix head: `8528b8d07d6c2f589ee6e4ff117e90674fff2ad9`; integrated into the Backend feature branch through PR #47 (merge commit `7673c5537ea2c79a5816200205d21f11330bc27d`).
+- Mobile feature commit: `98cca992f2d7ec26dc97714b36ccc552a8c136eb`; merged to Mobile `main` through PR #30 (merge commit `d1e3fc6e7916feb0a2a322cf712d1e1f2e105fcc`).
+
+### Bounded regression evidence recorded
+- Python moderation tests: 11/11 PASS.
+- Backend moderation service Jest tests: 22/22 PASS.
+- Feed scoring Jest tests: 4/4 PASS.
+- Backend TypeScript build typecheck (`npx tsc --noEmit --incremental false -p tsconfig.build.json`): PASS.
+- `git diff --check`: PASS on the reviewed changes before publication.
+
+### Acceptance boundary and remaining work
+- These are bounded Python/Backend unit or static checks; they do not prove deployed moderation allow/block behavior, full message send/edit E2E, Mobile end-to-end consumption, or release workflow success. No successful CI/APK workflow run is recorded by this evidence.
+- AI-005 remains SOURCE GAP; an integrated self-analysis consumer and its provenance/ownership/consent contract are not established.
+- AI-006 remains PARTIAL; prior service tests and published Mobile contracts do not replace deployed JWT ownership, cross-user denial, provider-down runtime, persistence, and full Mobile E2E acceptance.
+- AI-023 remains OPEN; a complete self-profile analysis flow with evidence, uncertainty, consent, insufficient-data behavior, and verified optional rewrite is not established.
+- AI-028 remains PARTIAL at most: the normal chat rewrite path exists, but the second Moderation correction consumer and its independent consumer-level acceptance are not proven by the tests listed above.
+- Package 6 remains **IN PROGRESS**. No Release-1, full acceptance, or package closure is implied. Do not rerun prior PASS checks without a relevant source/environment change.
