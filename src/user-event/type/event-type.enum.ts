@@ -63,6 +63,8 @@ export enum EventType {
   AI_IMAGE_GENERATED = 'ai_image_generated',
   AI_FEEDBACK_SUBMITTED = 'ai_feedback_submitted',
   AI_IMAGE_UPLOADED = 'ai_image_upload',
+  FACE_VERIFICATION_CONSENT = 'face_verification_consent',
+  FACE_VERIFICATION_RESULT = 'face_verification_result',
 
   // 🟡 Notification
   NOTIFICATION_OPENED = 'notification_opened',
