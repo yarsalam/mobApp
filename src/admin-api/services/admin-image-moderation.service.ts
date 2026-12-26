@@ -6,6 +6,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { UserImage } from '../../user_images/entities/user_image.entity';
+import { ImageVisibility } from '../../user_images/enums/image-visibility.enum';
 import { UserImageModerationAudit } from '../entities/user-image-moderation-audit.entity';
 import { AiImageService } from 'src/ai-image/ai-image.service';
 
@@ -174,6 +175,8 @@ export class AdminImageModerationService {
       current.aiAnalysisResult = null;
       current.aiAnalyzedAt = null;
       current.aiQualityScore = null;
+      current.faceCount = null;
+      current.visibility = ImageVisibility.PRIVATE;
       current.approved = false;
       current.moderationStatus = 'pending';
       current.isMain = false;
