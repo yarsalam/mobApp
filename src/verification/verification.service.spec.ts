@@ -8,7 +8,7 @@ describe('VerificationService consent history', () => {
       select: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
-      getOne: jest.fn().mockResolvedValue(matchingEvent),
+      getOne: jest.fn<() => Promise<{ id: number } | null>>().mockResolvedValue(matchingEvent),
     };
     const userEventService = {
       getUserEvents: jest.fn(),
