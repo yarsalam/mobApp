@@ -118,13 +118,6 @@ export class UserImageService {
     viewerId: number,
   ): Promise<boolean> {
     if (
-      image.approved !== true ||
-      image.moderationStatus !== 'approved'
-    ) {
-      return false;
-    }
-
-    if (
       !Number.isSafeInteger(ownerId) ||
       ownerId <= 0 ||
       !Number.isSafeInteger(viewerId) ||
@@ -133,8 +126,17 @@ export class UserImageService {
       return false;
     }
 
+    // The owner can inspect their own pending or flagged upload. Public access
+    // remains gated by moderation and completed AI safety analysis.
     if (ownerId === viewerId) {
       return true;
+    }
+
+    if (
+      image.approved !== true ||
+      image.moderationStatus !== 'approved'
+    ) {
+      return false;
     }
 
     // A public image must have a completed AI safety result. A flagged result
