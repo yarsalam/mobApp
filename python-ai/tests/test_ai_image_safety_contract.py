@@ -19,14 +19,14 @@ class AiImageSafetyContractTests(unittest.TestCase):
     def test_analyze_returns_persistable_clean_result(self):
         with patch.object(image_app.exif_cleaner, "clean", return_value=b"clean"):
             with patch.object(
-                image_app.nsfw_detector,
-                "predict",
-                return_value={
+                image_app,
+                "nsfw_detector",
+                type("FakeDetector", (), {"predict": lambda self, data: {
                     "is_nsfw": False,
                     "confidence": 0.0,
                     "threshold": 0.6,
                     "matched_classes": [],
-                },
+                }})(),
             ):
                 with patch.object(
                     image_app.analyzer_worker,
@@ -58,14 +58,14 @@ class AiImageSafetyContractTests(unittest.TestCase):
     def test_analyze_flags_nsfw_without_running_face_analysis(self):
         with patch.object(image_app.exif_cleaner, "clean", return_value=b"clean"):
             with patch.object(
-                image_app.nsfw_detector,
-                "predict",
-                return_value={
+                image_app,
+                "nsfw_detector",
+                type("FakeDetector", (), {"predict": lambda self, data: {
                     "is_nsfw": True,
                     "confidence": 0.98,
                     "threshold": 0.6,
                     "matched_classes": ["FEMALE_BREAST_EXPOSED"],
-                },
+                }})(),
             ):
                 with patch.object(image_app.analyzer_worker, "analyze") as analyze:
                     response = self.client.post(
@@ -81,9 +81,9 @@ class AiImageSafetyContractTests(unittest.TestCase):
     def test_analyze_fails_closed_when_nsfw_service_is_unavailable(self):
         with patch.object(image_app.exif_cleaner, "clean", return_value=b"clean"):
             with patch.object(
-                image_app.nsfw_detector,
-                "predict",
-                side_effect=RuntimeError("model unavailable"),
+                image_app,
+                "nsfw_detector",
+                type("FailingDetector", (), {"predict": lambda self, data: (_ for _ in ()).throw(RuntimeError("model unavailable"))})(),
             ):
                 response = self.client.post(
                     "/image/analyze",
