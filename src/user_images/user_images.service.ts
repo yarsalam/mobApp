@@ -59,6 +59,8 @@ export class UserImageService {
       url: dto.url,
       approved: false,
       moderationStatus: 'pending',
+      aiAnalysisStatus: 'pending',
+      aiSafetyStatus: 'unknown',
       isMain: false,
       visibility: ImageVisibility.PRIVATE,
       user,
