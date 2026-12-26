@@ -34,6 +34,7 @@ export class VerificationService {
     selfieFile: Express.Multer.File,
     consentGranted: boolean,
     source: 'mobile' | 'admin' = 'mobile',
+    adminId?: number,
   ): Promise<{
     success: boolean;
     verified?: boolean;
@@ -135,17 +136,19 @@ export class VerificationService {
         throw new ServiceUnavailableException('محدودکننده درخواست تأیید در دسترس نیست');
       }
 
-      await this.userEventService.log({
-        userId,
-        type: EventType.FACE_VERIFICATION_CONSENT,
-        idempotencyKey: `face-verification-consent:${userId}:${day}`,
-        metadata: {
-          consent: true,
-          version: 'face-verification-v1',
-          purpose: 'compare-selfie-with-approved-main-profile-photo',
-          source,
-        },
-      });
+      if (source === 'mobile') {
+        await this.userEventService.log({
+          userId,
+          type: EventType.FACE_VERIFICATION_CONSENT,
+          idempotencyKey: `face-verification-consent:${userId}:${day}`,
+          metadata: {
+            consent: true,
+            version: 'face-verification-v1',
+            purpose: 'compare-selfie-with-approved-main-profile-photo',
+            source,
+          },
+        });
+      }
 
       selfiePath = path.join('/tmp', `selfie_${uuidv4()}.jpg`);
 
@@ -243,6 +246,7 @@ export class VerificationService {
             confidence,
             purpose: 'face-similarity-only-no-identity-or-liveness-claim',
             source,
+            ...(source === 'admin' && adminId ? { adminId } : {}),
           },
         });
       });
