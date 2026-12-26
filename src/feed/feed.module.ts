@@ -1,6 +1,7 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from '../users/entities/user.entity';
+import { ModerationPenaltyState } from '../moderation/entities/moderation-penalty-state.entity';
 import { PhaseModule } from '../phase/phase.module';
 import { SuggestionModule } from '../suggestion/suggestion.module';
 import { UserEventModule } from '../user-event/user-event.module';
@@ -23,7 +24,7 @@ import { FeedController } from './feed.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([User, ModerationPenaltyState]),
     PhaseModule,
     SuggestionModule,
     UserEventModule,

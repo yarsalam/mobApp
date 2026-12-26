@@ -54,9 +54,31 @@ export class DevicePhoneService {
     });
   }
 
-  async countUniqueDevices(phone: string) {
-    return this.repo.count({
-      where: { phone },
-    });
+  async countUniqueDevices(phone: string): Promise<number> {
+    const row = await this.repo
+      .createQueryBuilder('devicePhone')
+      .innerJoin('devicePhone.device', 'device')
+      .select(
+        'COUNT(DISTINCT COALESCE(device.deviceId, CAST(device.id AS CHAR)))',
+        'count',
+      )
+      .where('devicePhone.phone = :phone', { phone })
+      .getRawOne<{ count: string | number }>();
+    return Number(row?.count ?? 0);
+  }
+
+  /**
+   * یک deviceId فیزیکی ممکن است برای هر حساب یک UserDevice row داشته باشد.
+   * برای کشف ساخت حساب‌های متعدد روی همان دستگاه، شماره‌ها را در تمام rowها
+   * با deviceId یکسان تجمیع می‌کنیم، نه فقط روی یک row کاربر.
+   */
+  async countUniquePhonesByDeviceId(deviceId: string): Promise<number> {
+    const row = await this.repo
+      .createQueryBuilder('devicePhone')
+      .innerJoin('devicePhone.device', 'device')
+      .select('COUNT(DISTINCT devicePhone.phone)', 'count')
+      .where('device.deviceId = :deviceId', { deviceId })
+      .getRawOne<{ count: string | number }>();
+    return Number(row?.count ?? 0);
   }
 }

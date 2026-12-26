@@ -18,7 +18,7 @@ import {
 } from 'src/notification/entities/notification.entity';
 import { GroupedMessageDto } from './dto/grouped-message.dto';
 import { User } from 'src/users/entities/user.entity';
-import { UserImageAccessService } from 'src/user_images/access/user-image-access.service';
+import { getUserAvatar } from 'src/helpers/user-query.helper';
 import { formatToJalali } from 'src/helpers/date.utils';
 import { UserEventService } from 'src/user-event/user-event.service';
 import { ModerationService } from 'src/moderation/moderation.service';
@@ -56,7 +56,6 @@ export class MessageService {
     private readonly featureStore: FeatureStoreService,
     private readonly relationStatus: RelationStatusService,
     private readonly personalityService: PersonalityService,
-    private readonly userImageAccessService: UserImageAccessService,
   ) {}
 
   async sendMessage(fromUserId: number, dto: CreateMessageDto) {
@@ -86,15 +85,13 @@ export class MessageService {
       throw new ForbiddenException('کاربر شما را بلاک کرده است');
     }
 
-    const { operationId, ...messageData } = dto;
-
     const moderationResult = await this.moderationService.moderateMessage(
       dto.content,
       fromUserId,
       dto.to_id,
       undefined,
       dto.acceptModerationWarning === true,
-      operationId,
+      dto.operationId,
       'commit',
     );
 
@@ -142,6 +139,7 @@ export class MessageService {
     }
 
     let isFree = false;
+    let usedColdFreeQuota = false;
 
     try {
       const decision = await this.paywallDecisionService.checkAndConsume(
@@ -150,8 +148,8 @@ export class MessageService {
         'send_message',
       );
 
-      isFree =
-        decision.reason === 'vip' || decision.reason === 'cold_phase_trusted';
+      usedColdFreeQuota = decision.reason === 'cold_phase_trusted';
+      isFree = decision.reason === 'vip' || usedColdFreeQuota;
     } catch (error) {
       if (error instanceof PaywallException) {
         throw error;
@@ -160,18 +158,49 @@ export class MessageService {
       throw new Error('خطا در بررسی دسترسی ارسال پیام');
     }
 
+    const {
+      acceptModerationWarning: _acceptModerationWarning,
+      operationId: _operationId,
+      ...messageDto
+    } = dto;
+
     const message = this.messageRepo.create({
-      ...messageData,
+      ...messageDto,
       from_id: fromUserId,
       is_free: isFree,
       moderationStatus:
         moderationResult.severity === 'low' ? 'approved' : 'flagged',
     });
 
-    const saved = await this.messageRepo.save(message);
-    // تحلیل اختیاری پیام‌ها فقط در صورت رضایت فعال انجام می‌شود.
-    // خود PersonalityService پیام‌های متعلق به فرستنده و حذف‌نشده را می‌خواند.
-    void this.personalityService.updateFromMessages(fromUserId).catch(() => {});
+    let saved: Message;
+    try {
+      saved = await this.messageRepo.save(message);
+    } catch (error) {
+      // اگر ذخیره پیام شکست خورد، رزرو سهمیه آزادسازی شود.
+      if (usedColdFreeQuota) {
+        await this.paywallDecisionService
+          .releaseColdFreeMessage(fromUserId)
+          .catch((releaseError) =>
+            this.logger.error(
+              'Failed to release cold free-message reservation',
+              releaseError,
+            ),
+          );
+      }
+      throw error;
+    }
+    // 📊 آپدیت Personality
+    void this.messageRepo
+      .find({
+        where: { from_id: fromUserId },
+        order: { created_at: 'DESC' },
+        take: 20,
+      })
+      .then((recentMessages) => {
+        this.personalityService
+          .updateFromMessages(fromUserId)
+          .catch(() => {});
+      });
     // Room name normalized
     const room = ChatGateway.getRoomName(saved.from_id, saved.to_id);
     this.chatGateway.emitNewMessage(room, saved);
@@ -266,28 +295,7 @@ export class MessageService {
     });
     if (!message) throw new NotFoundException();
     message.deleted_from = true;
-    message.deleted_to = true;
     return this.messageRepo.save(message);
-  }
-
-  private async getAuthorizedAvatar(
-    owner: User,
-    ownerId: number,
-    viewerId: number,
-  ): Promise<string> {
-    const visibleImages =
-      await this.userImageAccessService.filterVisibleImages(
-        owner.userImages ?? [],
-        ownerId,
-        viewerId,
-      );
-    const avatar =
-      visibleImages.find((image) => image.isMain) ?? visibleImages[0];
-
-    return avatar?.url ??
-      (owner.gender === 'women'
-        ? '/images/defaults/avatar-woman.jpg'
-        : '/images/defaults/avatar-man.jpg');
   }
 
   async getSentGroupedByUser(userId: number): Promise<GroupedMessageDto[]> {
@@ -318,7 +326,7 @@ export class MessageService {
       const targetStatus = userStatusMap.get(toId);
 
       const flags = this.getUserFlagsSync(targetStatus);
-      const avatar = await this.getAuthorizedAvatar(userMessages[0].to, toId, userId);
+      const avatar = getUserAvatar(userMessages[0].to);
 
       if (freeMessages.length > 0 && lastFreeMessage) {
         const { date, time } = formatToJalali(lastFreeMessage.created_at);
@@ -388,7 +396,7 @@ export class MessageService {
       const targetStatus = userStatusMap.get(fromId);
 
       const flags = this.getUserFlagsSync(targetStatus);
-      const avatar = await this.getAuthorizedAvatar(userMessages[0].from, fromId, userId);
+      const avatar = getUserAvatar(userMessages[0].from);
 
       if (freeMessages.length > 0 && lastFreeMessage) {
         const { date, time } = formatToJalali(lastFreeMessage.created_at);
@@ -614,7 +622,7 @@ export class MessageService {
       ),
       this.messageRepo.update(
         { from_id: userId, deleted_from: false },
-        { deleted_from: true, deleted_to: true },
+        { deleted_from: true },
       ),
     ]);
     return { success: true };
@@ -628,7 +636,7 @@ export class MessageService {
       ),
       this.messageRepo.update(
         { from_id: userId, to_id: targetUserId, deleted_from: false },
-        { deleted_from: true, deleted_to: true },
+        { deleted_from: true },
       ),
     ]);
     return { success: true };
@@ -639,6 +647,7 @@ export class MessageService {
       where: {
         id: messageId,
         from_id: userId,
+        read_at: IsNull(),
       },
     });
 
@@ -649,7 +658,6 @@ export class MessageService {
     }
 
     message.deleted_from = true;
-    message.deleted_to = true;
     await this.messageRepo.save(message);
 
     // لاگ رویداد

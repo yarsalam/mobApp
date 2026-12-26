@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { User } from 'src/users/entities/user.entity';
-import { Repository, MoreThan, LessThan } from 'typeorm';
+import { Repository, LessThan } from 'typeorm';
 import { PhaseService } from './phase.service';
 import { Cron } from '@nestjs/schedule';
 import { UserPhase } from './entities/user-phase.entity';
@@ -16,24 +16,21 @@ export class PhaseRecalcService {
   constructor(
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
-
     @InjectRepository(UserPhase)
     private readonly phaseRepo: Repository<UserPhase>,
-
     private readonly phaseService: PhaseService,
   ) {}
 
   @Cron('0 3 * * *')
   async recalcAllPhases() {
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000);
+    // کاربران فعالِ غیرفعال‌شده نیز باید محاسبه شوند تا فاز با غیبت افت کند.
+    // محدودکردن query به lastActive در ۳۰ روز اخیر، دقیقاً این کاربران را حذف می‌کرد.
     const users = await this.userRepo.find({
-      where: { lastActive: MoreThan(thirtyDaysAgo) },
+      where: { status: 'active' },
       select: ['id'],
     });
 
     this.logger.log(`Recalculating phases for ${users.length} active users`);
-
-    // پردازش Batch برای جلوگیری از N+1 و DB meltdown
     for (let i = 0; i < users.length; i += RECALC_CONCURRENCY) {
       const batch = users.slice(i, i + RECALC_CONCURRENCY);
       await Promise.allSettled(
@@ -49,12 +46,10 @@ export class PhaseRecalcService {
           }
         }),
       );
-      // مکث کوتاه بین batch‌ها
       if (i + RECALC_CONCURRENCY < users.length) {
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
     }
-
     this.logger.log('Phase recalculation complete');
   }
 
@@ -63,11 +58,9 @@ export class PhaseRecalcService {
     const inactiveUsers = await this.phaseRepo.find({
       where: { score: LessThan(10) },
     });
-
     this.logger.log(
       `Detecting churn for ${inactiveUsers.length} low-score users`,
     );
-
     for (let i = 0; i < inactiveUsers.length; i += RECALC_CONCURRENCY) {
       const batch = inactiveUsers.slice(i, i + RECALC_CONCURRENCY);
       await Promise.allSettled(

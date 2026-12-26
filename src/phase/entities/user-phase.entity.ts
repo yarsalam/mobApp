@@ -9,6 +9,9 @@ import {
 
 @Entity('user_phase')
 export class UserPhase {
+  /** Transient result from the current Phase calculation; not persisted. */
+  qualifiedConversationHistory?: boolean;
+
   @PrimaryGeneratedColumn()
   id: number;
 

@@ -19,6 +19,8 @@ volumes:
   moderation_models:
   verification_models:
   personality_models:
+    external: true
+    name: yarsalam-project_personality_models
   support_models:
   ml_models:
 
@@ -87,6 +89,7 @@ services:
       - ./public:/app/public:delegated
     env_file:
       - .env
+      - ../.secrets/admin-actor-hmac.env
     environment:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
@@ -133,6 +136,7 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - USE_BAILEYS=true
+      - HTTPS_PROXY=http://172.18.0.1:2082
     depends_on:
       - backend
       - redis
@@ -280,6 +284,7 @@ services:
     environment:
       - REDIS_URL=redis://redis:6379/0
       - MODEL_CACHE=/app/models
+      - EMBEDDING_INTERNAL_API_KEY=${EMBEDDING_INTERNAL_API_KEY:?Set EMBEDDING_INTERNAL_API_KEY}
     volumes:
       - assistant_models:/app/models
     depends_on:
@@ -306,6 +311,7 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - MODEL_CACHE=/app/models
+      - EMBEDDING_INTERNAL_API_KEY=${EMBEDDING_INTERNAL_API_KEY:?Set EMBEDDING_INTERNAL_API_KEY}
     volumes:
       - moderation_models:/app/models
     depends_on:
@@ -353,6 +359,9 @@ services:
       - MYSQL_PASSWORD=${MYSQL_PASSWORD:-apppassword}
       - MYSQL_DATABASE=${MYSQL_DATABASE:-yarsalam}
       - MODEL_NAME=/app/models/minilm-model
+      - MODEL_VERSION=${EMBEDDING_MODEL_VERSION:-minilm-local-v1}
+      - EMBEDDING_DIMENSION=384
+      - EMBEDDING_INTERNAL_API_KEY=${EMBEDDING_INTERNAL_API_KEY:?Set EMBEDDING_INTERNAL_API_KEY}
     volumes:
       - ./python-ai/services/embedded_ai/models/minilm-model:/app/models/minilm-model:ro 
     depends_on:
@@ -378,6 +387,8 @@ services:
       - REDIS_PORT=6379
       - MODEL_PATH=/app/models
       - EMBEDDING_SERVICE_URL=http://embedded_ai:8100
+      - ML_SERVICE_API_KEY=${ML_SERVICE_API_KEY:?Set ML_SERVICE_API_KEY}
+      - EMBEDDING_INTERNAL_API_KEY=${EMBEDDING_INTERNAL_API_KEY:?Set EMBEDDING_INTERNAL_API_KEY}
     volumes:
       - ml_models:/app/models
     depends_on:

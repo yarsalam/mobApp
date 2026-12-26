@@ -148,11 +148,7 @@ export class InteractionsService {
               metadata: { matchedWith: fromId, source: 'mutual_like' },
             }),
           ]);
-          await Promise.all([
-            this.phaseService.learnFromFeedback(fromId, 'match'),
-            this.phaseService.learnFromFeedback(toId, 'match'),
-            this.personalityService.learnFromMatch(fromId, toId),
-          ]);
+          await this.personalityService.learnFromMatch(fromId, toId);
 
           const [userPhase, candidatePhase] = await Promise.all([
             this.phaseService.get(fromId),
@@ -240,19 +236,8 @@ export class InteractionsService {
     });
   }
 
-		async canInteract(userId: number, targetUserId: number): Promise<boolean> {
-			// A user must never interact with their own account.
-			if (
-				!Number.isSafeInteger(userId) ||
-				!Number.isSafeInteger(targetUserId) ||
-				userId <= 0 ||
-				targetUserId <= 0 ||
-				userId === targetUserId
-			) {
-				return false;
-			}
-
-  const [fromUser, toUser, blockedIds, reverseBlocked] = await Promise.all([
+  async canInteract(userId: number, targetUserId: number): Promise<boolean> {
+    const [fromUser, toUser, blockedIds, reverseBlocked] = await Promise.all([
       this.userRepo.findOne({
         where: { id: userId },
         select: ['id', 'status'],
