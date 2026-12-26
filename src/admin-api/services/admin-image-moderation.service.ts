@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { UserImage } from '../../user_images/entities/user_image.entity';
 import { UserImageModerationAudit } from '../entities/user-image-moderation-audit.entity';
+import { AiImageService } from 'src/ai-image/ai-image.service';
 
 @Injectable()
 export class AdminImageModerationService {
@@ -14,6 +15,7 @@ export class AdminImageModerationService {
     private readonly dataSource: DataSource,
     @InjectRepository(UserImage)
     private readonly imageRepo: Repository<UserImage>,
+    private readonly aiImageService: AiImageService,
   ) {}
 
   private toSafeDto(image: UserImage) {
@@ -24,6 +26,17 @@ export class AdminImageModerationService {
       visibility: image.visibility,
       approved: image.approved,
       moderationStatus: image.moderationStatus,
+      aiAnalysisStatus: image.aiAnalysisStatus,
+      aiSafetyStatus: image.aiSafetyStatus,
+      aiQualityScore: image.aiQualityScore ?? null,
+      aiAnalyzedAt: image.aiAnalyzedAt ?? null,
+      aiSafetyDetails: image.aiAnalysisResult?.safety
+        ? {
+            confidence: image.aiAnalysisResult.safety.confidence ?? null,
+            threshold: image.aiAnalysisResult.safety.threshold ?? null,
+            matchedClasses: image.aiAnalysisResult.safety.matched_classes ?? [],
+          }
+        : null,
       isMain: image.isMain,
       createdAt: image.created_at,
       updatedAt: image.updated_at,
@@ -115,6 +128,67 @@ export class AdminImageModerationService {
     });
 
     return images.map((image) => this.toSafeDto(image));
+  }
+
+  async requeue(imageId: number, ownerUserId: number, adminId: number) {
+    if (
+      !Number.isSafeInteger(imageId) ||
+      imageId <= 0 ||
+      !Number.isSafeInteger(ownerUserId) ||
+      ownerUserId <= 0 ||
+      !Number.isSafeInteger(adminId) ||
+      adminId <= 0
+    ) {
+      throw new BadRequestException('Invalid requeue identifiers');
+    }
+
+    const image = await this.imageRepo.findOne({
+      where: { id: imageId, user: { id: ownerUserId } },
+      relations: ['user'],
+    });
+    if (!image) throw new NotFoundException('Image not found for this user');
+
+    await this.imageRepo.update(
+      { id: image.id },
+      {
+        aiAnalysisStatus: 'pending',
+        aiSafetyStatus: 'unknown',
+        aiAnalysisResult: null,
+        aiAnalyzedAt: null,
+        aiQualityScore: null,
+        approved: false,
+        moderationStatus: 'pending',
+        isMain: false,
+      },
+    );
+
+    try {
+      await this.aiImageService.upload({
+        userId: ownerUserId,
+        userImageId: image.id,
+        path: image.path,
+        filename: image.filename,
+        url: image.url,
+      });
+    } catch (error) {
+      await this.imageRepo.update(
+        { id: image.id },
+        {
+          aiAnalysisStatus: 'failed',
+          aiSafetyStatus: 'unavailable',
+          approved: false,
+          isMain: false,
+        },
+      );
+      throw error;
+    }
+
+    return {
+      success: true,
+      imageId: image.id,
+      ownerUserId,
+      aiAnalysisStatus: 'pending',
+    };
   }
 
   async approve(imageId: number, ownerUserId: number, adminId: number) {
