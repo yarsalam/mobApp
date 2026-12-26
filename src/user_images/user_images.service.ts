@@ -81,7 +81,7 @@ export class UserImageService {
       });
     } catch {
       await this.userImageRepository.update(
-        { id: savedImage.id, user: { id: user.id } },
+        { id: savedImage.id },
         {
           aiAnalysisStatus: 'failed',
           aiSafetyStatus: 'unavailable',
