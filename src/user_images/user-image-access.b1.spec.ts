@@ -106,8 +106,13 @@ describe('Image visibility B1 — protected image access', () => {
     };
   }
 
-  it('allows the owner to access their own approved private image', async () => {
-    const { service, blockRepository } = setup(ImageVisibility.PRIVATE);
+  it('allows the owner to access their own pending private upload', async () => {
+    const { service, blockRepository } = setup(ImageVisibility.PRIVATE, {
+      approved: false,
+      moderationStatus: 'pending',
+      aiAnalysisStatus: 'pending',
+      aiSafetyStatus: 'unknown',
+    });
     const cleanup = mockFileExists();
 
     const result = await service.getAuthorizedImagePath(
