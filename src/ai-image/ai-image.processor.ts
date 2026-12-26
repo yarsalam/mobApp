@@ -10,6 +10,7 @@ import { Repository } from 'typeorm';
 import * as fs from 'fs';
 import FormData from 'form-data';
 import { UserImage } from 'src/user_images/entities/user_image.entity';
+import { AiImage } from './entities/ai-image.entity';
 
 type ImageAnalysisResponse = {
   status: 'completed' | 'flagged';
@@ -35,6 +36,8 @@ export class AiImageProcessor extends WorkerHost {
   constructor(
     @InjectRepository(UserImage)
     private readonly userImageRepository: Repository<UserImage>,
+    @InjectRepository(AiImage)
+    private readonly aiImageRepository: Repository<AiImage>,
   ) {
     super();
   }
@@ -122,6 +125,42 @@ export class AiImageProcessor extends WorkerHost {
             : {}),
         },
       );
+
+      if (typeof data.quality_score === 'number') {
+        await this.aiImageRepository.update(
+          { id: image.id },
+          { qualityScore: data.quality_score },
+        );
+      }
+
+      // Preserve the existing incremental-feedback path, but never let a
+      // feedback provider outage invalidate a completed safety decision.
+      if (typeof data.quality_score === 'number' && process.env.PYTHON_AI_URL) {
+        try {
+          await axios.post(
+            `${process.env.PYTHON_AI_URL}/feedback/train_incremental`,
+            {
+              feedback: {
+                userId: image.userId,
+                feature: 'image',
+                feedbackType: 'implicit',
+                impactScore: data.quality_score,
+                value: { score: data.quality_score },
+                context: { imageId: image.userImageId },
+              },
+            },
+            { timeout: 3000 },
+          );
+        } catch (feedbackError) {
+          const feedbackMessage =
+            feedbackError instanceof Error
+              ? feedbackError.message
+              : String(feedbackError);
+          this.logger.warn(
+            `Image feedback update skipped for image ${image.userImageId}: ${feedbackMessage}`,
+          );
+        }
+      }
 
       this.logger.log(
         `Image analysis completed: imageId=${image.userImageId}, status=${data.status}`,
