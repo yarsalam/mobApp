@@ -6,7 +6,7 @@ import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import * as fs from 'fs';
 import * as path from 'path';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import FormData from 'form-data';
 import sharp from 'sharp';
 import { RedisService } from '../redis/redis.service';
@@ -45,7 +45,7 @@ export class VerificationService {
     message: string;
   }> {
     let selfiePath: string | undefined;
-    const attemptId = uuidv4();
+    const attemptId = randomUUID();
 
     try {
       if (consentGranted !== true) {
@@ -154,7 +154,7 @@ export class VerificationService {
         });
       }
 
-      selfiePath = path.join('/tmp', `selfie_${uuidv4()}.jpg`);
+      selfiePath = path.join('/tmp', `selfie_${randomUUID()}.jpg`);
 
       let normalizedSelfie: Buffer;
       let normalizedProfile: Buffer;
