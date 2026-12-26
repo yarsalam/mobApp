@@ -4,6 +4,9 @@ export class CreateAiImageDto {
   @IsInt()
   userId: number;
 
+  @IsInt()
+  userImageId: number;
+
   @IsString()
   path: string;
 
