@@ -103,7 +103,9 @@ export class VerificationService {
         (img) =>
           img.isMain &&
           img.approved === true &&
-          img.moderationStatus === 'approved',
+          img.moderationStatus === 'approved' &&
+          img.aiAnalysisStatus === 'completed' &&
+          img.aiSafetyStatus === 'clear',
       );
 
       if (!mainPhoto) {
