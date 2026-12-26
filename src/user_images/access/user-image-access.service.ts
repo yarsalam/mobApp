@@ -24,7 +24,9 @@ export class UserImageAccessService {
     return (
       image?.approved === true &&
       image?.moderationStatus === 'approved' &&
-      image?.visibility === ImageVisibility.PUBLIC
+      image?.visibility === ImageVisibility.PUBLIC &&
+      image?.aiAnalysisStatus === 'completed' &&
+      ['clear', 'flagged'].includes(image?.aiSafetyStatus ?? '')
     );
   }
 
@@ -51,6 +53,15 @@ export class UserImageAccessService {
 
     if (ownerId === viewerId) {
       return true;
+    }
+
+    // Public access requires completed AI analysis. A flagged result can only
+    // be exposed after the audited Admin override changes moderation to approved.
+    if (
+      image.aiAnalysisStatus !== 'completed' ||
+      !['clear', 'flagged'].includes(image.aiSafetyStatus ?? '')
+    ) {
+      return false;
     }
 
     const blocked = await this.blockRepository.findOne({
