@@ -12,6 +12,7 @@ import sharp from 'sharp';
 import { RedisService } from '../redis/redis.service';
 import { UserEventService } from '../user-event/user-event.service';
 import { EventType } from '../user-event/type/event-type.enum';
+import { PartitionedEvent } from '../user-event/entities/partitioned-event.entity';
 
 @Injectable()
 export class VerificationService {
@@ -23,6 +24,8 @@ export class VerificationService {
     private readonly httpService: HttpService,
     private readonly redis: RedisService,
     private readonly userEventService: UserEventService,
+    @InjectRepository(PartitionedEvent)
+    private readonly eventRepo: Repository<PartitionedEvent>,
   ) {}
 
   /**
@@ -345,13 +348,24 @@ export class VerificationService {
   }
 
   async hasConsent(userId: number): Promise<boolean> {
-    const events = await this.userEventService.getUserEvents(userId, { limit: 100 });
-    return events.some(
-      (event) =>
-        event.type === EventType.FACE_VERIFICATION_CONSENT &&
-        event.metadata?.consent === true &&
-        event.metadata?.version === 'face-verification-v1',
-    );
+    const consentEvent = await this.eventRepo
+      .createQueryBuilder('event')
+      .select('event.id')
+      .where('event.userId = :userId', { userId })
+      .andWhere('event.type = :type', {
+        type: EventType.FACE_VERIFICATION_CONSENT,
+      })
+      .andWhere(
+        "JSON_UNQUOTE(JSON_EXTRACT(event.metadata, '$.consent')) = :consent",
+        { consent: 'true' },
+      )
+      .andWhere(
+        "JSON_UNQUOTE(JSON_EXTRACT(event.metadata, '$.version')) = :version",
+        { version: 'face-verification-v1' },
+      )
+      .getOne();
+
+    return Boolean(consentEvent);
   }
 
   private getBadge(user: any): string | null {
