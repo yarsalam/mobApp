@@ -54,10 +54,10 @@ export class UserImage {
   engagementScore?: number;
 
   @Column({ type: 'float', nullable: true })
-  aiQualityScore?: number;
+  aiQualityScore?: number | null;
 
   @Column({ type: 'int', nullable: true })
-  faceCount?: number;
+  faceCount?: number | null;
 
   @Column({ type: 'float', nullable: true })
   smileScore?: number;
