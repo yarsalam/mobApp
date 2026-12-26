@@ -1,6 +1,5 @@
 import os
 import tempfile
-from nudenet import NudeDetector
 
 
 NSFW_CLASSES = {
@@ -16,6 +15,11 @@ NSFW_THRESHOLD = float(os.getenv("NSFW_CONFIDENCE_THRESHOLD", "0.60"))
 
 class NSFWDetector:
     def __init__(self):
+        # Load the optional ML dependency only when real inference is requested.
+        # Contract tests can import the API and inject a deterministic fake detector
+        # without downloading/loading the NudeNet model.
+        from nudenet import NudeDetector
+
         self.detector = NudeDetector()
 
     def predict(self, image_data: bytes) -> dict:
