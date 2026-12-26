@@ -21,6 +21,8 @@ describe('Image visibility B1 — protected image access', () => {
       blocked?: boolean;
       selected?: boolean;
       messageCounts?: number[];
+      aiAnalysisStatus?: 'pending' | 'processing' | 'completed' | 'failed';
+      aiSafetyStatus?: 'unknown' | 'clear' | 'flagged' | 'unavailable';
     } = {},
   ) {
     const image: any = {
@@ -32,6 +34,10 @@ describe('Image visibility B1 — protected image access', () => {
       user: { id: 10 },
       approved: options.approved ?? true,
       moderationStatus: options.moderationStatus ?? 'approved',
+      aiAnalysisStatus: options.aiAnalysisStatus ?? 'completed',
+      aiSafetyStatus: options.aiSafetyStatus ?? 'clear',
+      aiQualityScore: null,
+      aiAnalyzedAt: null,
       visibility,
     };
 
@@ -215,6 +221,41 @@ describe('Image visibility B1 — protected image access', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it('denies visitor access until AI analysis is complete and safe or explicitly overridden', async () => {
+    const pending = setup(ImageVisibility.PUBLIC, {
+      aiAnalysisStatus: 'pending',
+      aiSafetyStatus: 'unknown',
+    });
+
+    await expect(
+      pending.service.getAuthorizedImagePath(10, '800', 'photo.webp', 20),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const flagged = setup(ImageVisibility.PUBLIC, {
+      approved: false,
+      moderationStatus: 'flagged',
+      aiAnalysisStatus: 'completed',
+      aiSafetyStatus: 'flagged',
+    });
+
+    await expect(
+      flagged.service.getAuthorizedImagePath(10, '800', 'photo.webp', 20),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const adminOverridden = setup(ImageVisibility.PUBLIC, {
+      approved: true,
+      moderationStatus: 'approved',
+      aiAnalysisStatus: 'completed',
+      aiSafetyStatus: 'flagged',
+    });
+    const cleanup = mockFileExists();
+
+    await expect(
+      adminOverridden.service.getAuthorizedImagePath(10, '800', 'photo.webp', 20),
+    ).resolves.toContain('/private/user-images/10/800/photo.webp');
+    cleanup();
+  });
+
   it('rejects invalid size and path-like filenames', async () => {
     const { service } = setup(ImageVisibility.PUBLIC);
 
@@ -232,6 +273,8 @@ describe('Image visibility B1 — protected image access', () => {
     const { service, imageRepository } = setup(ImageVisibility.PRIVATE, {
       approved: false,
       moderationStatus: 'pending',
+      aiAnalysisStatus: 'pending',
+      aiSafetyStatus: 'unknown',
     });
 
     const result = await service.getImagesByUserId(10, 10);
@@ -250,6 +293,10 @@ describe('Image visibility B1 — protected image access', () => {
         visibility: ImageVisibility.PRIVATE,
         approved: false,
         moderationStatus: 'pending',
+        aiAnalysisStatus: 'pending',
+        aiSafetyStatus: 'unknown',
+        aiQualityScore: null,
+        aiAnalyzedAt: null,
       },
     ]);
 
