@@ -42,6 +42,7 @@ export class VerificationService {
     message: string;
   }> {
     let selfiePath: string | undefined;
+    const attemptId = uuidv4();
 
     try {
       if (consentGranted !== true) {
@@ -215,7 +216,6 @@ export class VerificationService {
         throw new Error('Invalid face verification confidence');
       }
 
-      const attemptId = uuidv4();
       let verificationUpdated = false;
 
       // Persist the verification decision and its audit/outbox event atomically.
@@ -274,10 +274,30 @@ export class VerificationService {
       if (
         error instanceof BadRequestException ||
         error instanceof NotFoundException ||
-        error instanceof TooManyRequestsException ||
-        error instanceof ServiceUnavailableException
+        error instanceof TooManyRequestsException
       ) {
         throw error;
+      }
+
+      // Record provider/rate-limit/audit failures without exposing internals.
+      try {
+        await this.userEventService.log({
+          userId,
+          type: EventType.FACE_VERIFICATION_RESULT,
+          idempotencyKey: `face-verification-result:${attemptId}`,
+          metadata: {
+            attemptId,
+            verified: false,
+            status: 'unavailable',
+            purpose: 'face-similarity-only-no-identity-or-liveness-claim',
+            source,
+            ...(source === 'admin' && adminId ? { adminId } : {}),
+          },
+        });
+      } catch (auditError) {
+        this.logger.warn(
+          `Could not persist failed face verification audit: ${auditError instanceof Error ? auditError.message : String(auditError)}`,
+        );
       }
 
       throw new ServiceUnavailableException(
