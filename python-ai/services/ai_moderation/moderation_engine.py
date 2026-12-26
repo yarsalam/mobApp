@@ -3,6 +3,7 @@ import hashlib
 import logging
 import math
 import os
+import re
 from typing import Dict, List
 
 import httpx
@@ -60,6 +61,43 @@ _BANNED_EXEMPLARS: List[str] = [
 
 SEMANTIC_THRESHOLD = 0.72
 MAX_TEXT_LENGTH = 2000
+\n# Explicit Persian profanity/insult phrases. Keep these phrase-based rather than
+# banning common words such as "مادر" or "دهان" in isolation.
+_PERSIAN_PROFANITY_PATTERNS: List[tuple[str, str]] = [
+    (r"ریدم\\s*دهنت", "persian_profanity"),
+    (r"مادر\\s*به\\s*خطا", "persian_insult"),
+    (r"حرومزاده", "persian_insult"),
+    (r"حرامزاده", "persian_insult"),
+    (r"بی\\s*شرف", "persian_insult"),
+    (r"بی\\s*ناموس", "persian_insult"),
+    (r"جنده", "persian_profanity"),
+    (r"کثافت", "persian_insult"),
+    (r"گوه", "persian_profanity"),
+    (r"کیر", "persian_profanity"),
+    (r"کسکش", "persian_profanity"),
+]
+
+
+def _normalize_persian_for_moderation(text: str) -> str:
+    """Normalize common Persian/Arabic variants and invisible separators."""
+    normalized = text.translate(str.maketrans({
+        "ي": "ی",
+        "ك": "ک",
+        "ۀ": "ه",
+        "ة": "ه",
+        "ؤ": "و",
+        "أ": "ا",
+        "إ": "ا",
+        "آ": "ا",
+        "\\u200c": " ",
+        "\\u200f": "",
+        "\\u200e": "",
+        "\\ufeff": "",
+    }))
+    normalized = re.sub(r"[\\s\\u064b-\\u065f\\u0670]+", " ", normalized)
+    return normalized.strip().lower()
+
+
 
 
 class ModerationEngine:
@@ -109,6 +147,17 @@ class ModerationEngine:
 
     def _rule_based_check(self, text: str) -> Dict:
         text_lower = text.lower()
+        normalized_text = _normalize_persian_for_moderation(text)
+
+        for pattern, reason in _PERSIAN_PROFANITY_PATTERNS:
+            if re.search(pattern, normalized_text):
+                return {
+                    "allowed": False,
+                    "reason": reason,
+                    "matched": pattern,
+                    "confidence": 1.0,
+                    "layer": "rule",
+                }
 
         for kw in _BANNED_KEYWORDS:
             if kw.lower() in text_lower:
