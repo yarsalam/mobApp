@@ -129,6 +129,7 @@ export class FeedAssemblerService {
   private scoreSuggestion(
     suggestion: EnrichedSuggestion,
     phase: FeedPhase['phase'],
+    activePenalty = 0,
   ): number {
     const score = this.getNormalizedSuggestionScore(suggestion);
 
@@ -147,6 +148,7 @@ export class FeedAssemblerService {
         trustMultiplier: suggestion.trustMultiplier,
         phase,
         boostActive: false,
+        activePenalty,
       },
       score,
     );
@@ -169,7 +171,10 @@ export class FeedAssemblerService {
 
     if (newIds.length === 0) return;
 
-    const users = await this.candidateService.getUsersByIds(newIds);
+    const [users, penaltiesByUserId] = await Promise.all([
+      this.candidateService.getUsersByIds(newIds),
+      this.candidateService.getActivePenaltiesByUserIds(newIds),
+    ]);
 
     for (const user of users) {
       if (user.gender !== targetGender) continue;
@@ -186,6 +191,7 @@ export class FeedAssemblerService {
         freshnessBoost: calculateFreshnessBoost(user.createdAt),
         phase,
         boostActive: source === 'boost',
+        activePenalty: penaltiesByUserId.get(user.id) ?? 0,
       });
 
       feed.push({
@@ -212,6 +218,10 @@ export class FeedAssemblerService {
   ): Promise<void> {
     const suggestionUsers = await this.candidateService.getUsersByIds(
       suggestions.map((suggestion) => Number(suggestion.id)),
+    );
+
+    const penaltiesByUserId = await this.candidateService.getActivePenaltiesByUserIds(
+      suggestionUsers.map((candidate) => Number(candidate.id)),
     );
 
     const suggestionImagesByUserId = new Map(
@@ -242,7 +252,11 @@ export class FeedAssemblerService {
           },
           viewerId,
         ),
-        priority: this.scoreSuggestion(suggestion, phase),
+        priority: this.scoreSuggestion(
+          suggestion,
+          phase,
+          penaltiesByUserId.get(userId) ?? 0,
+        ),
       });
 
       usedUserIds.add(userId);
