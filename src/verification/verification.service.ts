@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import FormData from 'form-data';
+import sharp from 'sharp';
 import { RedisService } from '../redis/redis.service';
 import { UserEventService } from '../user-event/user-event.service';
 import { EventType } from '../user-event/type/event-type.enum';
@@ -32,6 +33,7 @@ export class VerificationService {
     userId: number,
     selfieFile: Express.Multer.File,
     consentGranted: boolean,
+    source: 'mobile' | 'admin' = 'mobile',
   ): Promise<{
     success: boolean;
     verified?: boolean;
@@ -59,7 +61,7 @@ export class VerificationService {
       // محدودیت پایه؛ محدودیت اصلی باید در FileInterceptor نیز باشد.
       const maxBytes = 5 * 1024 * 1024;
 
-      if (selfieFile.size > maxBytes) {
+      if (selfieFile.buffer.length > maxBytes) {
         return {
           success: false,
           message: 'حجم تصویر نباید بیشتر از ۵ مگابایت باشد',
@@ -88,13 +90,15 @@ export class VerificationService {
         return {
           success: true,
           verified: true,
-          confidence: 1,
           message: 'این حساب قبلاً تأیید شده است',
         };
       }
 
       const mainPhoto = user.userImages?.find(
-        (img) => img.isMain && img.approved,
+        (img) =>
+          img.isMain &&
+          img.approved === true &&
+          img.moderationStatus === 'approved',
       );
 
       if (!mainPhoto) {
@@ -139,13 +143,28 @@ export class VerificationService {
           consent: true,
           version: 'face-verification-v1',
           purpose: 'compare-selfie-with-approved-main-profile-photo',
-          source: 'mobile',
+          source,
         },
       });
 
       selfiePath = path.join('/tmp', `selfie_${uuidv4()}.jpg`);
 
-      await fs.promises.writeFile(selfiePath, selfieFile.buffer, {
+      let normalizedSelfie: Buffer;
+      let normalizedProfile: Buffer;
+      try {
+        normalizedSelfie = await sharp(selfieFile.buffer)
+          .rotate()
+          .jpeg({ quality: 90 })
+          .toBuffer();
+        normalizedProfile = await sharp(mainPhoto.path)
+          .rotate()
+          .jpeg({ quality: 90 })
+          .toBuffer();
+      } catch {
+        throw new BadRequestException('فایل تصویر معتبر نیست');
+      }
+
+      await fs.promises.writeFile(selfiePath, normalizedSelfie, {
         mode: 0o600,
         flag: 'wx',
       });
@@ -157,8 +176,8 @@ export class VerificationService {
         contentType: 'image/jpeg',
       });
 
-      form.append('profile_photo', fs.createReadStream(mainPhoto.path), {
-        filename: path.basename(mainPhoto.path),
+      form.append('profile_photo', normalizedProfile, {
+        filename: 'approved-profile.jpg',
         contentType: 'image/jpeg',
       });
 
@@ -223,7 +242,7 @@ export class VerificationService {
           verified: result.verified,
           confidence,
           purpose: 'face-similarity-only-no-identity-or-liveness-claim',
-          source: 'mobile',
+          source,
         },
       });
 
