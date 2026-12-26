@@ -110,6 +110,7 @@ export class AdminImageModerationController {
   approveImage(
     @Param('id', ParseIntPipe) ownerId: number,
     @Param('imageId', ParseIntPipe) imageId: number,
+    @Body() body: { reason?: string },
     @Req() request: AdminActorRequest,
   ) {
     const adminId = request.adminActorId;
@@ -122,7 +123,7 @@ export class AdminImageModerationController {
       throw new BadRequestException('Verified admin actor is required');
     }
 
-    return this.moderationService.approve(imageId, ownerId, adminId);
+    return this.moderationService.approve(imageId, ownerId, adminId, body?.reason);
   }
 
   @Post('users/:id/images/:imageId/reject')
