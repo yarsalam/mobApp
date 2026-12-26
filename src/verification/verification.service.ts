@@ -286,10 +286,14 @@ export class VerificationService {
     if (!user) throw new NotFoundException('کاربر یافت نشد');
 
     return {
-      verified: user?.isFaceVerified || false,
-      verifiedAt: user?.faceVerifiedAt,
-      trustScore: user?.trustScore || 50,
+      verified: user.isFaceVerified === true,
+      verifiedAt: user.faceVerifiedAt ?? null,
+      trustScore: user.trustScore ?? 50,
       badge: this.getBadge(user),
+      consentRecorded: await this.hasConsent(userId),
+      purpose: 'face_similarity_only',
+      identityVerified: false,
+      livenessVerified: false,
     };
   }
 
