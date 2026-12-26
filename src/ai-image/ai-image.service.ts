@@ -8,7 +8,6 @@ import { CreateAiImageDto } from './dto/create-ai-image.dto';
 import { UserEventService } from 'src/user-event/user-event.service';
 import { EventType } from 'src/user-event/type/event-type.enum';
 
-
 @Injectable()
 export class AiImageService {
   private readonly logger = new Logger(AiImageService.name);
@@ -23,17 +22,35 @@ export class AiImageService {
   async upload(dto: CreateAiImageDto) {
     const saved = await this.repo.save(this.repo.create(dto));
 
-    await Promise.all([
-      this.queue.add('analyze_image', saved),
-      this.userEventService.log({
-        userId: dto.userId,
-        type: EventType.AI_IMAGE_UPLOADED, // نام صحیح event
-        metadata: {
-          path: dto.path,
-          filename: dto.filename,
+    try {
+      await this.queue.add(
+        'analyze_image',
+        saved,
+        {
+          jobId: `ai-image-${saved.userImageId}`,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: true,
+          removeOnFail: 100,
         },
-      }),
-    ]);
+      );
+      await this.userEventService.log({
+        userId: dto.userId,
+        type: EventType.AI_IMAGE_UPLOADED,
+        idempotencyKey: `ai-image-upload:${dto.userImageId}`,
+        metadata: {
+          imageId: dto.userImageId,
+          filename: dto.filename,
+          analysisStatus: 'queued',
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Could not enqueue image analysis for image ${dto.userImageId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
+    }
 
     return saved;
   }
