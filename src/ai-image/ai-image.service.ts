@@ -31,7 +31,7 @@ export class AiImageService {
           attempts: 3,
           backoff: { type: 'exponential', delay: 5000 },
           removeOnComplete: true,
-          removeOnFail: 100,
+          removeOnFail: true,
         },
       );
       await this.userEventService.log({
