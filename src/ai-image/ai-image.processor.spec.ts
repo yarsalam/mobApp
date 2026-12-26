@@ -14,7 +14,8 @@ describe('AiImageProcessor', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     imageRepository = { update: jest.fn(async () => ({ affected: 1 })) };
-    processor = new AiImageProcessor(imageRepository as any);
+    const aiImageRepository = { update: jest.fn(async () => ({ affected: 1 })) };
+    processor = new AiImageProcessor(imageRepository as any, aiImageRepository as any);
     process.env.AI_IMAGE_URL = 'http://ai_image:8100';
   });
 
