@@ -618,7 +618,7 @@ export class ModerationService {
         ? 'low'
         : rawAllowed
           ? 'low'
-          : reason === 'violence_keyword'
+          : ['violence_keyword', 'persian_profanity', 'persian_insult'].includes(reason ?? '')
             ? 'high'
             : 'medium';
 
