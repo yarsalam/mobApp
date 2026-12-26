@@ -42,6 +42,10 @@ describe('AdminImageModerationService', () => {
     visibility: 'private',
     approved: false,
     moderationStatus: 'pending',
+    aiAnalysisStatus: 'completed',
+    aiSafetyStatus: 'clear',
+    aiAnalysisResult: null,
+    aiQualityScore: 87,
     isMain: false,
     created_at: new Date('2026-12-01T10:00:00Z'),
     updated_at: new Date('2026-12-01T10:00:00Z'),
@@ -181,6 +185,29 @@ describe('AdminImageModerationService', () => {
       approved: true,
       moderationStatus: 'approved',
     });
+  });
+
+  it('requires an explicit reason to approve an AI-flagged image', async () => {
+    const target = {
+      ...image,
+      aiAnalysisStatus: 'completed',
+      aiSafetyStatus: 'flagged',
+    };
+    imageRepo.findOne.mockResolvedValue(target);
+
+    await expect(service.approve(21, 10, 7)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+
+    const result = await service.approve(21, 10, 7, 'Reviewed by Admin');
+    expect(result).toMatchObject({ success: true, approved: true });
+    expect(auditRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'approved',
+        reason: 'Reviewed by Admin',
+      }),
+    );
   });
 
   it('rejects an image with a reason and preserves its visibility', async () => {
