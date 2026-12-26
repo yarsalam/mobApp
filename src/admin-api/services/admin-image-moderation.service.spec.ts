@@ -198,7 +198,8 @@ describe('AdminImageModerationService', () => {
     await expect(service.approve(21, 10, 7)).rejects.toBeInstanceOf(
       BadRequestException,
     );
-    expect(dataSource.transaction).not.toHaveBeenCalled();
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+    expect(auditRepo.save).not.toHaveBeenCalled();
 
     const result = await service.approve(21, 10, 7, 'Reviewed by Admin');
     expect(result).toMatchObject({ success: true, approved: true });
@@ -208,6 +209,19 @@ describe('AdminImageModerationService', () => {
         reason: 'Reviewed by Admin',
       }),
     );
+  });
+
+  it('does not duplicate audit effects for repeated identical approval', async () => {
+    const target = { ...image };
+    imageRepo.findOne.mockResolvedValue(target);
+    imageRepo.save.mockImplementation(async (value) => value);
+
+    await service.approve(21, 10, 7);
+    await service.approve(21, 10, 7);
+
+    expect(auditRepo.save).toHaveBeenCalledTimes(1);
+    expect(target.approved).toBe(true);
+    expect(target.moderationStatus).toBe('approved');
   });
 
   it('rejects an image with a reason and preserves its visibility', async () => {
