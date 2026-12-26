@@ -1,6 +1,6 @@
 import {
   Controller,
-  ForbiddenException,
+  BadRequestException,
   Get,
   Post,
   Param,
@@ -39,7 +39,7 @@ export class AdminApiVerificationController {
         limits: { fileSize: 5 * 1024 * 1024, files: 1 },
         fileFilter: (_request, file, callback) => {
           if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
-            return callback(new ForbiddenException('Unsupported image type'), false);
+            return callback(new BadRequestException('Unsupported image type'), false);
           }
           callback(null, true);
         },
