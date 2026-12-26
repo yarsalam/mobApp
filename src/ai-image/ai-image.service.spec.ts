@@ -4,15 +4,17 @@ import { AiImageService } from './ai-image.service';
 describe('AiImageService', () => {
   let service: AiImageService;
   let repository: {
-    findOne: jest.Mock;
-    create: jest.Mock;
-    save: jest.Mock;
+    findOne: jest.Mock<() => Promise<any>>;
+    create: jest.Mock<(value: any) => any>;
+    save: jest.Mock<(value: any) => Promise<any>>;
   };
   let queue: {
-    getJob: jest.Mock;
-    add: jest.Mock;
+    getJob: jest.Mock<(jobId: string) => Promise<any>>;
+    add: jest.Mock<(name: string, data: any, options: any) => Promise<any>>;
   };
-  let userEventService: { log: jest.Mock };
+  let userEventService: {
+    log: jest.Mock<(event: any) => Promise<boolean>>;
+  };
 
   const dto = {
     userId: 7,
@@ -24,15 +26,17 @@ describe('AiImageService', () => {
 
   beforeEach(() => {
     repository = {
-      findOne: jest.fn(),
-      create: jest.fn((value) => ({ id: 90, ...value })),
-      save: jest.fn(async (value) => value),
+      findOne: jest.fn<() => Promise<any>>(),
+      create: jest.fn((value: any) => ({ id: 90, ...value })),
+      save: jest.fn(async (value: any) => value),
     };
     queue = {
-      getJob: jest.fn(async () => null),
+      getJob: jest.fn<(jobId: string) => Promise<any>>(async () => null),
       add: jest.fn(async () => ({ id: 'ai-image-21' })),
     };
-    userEventService = { log: jest.fn(async () => true) };
+    userEventService = {
+      log: jest.fn<(event: any) => Promise<boolean>>(async () => true),
+    };
     service = new AiImageService(
       repository as any,
       userEventService as any,
