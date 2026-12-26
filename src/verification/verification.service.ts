@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, NotFoundException, ServiceUnavailableException, TooManyRequestsException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
@@ -8,6 +8,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import FormData from 'form-data';
+import { RedisService } from '../redis/redis.service';
+import { UserEventService } from '../user-event/user-event.service';
+import { EventType } from '../user-event/type/event-type.enum';
 
 @Injectable()
 export class VerificationService {
@@ -17,6 +20,8 @@ export class VerificationService {
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
     private readonly httpService: HttpService,
+    private readonly redis: RedisService,
+    private readonly userEventService: UserEventService,
   ) {}
 
   /**
@@ -26,6 +31,7 @@ export class VerificationService {
   async requestVerification(
     userId: number,
     selfieFile: Express.Multer.File,
+    consentGranted: boolean,
   ): Promise<{
     success: boolean;
     verified?: boolean;
@@ -35,6 +41,10 @@ export class VerificationService {
     let selfiePath: string | undefined;
 
     try {
+      if (consentGranted !== true) {
+        throw new BadRequestException('رضایت صریح برای مقایسه تصویر الزامی است');
+      }
+
       if (
         !Number.isSafeInteger(userId) ||
         userId <= 0 ||
@@ -94,8 +104,44 @@ export class VerificationService {
         };
       }
 
-      // جلوگیری از ارسال مسیر نامعتبر یا فایل مفقود به سرویس خارجی
+      // Verify the stored profile photo is readable before consuming a rate-limit slot.
       await fs.promises.access(mainPhoto.path, fs.constants.R_OK);
+
+      const day = new Date().toISOString().slice(0, 10);
+      try {
+        const cooldownAccepted = await this.redis.setIfAbsent(
+          `face-verification:cooldown:${userId}`,
+          '1',
+          60,
+        );
+        if (!cooldownAccepted) {
+          throw new TooManyRequestsException('لطفاً یک دقیقه بعد دوباره تلاش کنید');
+        }
+
+        const dailyKey = `face-verification:daily:${userId}:${day}`;
+        const attempts = await this.redis.incr(dailyKey);
+        if (attempts === 1) {
+          await this.redis.expire(dailyKey, 24 * 60 * 60);
+        }
+        if (attempts > 5) {
+          throw new TooManyRequestsException('سقف روزانه درخواست تأیید چهره تکمیل شده است');
+        }
+      } catch (error) {
+        if (error instanceof TooManyRequestsException) throw error;
+        throw new ServiceUnavailableException('محدودکننده درخواست تأیید در دسترس نیست');
+      }
+
+      await this.userEventService.log({
+        userId,
+        type: EventType.FACE_VERIFICATION_CONSENT,
+        idempotencyKey: `face-verification-consent:${userId}:${day}`,
+        metadata: {
+          consent: true,
+          version: 'face-verification-v1',
+          purpose: 'compare-selfie-with-approved-main-profile-photo',
+          source: 'mobile',
+        },
+      });
 
       selfiePath = path.join('/tmp', `selfie_${uuidv4()}.jpg`);
 
@@ -170,6 +216,17 @@ export class VerificationService {
         }
       }
 
+      await this.userEventService.log({
+        userId,
+        type: EventType.FACE_VERIFICATION_RESULT,
+        metadata: {
+          verified: result.verified,
+          confidence,
+          purpose: 'face-similarity-only-no-identity-or-liveness-claim',
+          source: 'mobile',
+        },
+      });
+
       return {
         success: true,
         verified: result.verified,
@@ -185,6 +242,15 @@ export class VerificationService {
       const message = error instanceof Error ? error.message : String(error);
 
       this.logger.error(`Verification failed: ${message}`);
+
+      if (
+        error instanceof BadRequestException ||
+        error instanceof NotFoundException ||
+        error instanceof TooManyRequestsException ||
+        error instanceof ServiceUnavailableException
+      ) {
+        throw error;
+      }
 
       return {
         success: false,
@@ -214,8 +280,10 @@ export class VerificationService {
   async getVerificationStatus(userId: number): Promise<any> {
     const user = await this.userRepo.findOne({
       where: { id: userId },
-      select: ['isFaceVerified', 'faceVerifiedAt', 'trustScore'],
+      select: ['id', 'isFaceVerified', 'faceVerifiedAt', 'trustScore'],
     });
+
+    if (!user) throw new NotFoundException('کاربر یافت نشد');
 
     return {
       verified: user?.isFaceVerified || false,
@@ -223,6 +291,16 @@ export class VerificationService {
       trustScore: user?.trustScore || 50,
       badge: this.getBadge(user),
     };
+  }
+
+  async hasConsent(userId: number): Promise<boolean> {
+    const events = await this.userEventService.getUserEvents(userId, { limit: 100 });
+    return events.some(
+      (event) =>
+        event.type === EventType.FACE_VERIFICATION_CONSENT &&
+        event.metadata?.consent === true &&
+        event.metadata?.version === 'face-verification-v1',
+    );
   }
 
   private getBadge(user: any): string | null {
