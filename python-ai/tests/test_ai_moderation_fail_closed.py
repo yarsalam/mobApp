@@ -86,6 +86,29 @@ class RecordingEmbeddingClient:
         raise AssertionError(f"Unexpected embedding endpoint: {url}")
 
 
+class PersianProfanityRuleTests(unittest.TestCase):
+    def test_explicit_persian_insult_is_rejected_before_semantic_check(self):
+        engine = ModerationEngine()
+        result = engine._rule_based_check("ریدم دهنت مادر به خطا")
+
+        self.assertFalse(result["allowed"])
+        self.assertEqual(result["reason"], "persian_profanity")
+        self.assertEqual(result["layer"], "rule")
+
+    def test_arabic_letter_variants_and_zero_width_joiner_are_normalized(self):
+        engine = ModerationEngine()
+        result = engine._rule_based_check("ريدم\u200cدهنت")
+
+        self.assertFalse(result["allowed"])
+        self.assertEqual(result["reason"], "persian_profanity")
+
+    def test_common_non_abusive_words_are_not_blocked_by_profanity_rules(self):
+        engine = ModerationEngine()
+        result = engine._rule_based_check("امروز با مادر و خانواده صحبت کردم")
+
+        self.assertTrue(result["allowed"])
+
+
 class ModerationFailClosedTests(unittest.IsolatedAsyncioTestCase):
     async def test_empty_message_is_not_allowed(self):
         engine = ModerationEngine()

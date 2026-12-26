@@ -75,13 +75,24 @@ export class ModerationService {
       return this.fallbackModeration(message, senderId);
     }
 
+    const moderationBaseUrl = process.env.AI_MODERATION_URL?.trim().replace(/\/+$/, '');
+    if (!moderationBaseUrl) {
+      this.logger.error(
+        `Moderation AI is not configured (mode=${executionMode}, operationId=${operationId ?? 'none'}); AI_MODERATION_URL is empty`,
+      );
+      if (executionMode !== 'preview') {
+        await this.enqueueModerationRetry(message, senderId, receiverId, operationId);
+      }
+      return this.fallbackModeration(message, senderId);
+    }
+
     let response: { data: unknown };
 
     // فقط خطای ارتباط با سرویس AI وارد circuit breaker و صف retry می‌شود.
     try {
       response = await firstValueFrom(
         this.httpService
-          .post(`${process.env.AI_MODERATION_URL}/moderate`, {
+          .post(`${moderationBaseUrl}/moderate`, {
             text: message,
             sender_id: senderId,
             receiver_id: receiverId,
@@ -97,10 +108,16 @@ export class ModerationService {
         this.openCircuit();
       }
 
+      const value = (error ?? {}) as {
+        message?: unknown;
+        code?: unknown;
+        response?: { status?: unknown };
+      };
       const errorMessage =
         error instanceof Error ? error.message : String(error);
-
-      this.logger.error('Moderation AI request failed: ' + errorMessage);
+      this.logger.error(
+        `Moderation AI request failed (mode=${executionMode}, operationId=${operationId ?? 'none'}, httpStatus=${value.response?.status ?? 'none'}, code=${value.code ?? 'none'}): ${errorMessage}`,
+      );
 
       if (executionMode !== 'preview') {
         await this.enqueueModerationRetry(
@@ -114,7 +131,24 @@ export class ModerationService {
       return this.fallbackModeration(message, senderId);
     }
 
-    const result = this.normalizeModerationResult(response.data);
+    let result: ModerationResult;
+    try {
+      result = this.normalizeModerationResult(response.data);
+    } catch (error: unknown) {
+      this.failureCount++;
+      if (this.failureCount >= this.FAILURE_THRESHOLD) {
+        this.openCircuit();
+      }
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Moderation AI returned an invalid response (mode=${executionMode}, operationId=${operationId ?? 'none'}): ${errorMessage}`,
+      );
+      if (executionMode !== 'preview') {
+        await this.enqueueModerationRetry(message, senderId, receiverId, operationId);
+      }
+      return this.fallbackModeration(message, senderId);
+    }
 
     // پیام medium تا قبل از تأیید، ثبت و جریمه نمی‌شود.
     const awaitingConfirmation =
@@ -584,7 +618,7 @@ export class ModerationService {
         ? 'low'
         : rawAllowed
           ? 'low'
-          : reason === 'violence_keyword'
+          : ['violence_keyword', 'persian_profanity', 'persian_insult'].includes(reason ?? '')
             ? 'high'
             : 'medium';
 

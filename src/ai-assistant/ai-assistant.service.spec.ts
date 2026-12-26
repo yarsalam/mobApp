@@ -344,10 +344,10 @@ describe('AiAssistantService rewriteMessage', () => {
     expect(h.moderation.moderateMessage).toHaveBeenCalledTimes(2);
     expect(h.openRouter.ask).toHaveBeenCalledWith(
       expect.objectContaining({
-        userMessage: 'سلام، حالت چطوره؟',
-        systemPrompt: expect.stringContaining('کنش گفتاری'),
+        userMessage: expect.stringContaining('سلام، حالت چطوره؟'),
+        systemPrompt: null,
         contextString: '',
-        maxTokens: 160,
+        maxTokens: 220,
       }),
     );
     expect(h.moderation.moderateMessage).toHaveBeenNthCalledWith(
