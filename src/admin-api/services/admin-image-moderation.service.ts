@@ -142,25 +142,39 @@ export class AdminImageModerationService {
       throw new BadRequestException('Invalid requeue identifiers');
     }
 
-    const image = await this.imageRepo.findOne({
-      where: { id: imageId, user: { id: ownerUserId } },
-      relations: ['user'],
-    });
-    if (!image) throw new NotFoundException('Image not found for this user');
+    const image = await this.dataSource.transaction(async (manager) => {
+      const images = manager.getRepository(UserImage);
+      const audits = manager.getRepository(UserImageModerationAudit);
+      const current = await images.findOne({
+        where: { id: imageId, user: { id: ownerUserId } },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!current) throw new NotFoundException('Image not found for this user');
 
-    await this.imageRepo.update(
-      { id: image.id },
-      {
-        aiAnalysisStatus: 'pending',
-        aiSafetyStatus: 'unknown',
-        aiAnalysisResult: null,
-        aiAnalyzedAt: null,
-        aiQualityScore: null,
-        approved: false,
-        moderationStatus: 'pending',
-        isMain: false,
-      },
-    );
+      const previousStatus = current.moderationStatus;
+      current.aiAnalysisStatus = 'pending';
+      current.aiSafetyStatus = 'unknown';
+      current.aiAnalysisResult = null;
+      current.aiAnalyzedAt = null;
+      current.aiQualityScore = null;
+      current.approved = false;
+      current.moderationStatus = 'pending';
+      current.isMain = false;
+      await images.save(current);
+
+      await audits.save(
+        audits.create({
+          imageId: String(current.id),
+          ownerUserId: String(ownerUserId),
+          adminId: String(adminId),
+          action: 'requeued',
+          previousStatus,
+          newStatus: 'pending',
+          reason: 'Admin requested image safety re-analysis',
+        }),
+      );
+      return current;
+    });
 
     try {
       await this.aiImageService.upload({
