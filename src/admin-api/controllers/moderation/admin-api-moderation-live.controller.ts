@@ -1,5 +1,16 @@
-import { Controller, Post, Get, Body, Param, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  Param,
+  UseGuards,
+  Req,
+  UnauthorizedException,
+  BadRequestException,
+} from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
+import { AdminActorGuard } from '../../guards/admin-actor.guard';
 import { ModerationService } from '../../../moderation/moderation.service';
 
 @Controller('admin-api/moderation-live')
@@ -37,9 +48,38 @@ export class AdminApiModerationLiveController {
    * رفع محدودیت ارسال پیام یک کاربر که به‌اشتباه یا موقتاً محدود شده.
    */
   @Post('user/:userId/unblock')
-  async unblockUser(@Param('userId') userId: number) {
-    await this.moderationService.unblockUser(userId);
-    return { success: true, message: 'محدودیت کاربر رفع شد' };
+  @UseGuards(AdminActorGuard)
+  async unblockUser(
+    @Param('userId') userId: number,
+    @Req() request: { adminActorId?: number },
+    @Body() body: { operationId?: string },
+  ) {
+    const actorId = request.adminActorId;
+    if (typeof actorId !== 'number' || !Number.isSafeInteger(actorId) || actorId <= 0) {
+      throw new UnauthorizedException('Verified admin actor is required');
+    }
+
+    const operationId = body?.operationId;
+    if (
+      typeof operationId !== 'string' ||
+      operationId.trim().length === 0 ||
+      operationId.trim().length > 128
+    ) {
+      throw new BadRequestException('A valid operationId is required');
+    }
+
+    const result = await this.moderationService.unblockUser(
+      userId,
+      actorId,
+      operationId,
+    );
+    return {
+      success: result.unblocked,
+      data: result,
+      message: result.unblocked
+        ? 'محدودیت محتوایی کاربر رفع شد'
+        : 'وضعیت حساب نیازمند بررسی جداگانه ادمین است',
+    };
   }
 
   /**

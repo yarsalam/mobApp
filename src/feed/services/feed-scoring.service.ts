@@ -12,6 +12,7 @@ export interface ScoredCandidate {
   intelligenceScore?: number;
   intelligenceConfidence?: number;
   expectedRevenue?: number;
+  activePenalty?: number;
 }
 
 @Injectable()
@@ -24,7 +25,10 @@ export class FeedScoringService {
     const base = this.getBaseScore(source, suggestionScore);
     const multiplier = this.getQualityMultiplier(source, candidate);
 
-    return Math.round(this.clamp(base * multiplier, 0, 100));
+    const penalty = this.clamp(candidate?.activePenalty ?? 0, 0, 30);
+    const penaltyMultiplier = 1 - penalty / 100;
+
+    return Math.round(this.clamp(base * multiplier * penaltyMultiplier, 0, 100));
   }
 
   assignPriorityBySource(

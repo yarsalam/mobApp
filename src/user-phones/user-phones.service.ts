@@ -101,10 +101,13 @@ export class UserPhonesService {
       channel: 'telegram' | 'whatsapp';
     },
   ) {
-    const userPhone = await this.userPhonesRepo.findOne({
-      where: { phone: dto.phone },
-      relations: ['user', 'user.phones'],
-    });
+		const userPhone = await this.userPhonesRepo.findOne({
+			where: {
+				phone: dto.phone,
+				user: { id: userId },
+			},
+			relations: ['user', 'user.phones'],
+		});
     if (!userPhone) throw new BadRequestException('شماره یافت نشد');
 
     // -------------------------
@@ -188,13 +191,41 @@ export class UserPhonesService {
     );
   }
 
-  async markAsActived(userId: number, phone: string) {
+  async markAsRegistrationAccepted(userId: number, phone: string) {
     await this.userPhonesRepo.update(
       { user: { id: userId }, phone },
       {
+        isVerified: true,
         isActive: true,
         verifiedAt: new Date(),
       },
     );
   }
+
+  async markAsActived(userId: number, phone: string) {
+    await this.userPhonesRepo.update(
+      { user: { id: userId }, phone },
+      {
+        isActive: true,
+      },
+    );
+  }
+
+async getOwnedPhoneStatus(userId: number, phone: string) {
+  const record = await this.userPhonesRepo.findOne({
+    where: {
+      user: { id: userId },
+      phone,
+    },
+  });
+
+  if (!record) {
+    throw new BadRequestException('شماره برای این کاربر ثبت نشده است');
+  }
+
+  return {
+    isVerified: record.isVerified === true,
+    isActive: record.isActive === true,
+  };
+}
 }

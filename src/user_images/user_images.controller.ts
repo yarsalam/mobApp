@@ -1,6 +1,7 @@
 import {
   Controller,
   Post,
+  Patch,
   UploadedFile,
   UseInterceptors,
   Delete,
@@ -9,22 +10,24 @@ import {
   UseGuards,
   NotFoundException,
   Body,
-  ParseBoolPipe,
   Get,
   ParseIntPipe,
   BadRequestException,
+  Header,
+  StreamableFile,
 } from '@nestjs/common';
+import { createReadStream } from 'fs';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UserImageService } from './user_images.service';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { RequestWithUser } from 'src/types/express';
+import { UpdateImageVisibilityDto } from './dto/update-image-visibility.dto';
 
 @UseGuards(JwtAuthGuard)
 @Controller('user-image')
 export class UserImageController {
   constructor(private readonly userImageService: UserImageService) {}
 
-  // آپلود تصویر
   @Post('upload')
   @UseInterceptors(
     FileInterceptor('file', {
@@ -48,32 +51,89 @@ export class UserImageController {
   )
   async uploadImage(
     @UploadedFile() file: Express.Multer.File,
-    @Body('isMain', ParseBoolPipe) isMain: boolean,
-    @Req() req: { user: { phone: string } }, // دریافت isMain از body
+    @Req() req: { user?: { sub?: number | string } },
   ) {
-    const phone = req.user.phone;
-    const user = await this.userImageService.findUserByPhone(phone);
+    const userId = Number(req.user?.sub);
+
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      throw new BadRequestException('شناسه کاربر معتبر نیست');
+    }
+
     if (!file?.buffer?.length) {
       throw new BadRequestException('تصویری ارسال نشده است');
     }
 
-    if (!user) {
-      throw new NotFoundException('User with this phone not found');
-    }
-    return await this.userImageService.createUserImage(file, user.id, isMain); // ارسال isMain به متد سرویس
+    const image = await this.userImageService.createUserImage(file, userId);
+
+    // Never expose the private filesystem path or entity relations.
+    return {
+      id: image.id,
+      filename: image.filename,
+      url: image.url,
+      isMain: image.isMain,
+      visibility: image.visibility,
+      approved: image.approved,
+      moderationStatus: image.moderationStatus,
+    };
   }
 
-  // حذف تصویر
+  @Get('file/:userId/:size/:filename')
+  @Header('Content-Type', 'image/webp')
+  @Header('Cache-Control', 'private, no-store, max-age=0')
+  @Header('Pragma', 'no-cache')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async getImageFile(
+    @Param('userId', ParseIntPipe) userId: number,
+    @Param('size') size: string,
+    @Param('filename') filename: string,
+    @Req() req: { user?: { sub?: number | string } },
+  ): Promise<StreamableFile> {
+    const viewerId = Number(req.user?.sub);
+
+    if (!Number.isSafeInteger(viewerId) || viewerId <= 0) {
+      throw new BadRequestException('شناسه کاربر معتبر نیست');
+    }
+
+    const filePath = await this.userImageService.getAuthorizedImagePath(
+      userId,
+      size,
+      filename,
+      viewerId,
+    );
+
+    return new StreamableFile(createReadStream(filePath));
+  }
+
+  @Patch(':filename/visibility')
+  async updateImageVisibility(
+    @Param('filename') filename: string,
+    @Body() body: UpdateImageVisibilityDto,
+    @Req() req: { user?: { sub?: number | string } },
+  ) {
+    const ownerId = Number(req.user?.sub);
+
+    if (!Number.isSafeInteger(ownerId) || ownerId <= 0) {
+      throw new BadRequestException('شناسه کاربر معتبر نیست');
+    }
+
+    return this.userImageService.updateImageVisibility(
+      ownerId,
+      filename,
+      body?.visibility,
+      body?.selectedUserIds,
+    );
+  }
+
   @Delete(':filename')
   async deleteImage(
     @Param('filename') filename: string,
     @Req() req: RequestWithUser,
     @Body() body: { newMainImageId?: number },
   ) {
-    const userId = req.user?.['sub'];
+    const userId = Number(req.user?.['sub']);
     const newMainImageId = body.newMainImageId;
 
-    if (!userId) {
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
       throw new BadRequestException('شناسه کاربر یافت نشد');
     }
 
@@ -99,21 +159,51 @@ export class UserImageController {
 
   @Post('set-main')
   async setMainImage(
-    @Body('imageUrl') imageUrl: string,
-    @Req() req: { user: { phone: string } },
+    @Body('imageId', ParseIntPipe) imageId: number,
+    @Req() req: { user?: { sub?: number | string } },
   ) {
-    const phone = req.user.phone;
-    const user = await this.userImageService.findUserByPhone(phone);
-    if (!user) {
-      throw new NotFoundException('User not found');
+    const userId = Number(req.user?.sub);
+
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      throw new BadRequestException('شناسه کاربر معتبر نیست');
     }
 
-    return await this.userImageService.setMainImage(user.id, imageUrl);
+    return this.userImageService.setMainImage(userId, imageId);
   }
 
   @Get(':userId')
-  async getUserImages(@Param('userId', ParseIntPipe) userId: number) {
-    const images = await this.userImageService.getImagesByUserId(userId);
-    return { images };
+  async getUserImages(
+    @Param('userId', ParseIntPipe) userId: number,
+    @Req() req: { user?: { sub?: number | string } },
+  ) {
+    const viewerId = Number(req.user?.sub);
+
+    if (!Number.isSafeInteger(viewerId) || viewerId <= 0) {
+      throw new BadRequestException('شناسه کاربر معتبر نیست');
+    }
+
+    const images = await this.userImageService.getImagesByUserId(
+      userId,
+      viewerId,
+    );
+
+    return {
+      images: images.map((image) =>
+        viewerId === userId
+          ? {
+              id: image.id,
+              filename: image.filename,
+              url: image.url,
+              isMain: image.isMain,
+              visibility: image.visibility,
+              approved: image.approved,
+              moderationStatus: image.moderationStatus,
+            }
+          : {
+              url: image.url,
+              isMain: image.isMain,
+            },
+      ),
+    };
   }
 }

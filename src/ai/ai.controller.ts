@@ -1,4 +1,13 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Post,
+  Req,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AiService } from './ai.service';
 import { PredictDto } from './dto/predict.dto';
 import { EmbedDto } from './dto/embed.dto';
@@ -10,17 +19,40 @@ export class AiController {
   constructor(private readonly aiService: AiService) {}
 
   @Post('recommend')
+  @UseGuards(JwtAuthGuard)
   async recommend(
-    @Body() body: { userId: number; candidateIds: number[]; weights: any },
+    @Req() req: { user: { sub?: number | string; purpose?: string } },
+    @Body()
+    body: {
+      candidateIds: number[];
+    },
   ) {
+    if (req.user?.purpose === 'registration') {
+      throw new UnauthorizedException('تکمیل ثبت‌نام برای استفاده از پیشنهادها الزامی است');
+    }
+
+    const userId = Number(req.user?.sub);
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      throw new UnauthorizedException('شناسه کاربر معتبر نیست');
+    }
+
+    if (
+      !Array.isArray(body.candidateIds) ||
+      body.candidateIds.some(
+        (id) => !Number.isSafeInteger(id) || id <= 0,
+      )
+    ) {
+      throw new BadRequestException('فهرست کاربران پیشنهادی معتبر نیست');
+    }
+
     return this.aiService.recommend(
-      body.userId,
+      userId,
       body.candidateIds,
-      body.weights,
     );
   }
 
   @Post('embed')
+  @UseGuards(JwtAuthGuard)
   async embed(@Body() body: EmbedDto) {
     return this.aiService.embedText(body.text);
   }

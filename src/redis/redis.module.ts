@@ -15,6 +15,9 @@ import { BoostQueueService } from './boost-queue.service';
           host: process.env.REDIS_HOST || 'localhost',
           port: Number(process.env.REDIS_PORT) || 6379,
           password: process.env.REDIS_PASSWORD || undefined,
+          keyPrefix: process.env.REDIS_NAMESPACE?.trim()
+            ? `${process.env.REDIS_NAMESPACE.trim()}:`
+            : '',
           retryStrategy: (times) => Math.min(times * 50, 2000),
           maxRetriesPerRequest: 3,
         });

@@ -1,18 +1,20 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, MoreThan, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, MoreThan, Repository } from 'typeorm';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom, timeout } from 'rxjs';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { User } from '../users/entities/user.entity';
 import { Message } from '../message/entities/message.entity';
 import { UserEventService } from '../user-event/user-event.service';
 import { ModerationLog } from './entities/moderation-log.entity';
+import { ModerationPenaltyEvent } from './entities/moderation-penalty-event.entity';
 import { EventType } from 'src/user-event/type/event-type.enum';
 import { NotificationService } from '../notification/notification.service';
 import { NotificationType } from '../notification/entities/notification.entity';
+import { ModerationPenaltyService } from './moderation-penalty.service';
 
 export interface ModerationResult {
   isSafe: boolean;
@@ -45,6 +47,8 @@ export class ModerationService {
     private readonly httpService: HttpService,
     private readonly notificationService: NotificationService,
     @InjectQueue('moderation') private moderationQueue: Queue,
+    private readonly penaltyService: ModerationPenaltyService,
+    private readonly dataSource: DataSource,
   ) {}
 
   async moderateMessage(
@@ -53,16 +57,42 @@ export class ModerationService {
     receiverId: number,
     context?: { ip?: string; userAgent?: string },
     acknowledged = false,
+    operationId?: string,
+    executionMode: 'preview' | 'commit' = 'commit',
   ): Promise<ModerationResult> {
     if (this.isCircuitOpen()) {
       this.logger.warn('Circuit is open, using fallback');
+
+      if (executionMode !== 'preview') {
+        await this.enqueueModerationRetry(
+          message,
+          senderId,
+          receiverId,
+          operationId,
+        );
+      }
+
       return this.fallbackModeration(message, senderId);
     }
 
+    const moderationBaseUrl = process.env.AI_MODERATION_URL?.trim().replace(/\/+$/, '');
+    if (!moderationBaseUrl) {
+      this.logger.error(
+        `Moderation AI is not configured (mode=${executionMode}, operationId=${operationId ?? 'none'}); AI_MODERATION_URL is empty`,
+      );
+      if (executionMode !== 'preview') {
+        await this.enqueueModerationRetry(message, senderId, receiverId, operationId);
+      }
+      return this.fallbackModeration(message, senderId);
+    }
+
+    let response: { data: unknown };
+
+    // فقط خطای ارتباط با سرویس AI وارد circuit breaker و صف retry می‌شود.
     try {
-      const response = await firstValueFrom(
+      response = await firstValueFrom(
         this.httpService
-          .post(`${process.env.AI_MODERATION_URL}/moderate`, {
+          .post(`${moderationBaseUrl}/moderate`, {
             text: message,
             sender_id: senderId,
             receiver_id: receiverId,
@@ -71,34 +101,6 @@ export class ModerationService {
       );
 
       this.failureCount = 0;
-
-      const result = this.normalizeModerationResult(response.data);
-
-      // پیام medium تا قبل از تأیید، ارسال و جریمه نمی‌شود.
-      // بعد از تأیید، نتیجه دوباره بررسی و تخلف ثبت می‌شود.
-      const awaitingConfirmation =
-        result.severity === 'medium' && !acknowledged;
-
-      if (!awaitingConfirmation) {
-        await this.saveModerationLog(senderId, message, result);
-
-        if (result.severity !== 'low') {
-          await this.handleViolation(senderId, result);
-        }
-      }
-
-      return {
-        ...result,
-        action: result.action === 'pending' ? 'pending' : this.determineAction(result),
-        warning:
-          result.severity === 'medium'
-            ? 'هشدار: پیام شما محتوای نامناسب دارد. تکرار این رفتار می‌تواند باعث کاهش نمایش پروفایل و پیشنهادهای کمتر شود؛ حتی Boost نیز این محدودیت‌ها را خنثی نمی‌کند.'
-            : result.severity === 'high'
-              ? 'پیام به دلیل محتوای نامناسب مسدود شد. تکرار تخلف ممکن است محدودیت بیشتری ایجاد کند.'
-              : result.severity === 'critical'
-                ? 'تخلف جدی تشخیص داده شد. ممکن است محدودیت امنیتی روی حساب شما اعمال شود.'
-                : undefined,
-      };
     } catch (error: unknown) {
       this.failureCount++;
 
@@ -106,39 +108,206 @@ export class ModerationService {
         this.openCircuit();
       }
 
+      const value = (error ?? {}) as {
+        message?: unknown;
+        code?: unknown;
+        response?: { status?: unknown };
+      };
       const errorMessage =
         error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Moderation AI request failed (mode=${executionMode}, operationId=${operationId ?? 'none'}, httpStatus=${value.response?.status ?? 'none'}, code=${value.code ?? 'none'}): ${errorMessage}`,
+      );
 
-      this.logger.error('Moderation failed: ' + errorMessage);
-
-      try {
-        await this.moderationQueue.add(
-          'process-later',
-          {
-            message,
-            senderId,
-            receiverId,
-            timestamp: new Date(),
-          },
-          {
-            attempts: 3,
-            backoff: { type: 'exponential', delay: 5000 },
-            removeOnComplete: 1000,
-            removeOnFail: 5000,
-          },
-        );
-      } catch (queueError: unknown) {
-        const queueErrorMessage =
-          queueError instanceof Error ? queueError.message : String(queueError);
-
-        this.logger.error(
-          'Failed to enqueue moderation retry: ' + queueErrorMessage,
+      if (executionMode !== 'preview') {
+        await this.enqueueModerationRetry(
+          message,
+          senderId,
+          receiverId,
+          operationId,
         );
       }
 
-      // همیشه متن اصلی کاربر را بررسی کن، نه متن خطای سرویس را.
       return this.fallbackModeration(message, senderId);
     }
+
+    let result: ModerationResult;
+    try {
+      result = this.normalizeModerationResult(response.data);
+    } catch (error: unknown) {
+      this.failureCount++;
+      if (this.failureCount >= this.FAILURE_THRESHOLD) {
+        this.openCircuit();
+      }
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Moderation AI returned an invalid response (mode=${executionMode}, operationId=${operationId ?? 'none'}): ${errorMessage}`,
+      );
+      if (executionMode !== 'preview') {
+        await this.enqueueModerationRetry(message, senderId, receiverId, operationId);
+      }
+      return this.fallbackModeration(message, senderId);
+    }
+
+    // پیام medium تا قبل از تأیید، ثبت و جریمه نمی‌شود.
+    const awaitingConfirmation =
+      result.severity === 'medium' && !acknowledged;
+
+    if (executionMode !== 'preview' && !awaitingConfirmation) {
+      const committed = await this.commitModerationDecision(
+        senderId,
+        message,
+        result,
+        operationId ?? randomUUID(),
+      );
+
+      // اعلان خارج از تراکنش است؛ شکست اعلان نباید ثبت تخلف را برگرداند.
+      if (result.severity === 'critical' && !committed.duplicate) {
+        try {
+          await this.alertAdmin({
+            userId: senderId,
+            severity: result.severity,
+            totalViolations: committed.totalViolations,
+            periodDays: 30,
+            flags: result.flags ?? [],
+            occurredAt: new Date().toISOString(),
+          });
+        } catch (error: unknown) {
+          this.logger.error(
+            'Critical moderation alert failed: ' +
+              (error instanceof Error ? error.message : String(error)),
+          );
+        }
+      }
+    }
+
+    return {
+      ...result,
+      action: result.action === 'pending' ? 'pending' : this.determineAction(result),
+      warning:
+        result.severity === 'medium'
+          ? 'هشدار: پیام شما محتوای نامناسب دارد. تکرار این رفتار می‌تواند باعث کاهش نمایش پروفایل و پیشنهادهای کمتر شود؛ حتی Boost نیز این محدودیت‌ها را خنثی نمی‌کند.'
+          : result.severity === 'high'
+            ? 'پیام به دلیل محتوای نامناسب مسدود شد. تکرار تخلف ممکن است محدودیت بیشتری ایجاد کند.'
+            : result.severity === 'critical'
+              ? 'تخلف جدی تشخیص داده شد. ممکن است محدودیت امنیتی روی حساب شما اعمال شود.'
+              : undefined,
+    };
+  }
+
+  /**
+   * Reprocesses a message after the initial AI moderation request failed.
+   * Only high/critical decisions are committed here. Medium requires an
+   * explicit user acknowledgement, which is unavailable in a background job.
+   * Errors intentionally propagate so BullMQ can retry the job.
+   */
+  private async enqueueModerationRetry(
+    message: string,
+    senderId: number,
+    receiverId: number,
+    operationId?: string,
+  ): Promise<void> {
+    const queuedOperationId = operationId ?? randomUUID();
+    const operationHash = createHash('sha256')
+      .update(`${senderId}:${queuedOperationId}`)
+      .digest('hex');
+
+    try {
+      await this.moderationQueue.add(
+        'process-later',
+        {
+          message,
+          senderId,
+          receiverId,
+          timestamp: new Date(),
+          operationId: queuedOperationId,
+        },
+        {
+          jobId: `moderation-${operationHash}`,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: 1000,
+          removeOnFail: 5000,
+        },
+      );
+    } catch (queueError: unknown) {
+      const queueErrorMessage =
+        queueError instanceof Error
+          ? queueError.message
+          : String(queueError);
+
+      this.logger.error(
+        'Failed to enqueue moderation retry: ' + queueErrorMessage,
+      );
+    }
+  }
+
+  async processQueuedModeration(data: {
+    message: string;
+    senderId: number;
+    receiverId: number;
+    operationId: string;
+  }): Promise<{ status: string; severity?: ModerationResult['severity'] }> {
+    if (
+      !data ||
+      typeof data.operationId !== 'string' ||
+      data.operationId.trim().length === 0
+    ) {
+      throw new Error('Queued moderation requires a stable operationId');
+    }
+
+    const response = await firstValueFrom(
+      this.httpService
+        .post(`${process.env.AI_MODERATION_URL}/moderate`, {
+          text: data.message,
+          sender_id: data.senderId,
+          receiver_id: data.receiverId,
+        })
+        .pipe(timeout(3000)),
+    );
+
+    const result = this.normalizeModerationResult(response.data);
+
+    // Low is safe/no-violation; medium cannot be penalized without
+    // explicit acknowledgement from the user.
+    if (result.severity === 'low') {
+      return { status: 'completed_without_violation', severity: 'low' };
+    }
+
+    if (result.severity === 'medium') {
+      return { status: 'confirmation_required', severity: 'medium' };
+    }
+
+    const committed = await this.commitModerationDecision(
+      data.senderId,
+      data.message,
+      result,
+      data.operationId,
+    );
+
+    if (result.severity === 'critical' && !committed.duplicate) {
+      try {
+        await this.alertAdmin({
+          userId: data.senderId,
+          severity: result.severity,
+          totalViolations: committed.totalViolations,
+          periodDays: 30,
+          flags: result.flags ?? [],
+          occurredAt: new Date().toISOString(),
+        });
+      } catch (error: unknown) {
+        this.logger.error(
+          'Critical moderation alert failed: ' +
+            (error instanceof Error ? error.message : String(error)),
+        );
+      }
+    }
+
+    return {
+      status: committed.duplicate ? 'already_processed' : 'committed',
+      severity: result.severity,
+    };
   }
 
   async moderateMessageAsync(
@@ -211,97 +380,123 @@ export class ModerationService {
     this.logger.warn(`Circuit opened until ${this.circuitOpenUntil}`);
   }
 
-  private async handleViolation(userId: number, result: any): Promise<void> {
-    const recentViolations = await this.logRepo.count({
-      where: {
-        userId,
-        severity: result.severity,
-        createdAt: MoreThan(new Date(Date.now() - 24 * 60 * 60 * 1000)),
-      },
-    });
-
-    const violationCountIncludingCurrent = recentViolations + 1;
-
-    if (result.severity === 'critical') {
-      await this.applyRestrictions(
-        userId,
-        'critical',
-        violationCountIncludingCurrent,
-      );
-
-      await this.adjustTrustScore(userId, -30);
-    } else if (result.severity === 'high') {
-      if (violationCountIncludingCurrent >= 3) {
-        await this.applyRestrictions(
-          userId,
-          'high',
-          violationCountIncludingCurrent,
+  /**
+   * Commits the moderation log, penalty ledger, restriction and user event
+   * atomically. The penalty event key is the retry deduplication boundary.
+   */
+  private async commitModerationDecision(
+    userId: number,
+    message: string,
+    result: ModerationResult,
+    operationId: string,
+  ): Promise<{ duplicate: boolean; totalViolations: number }> {
+    return this.dataSource.transaction(async (manager) => {
+      if (result.severity !== 'low') {
+        const penalty = await this.penaltyService.applyViolationWithManager(
+          manager,
+          {
+            userId,
+            severity: result.severity,
+            eventKey: `message-moderation:${operationId}`,
+            source: 'message_moderation',
+            occurredAt: new Date(),
+          },
         );
+
+        // A previously committed penalty means this operation was already handled.
+        if (penalty.duplicate) {
+          return { duplicate: true, totalViolations: 0 };
+        }
       }
 
-      await this.adjustTrustScore(userId, -10);
-    } else if (result.severity === 'medium') {
-      await this.adjustTrustScore(userId, -5);
-    }
+      await this.saveModerationLog(manager, userId, message, result);
 
-    if (result.severity === 'critical') {
-      const totalViolations = await this.logRepo.count({
+      if (result.severity === 'low') {
+        return { duplicate: false, totalViolations: 0 };
+      }
+
+      const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const penaltyEventRepository = manager.getRepository(
+        ModerationPenaltyEvent,
+      );
+
+      // Medium logs are written only after explicit acknowledgement.
+      const totalViolations = await penaltyEventRepository.count({
         where: {
           userId,
+          eventType: 'penalty_added',
           severity: In(['medium', 'high', 'critical']),
-          createdAt: MoreThan(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)),
+          occurredAt: MoreThan(cutoff),
         },
       });
 
-      await this.alertAdmin({
-        userId,
-        severity: result.severity,
-        totalViolations,
-        periodDays: 30,
-        flags: result.flags ?? [],
-        occurredAt: new Date().toISOString(),
-      });
-    }
+      if (
+        result.severity === 'critical' ||
+        (result.severity === 'high' && totalViolations >= 3)
+      ) {
+        await this.applyRestrictionsWithManager(
+          manager,
+          userId,
+          result.severity,
+          totalViolations,
+        );
+      }
 
-    await this.userEventService.log({
-      userId,
-      type: EventType.USER_VIOLATION,
-      metadata: {
-        severity: result.severity,
-        flags: result.flags,
-        recentViolations,
-      },
+      const operationHash = createHash('sha256')
+        .update(operationId)
+        .digest('hex');
+
+      await this.userEventService.logWithManager(manager, {
+        userId,
+        type: EventType.USER_VIOLATION,
+        idempotencyKey: `moderation-violation:${operationHash}`,
+        metadata: {
+          severity: result.severity,
+          flags: result.flags ?? [],
+          totalViolations,
+          periodDays: 30,
+        },
+      });
+
+      return { duplicate: false, totalViolations };
     });
   }
 
-  private async applyRestrictions(
+  private async applyRestrictionsWithManager(
+    manager: EntityManager,
     userId: number,
-    severity: string,
+    severity: 'high' | 'critical',
     violationCount: number,
-  ) {
-    const user = await this.userRepo.findOne({ where: { id: userId } });
-    if (!user) return;
+  ): Promise<void> {
+    const userRepository = manager.getRepository(User);
+    const user = await userRepository.findOne({ where: { id: userId } });
+    if (!user) {
+      throw new Error(`Cannot apply moderation restriction: user ${userId} not found`);
+    }
 
     const restrictionDays =
-      severity === 'critical' ? 7 + violationCount * 2 : violationCount * 3;
+      severity === 'critical'
+        ? 7 + violationCount * 2
+        : violationCount * 3;
 
-    user.canSendMessage = false;
-    user.restrictedUntil = new Date(
+    const proposedUntil = new Date(
       Date.now() + restrictionDays * 24 * 60 * 60 * 1000,
     );
-    await this.userRepo.save(user);
-    this.logger.log(`User ${userId} restricted for ${restrictionDays} days`);
-  }
 
-  private async adjustTrustScore(userId: number, delta: number) {
-    await this.userRepo
-      .createQueryBuilder()
-      .update(User)
-      .set({
-        trustScore: () => `GREATEST(0, LEAST(100, "trustScore" + ${delta}))`,
-      })
-      .where('id = :id', { id: userId })
-      .execute();
+    user.canSendMessage = false;
+
+    // Never shorten an already longer restriction.
+    if (
+      !user.restrictedUntil ||
+      user.restrictedUntil.getTime() < proposedUntil.getTime()
+    ) {
+      user.restrictedUntil = proposedUntil;
+    }
+
+    await userRepository.save(user);
+    this.logger.log(
+      `User ${userId} restricted; proposed duration ${restrictionDays} days`,
+    );
   }
 
   private determineAction(result: any): 'allow' | 'block' | 'flag_for_admin' {
@@ -320,36 +515,31 @@ export class ModerationService {
   }
 
   private async saveModerationLog(
+    manager: EntityManager,
     userId: number,
     message: string,
-    result: any,
-  ) {
-    try {
-      // هش پیام برای حریم خصوصی
-      const messageHash = createHash('sha256').update(message).digest('hex');
-      // پیشوند masked برای debug
-      const messagePreview = message
-        .substring(0, 20)
-        .replace(/\d{4,}/g, '****');
+    result: ModerationResult,
+  ): Promise<void> {
+    const repository = manager.getRepository(ModerationLog);
+    const messageHash = createHash('sha256').update(message).digest('hex');
+    const messagePreview = message
+      .substring(0, 20)
+      .replace(/\d{4,}/g, '****');
 
-      const log = this.logRepo.create({
-        userId,
-        messageHash,
-        messagePreview,
-        isSafe: result.isSafe ?? result.is_safe ?? false,
-        confidence: result.confidence,
-        severity: result.severity,
-        flags: result.flags || [],
-        processingTimeMs: result.processing_time_ms,
-        ipAddress: result.ip,
-        userAgent: result.user_agent,
-      });
+    const log = repository.create({
+      userId,
+      messageHash,
+      messagePreview,
+      isSafe: result.isSafe,
+      confidence: result.confidence,
+      severity: result.severity,
+      flags: result.flags || [],
+      processingTimeMs: (result as any).processing_time_ms,
+      ipAddress: (result as any).ip,
+      userAgent: (result as any).user_agent,
+    });
 
-      await this.logRepo.save(log);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error('Failed to save moderation log: ' + message);
-    }
+    await repository.save(log);
   }
 
   private async alertAdmin(alert: {
@@ -428,7 +618,7 @@ export class ModerationService {
         ? 'low'
         : rawAllowed
           ? 'low'
-          : reason === 'violence_keyword'
+          : ['violence_keyword', 'persian_profanity', 'persian_insult'].includes(reason ?? '')
             ? 'high'
             : 'medium';
 
@@ -702,44 +892,79 @@ export class ModerationService {
     });
   }
 
-  async unblockUser(userId: number) {
-    const user = await this.userRepo.findOne({ where: { id: userId } });
-    if (!user) {
-      throw new Error(`User ${userId} was not found`);
+  async unblockUser(
+    userId: number,
+    actorId: number,
+    operationId: string,
+  ) {
+    if (!Number.isSafeInteger(actorId) || actorId <= 0) {
+      throw new BadRequestException('A valid admin actor ID is required');
     }
+
     if (
-      user.status === 'admin_blocked' ||
-      user.status === 'suspended' ||
-      user.blockedAt ||
-      user.blockReason
+      typeof operationId !== 'string' ||
+      operationId.trim().length === 0 ||
+      operationId.trim().length > 128
     ) {
+      throw new BadRequestException('A valid operationId is required');
+    }
+
+    const normalizedOperationId = operationId.trim();
+    const idempotencyHash = createHash('sha256')
+      .update(`${userId}:${actorId}:${normalizedOperationId}`)
+      .digest('hex');
+
+    return this.dataSource.transaction(async (manager) => {
+      const userRepository = manager.getRepository(User);
+      const user = await userRepository.findOne({
+        where: { id: userId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!user) {
+        throw new Error(`User ${userId} was not found`);
+      }
+
+      if (
+        user.status === 'admin_blocked' ||
+        user.status === 'suspended' ||
+        user.blockedAt ||
+        user.blockReason
+      ) {
+        return {
+          userId,
+          unblocked: false,
+          reason: 'account_status_requires_separate_admin_review',
+          status: user.status ?? null,
+        };
+      }
+
+      const previousCanSendMessage = user.canSendMessage;
+      const previousRestrictedUntil = user.restrictedUntil ?? null;
+
+      user.canSendMessage = true;
+      user.restrictedUntil = undefined;
+      await userRepository.save(user);
+
+      await this.userEventService.logWithManager(manager, {
+        userId,
+        type: EventType.USER_UNBLOCKED,
+        idempotencyKey: `moderation-admin-unblock:${idempotencyHash}`,
+        metadata: {
+          source: 'moderation_admin_action',
+          actorId,
+          previousCanSendMessage,
+          previousRestrictedUntil,
+        },
+      });
+
       return {
         userId,
-        unblocked: false,
-        reason: 'account_status_requires_separate_admin_review',
-        status: user.status ?? null,
+        unblocked: true,
+        canSendMessage: user.canSendMessage,
+        restrictedUntil: user.restrictedUntil ?? null,
       };
-    }
-
-    const previousCanSendMessage = user.canSendMessage;
-    user.canSendMessage = true;
-    user.restrictedUntil = undefined;
-    await this.userRepo.save(user);
-    await this.userEventService.log({
-      userId,
-      type: EventType.USER_UNBLOCKED,
-      metadata: {
-        source: 'moderation_admin_action',
-        previousCanSendMessage,
-      },
     });
-
-    return {
-      userId,
-      unblocked: true,
-      canSendMessage: user.canSendMessage,
-      restrictedUntil: user.restrictedUntil ?? null,
-    };
   }
 
   async exportReportsToCsv(start: Date, end: Date) {

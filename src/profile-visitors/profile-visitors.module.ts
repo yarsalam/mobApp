@@ -7,6 +7,7 @@ import { UserEventModule } from 'src/user-event/user-event.module';
 import { User } from 'src/users/entities/user.entity';
 import { RelationStatusModule } from 'src/relation-status/relation-status.module';
 import { RedisModule } from 'src/redis/redis.module';
+import { UserImageAccessModule } from 'src/user_images/access/user-image-access.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { RedisModule } from 'src/redis/redis.module';
     UserEventModule,
     RelationStatusModule,
     RedisModule,
+    UserImageAccessModule,
   ],
   controllers: [ProfileVisitorsController],
   providers: [ProfileVisitorsService],

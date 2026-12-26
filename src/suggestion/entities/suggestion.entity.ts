@@ -24,10 +24,8 @@ export class SuggestionEntity {
     e.gender = user.gender;
     e.compatibilityScore = Math.round(score);
     e.isOnline = user.devices?.some((d) => d.isOnline) ?? false;
-    // 🔥 افزودن avatar
-    const mainImage =
-      user.userImages?.find((img) => img.isMain) || user.userImages?.[0];
-    e.avatar = mainImage?.url || null;
+    // Avatar is assigned by SuggestionService after public-visibility filtering.
+    e.avatar = null;
     if (fullData) e.fullData = fullData;
     return e;
   }

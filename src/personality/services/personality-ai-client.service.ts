@@ -18,12 +18,17 @@ export class PersonalityAIClient {
     return process.env.PERSONALITY_AI_URL || 'http://personality:8101';
   }
 
-  private hashMessages(messages: string[]): string {
-    return createHash('sha256').update(messages.join('|')).digest('hex');
+  private hashMessages(messages: string[], cacheScope: string): string {
+    return createHash('sha256')
+      .update(JSON.stringify([cacheScope, messages]))
+      .digest('hex');
   }
 
-  async analyzeSentiment(messages: string[]): Promise<any> {
-    const cacheKey = `sentiment:${this.hashMessages(messages)}`;
+  async analyzeSentiment(
+    messages: string[],
+    cacheScope: string,
+  ): Promise<any> {
+    const cacheKey = `sentiment:${this.hashMessages(messages, cacheScope)}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
 
@@ -45,8 +50,11 @@ export class PersonalityAIClient {
     }
   }
 
-  async analyzeEmotion(messages: string[]): Promise<any> {
-    const cacheKey = `emotion:${this.hashMessages(messages)}`;
+  async analyzeEmotion(
+    messages: string[],
+    cacheScope: string,
+  ): Promise<any> {
+    const cacheKey = `emotion:${this.hashMessages(messages, cacheScope)}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
 

@@ -44,6 +44,7 @@ export enum EventType {
   // 🟡 Safety / Abuse / Security
   USER_REPORTED = 'user_reported',
   REPORT_CONFIRMED = 'report_confirmed',
+  REPORT_REJECTED = 'report_rejected',
   USER_BLOCKED = 'user_blocked',
   USER_UNBLOCKED = 'user_unblocked',
   PASSWORD_CHANGE = 'password_change',

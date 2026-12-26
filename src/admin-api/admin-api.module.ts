@@ -26,6 +26,7 @@ import { SafetyTicketsController } from './controllers/safety/safety-tickets.con
 import { SafetyReportsController } from './controllers/safety/safety-reports.controller';
 import { SafetyModerationController } from './controllers/safety/safety-moderation.controller';
 import { ReportBlockModule } from 'src/report-block/report-block.module';
+import { AdminUserBlockModule } from 'src/admin-user-block/admin-user-block.module';
 import { AiSupportModule } from 'src/ai-support/ai-support.module';
 import { CampaignsController } from './controllers/growth/campaigns.controller';
 import { SeoStudioController } from './controllers/growth/seo-studio.controller';
@@ -84,10 +85,14 @@ import { BadgeModule } from 'src/badge/badge.module';
 import { PersonalityModule } from 'src/personality/personality.module';
 import { RelationStatusModule } from 'src/relation-status/relation-status.module';
 import { NotificationModule } from 'src/notification/notification.module';
-import { AiImageModule } from 'src/ai-image/ai-image.module';
 import { UserDeviceModule } from 'src/user-device/user-device.module';
 import { ManualPromotionsModule } from 'src/manual-promotions/manual-promotions.module';
 import { ManualPromotionsController } from './controllers/growth/manual-promotions.controller';
+import { UserImageModerationAudit } from './entities/user-image-moderation-audit.entity';
+import { AdminImageModerationService } from './services/admin-image-moderation.service';
+import { AdminActorGuard } from './guards/admin-actor.guard';
+import { AdminImageModerationController } from './controllers/safety/admin-image-moderation.controller';
+
 @Module({
   imports: [
     TypeOrmModule.forFeature([
@@ -111,6 +116,7 @@ import { ManualPromotionsController } from './controllers/growth/manual-promotio
       UserCohort,
       UserDevice,
       UserPhone,
+      UserImageModerationAudit,
     ]),
     UsersModule,
     AiAssistantModule,
@@ -121,6 +127,7 @@ import { ManualPromotionsController } from './controllers/growth/manual-promotio
     ConfigModule,
     AiSupportModule,
     ReportBlockModule,
+    AdminUserBlockModule,
     SocialListenerModule,
     FeedModule,
     PhaseModule,
@@ -135,7 +142,6 @@ import { ManualPromotionsController } from './controllers/growth/manual-promotio
     TrustModule,
     TrustModule,
     UserDeviceModule,
-    AiImageModule,
     NotificationModule,
     RelationStatusModule,
     PersonalityModule,
@@ -174,6 +180,7 @@ import { ManualPromotionsController } from './controllers/growth/manual-promotio
     SystemHealthController,
     AiQualityController,
     UsersIntelligenceController,
+    AdminImageModerationController,
   ],
   providers: [
     AdminApiGuard,
@@ -182,6 +189,8 @@ import { ManualPromotionsController } from './controllers/growth/manual-promotio
     BrandSentimentService,
     DiversityOptimizerService,
     ConversionAnalyticsService,
+    AdminImageModerationService,
+    AdminActorGuard,
   ],
 })
 export class AdminApiModule {}

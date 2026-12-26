@@ -8,12 +8,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AiAssistantService } from './ai-assistant.service';
+import { AiProductFeaturesService } from './ai-product-features.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { IcebreakersDto } from './dto/icebreakers.dto';
 import { GetUser } from 'src/auth/decorator/get-user/get-user.decorator';
 import { StartConversationDto } from './dto/start-conversation.dto';
 import { SuggestReplyDto } from './dto/suggest-reply.dto';
+import { RewriteMessageDto } from './dto/rewrite-message.dto';
 
 /**
  * همه endpointها با JwtAuthGuard محافظت می‌شوند.
@@ -22,7 +24,38 @@ import { SuggestReplyDto } from './dto/suggest-reply.dto';
 @Controller('ai-assistant')
 @UseGuards(JwtAuthGuard) // ← Guard روی کل controller
 export class AiAssistantController {
-  constructor(private readonly assistant: AiAssistantService) {}
+  constructor(
+    private readonly assistant: AiAssistantService,
+    private readonly productFeatures: AiProductFeaturesService,
+  ) {}
+
+
+  /** AI-024: Explain only fields visible on the public profile. */
+  @Post('profile-explanation')
+  async explainProfile(
+    @GetUser('id') userId: number,
+    @Body() body: { targetUserId: number },
+  ) {
+    return this.productFeatures.explainProfile(userId, Number(body.targetUserId));
+  }
+
+  /** AI-026: Compare only explicitly shared, visible profile attributes. */
+  @Post('compatibility-explanation')
+  async explainCompatibility(
+    @GetUser('id') userId: number,
+    @Body() body: { targetUserId: number },
+  ) {
+    return this.productFeatures.explainCompatibility(userId, Number(body.targetUserId));
+  }
+
+  /** AI-025: Summarize the authenticated user's approved, visible chat messages. */
+  @Post('conversation-summary')
+  async summarizeConversation(
+    @GetUser('id') userId: number,
+    @Body() body: { targetUserId: number },
+  ) {
+    return this.productFeatures.summarizeConversation(userId, Number(body.targetUserId));
+  }
 
   // ─── Advice ───────────────────────────────────────────────────────────────
 
@@ -87,6 +120,16 @@ export class AiAssistantController {
     return this.assistant.userSendsMessage(convId, userId, dto.message);
   }
 
+  /** POST /ai-assistant/conversations/:convId/messages/:messageId/retry */
+  @Post('conversations/:convId/messages/:messageId/retry')
+  async retryMessage(
+    @GetUser('id') userId: number,
+    @Param('convId', ParseIntPipe) convId: number,
+    @Param('messageId', ParseIntPipe) messageId: number,
+  ) {
+    return this.assistant.retryMessage(convId, userId, messageId);
+  }
+
   // ─── Premium Features ─────────────────────────────────────────────────────
 
   /** POST /ai-assistant/icebreakers */
@@ -96,6 +139,19 @@ export class AiAssistantController {
     @Body() dto: IcebreakersDto,
   ) {
     return this.assistant.getIcebreakers(userId, dto.targetUserId);
+  }
+
+  /** POST /ai-assistant/rewrite-message — returns a draft, never sends it. */
+  @Post('rewrite-message')
+  async rewriteMessage(
+    @GetUser('id') userId: number,
+    @Body() body: RewriteMessageDto,
+  ) {
+    return this.assistant.rewriteMessage(
+      userId,
+      body.targetUserId,
+      body.message,
+    );
   }
 
   /**

@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { PersonalityService } from 'src/personality/personality.service';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { User } from 'src/users/entities/user.entity';
+import { buildPersonalityGuidance, PersonalityGuidanceContext } from '../personality-guidance';
 import { PhaseService } from 'src/phase/phase.service';
 import { TrustScoreService } from 'src/trust/trust-score.service';
 import { UserMetricsService } from 'src/user-metrics/user-metrics.service';
@@ -29,17 +32,7 @@ export interface UserContext {
     matchLikes: number | null;
     purchaseAttempts: number | null;
   };
-  personality: {
-    openness: number | null;
-    conscientiousness: number | null;
-    extraversion: number | null;
-    agreeableness: number | null;
-    neuroticism: number | null;
-    sentiment: string | null;
-    source: string;
-    status: string;
-    calibrated: boolean;
-  } | null;
+  personalityGuidance: PersonalityGuidanceContext;
   everPaid: boolean | null;
   suggestedActions: string[];
   builtAt: string;
@@ -51,24 +44,31 @@ export class UserContextService {
     private readonly phaseService: PhaseService,
     private readonly trustScoreService: TrustScoreService,
     private readonly metricsService: UserMetricsService,
-    private readonly personalityService: PersonalityService,
+    @InjectRepository(User) private readonly userRepo: Repository<User>,
   ) {}
 
   async build(userId: number): Promise<UserContext> {
-    const [phaseMetrics, trustCtx, metrics7d, intelligenceMetrics, personality] =
+    const [phaseMetrics, trustCtx, metrics7d, intelligenceMetrics, userResult] =
       await Promise.allSettled([
         this.phaseService.getPhaseMetrics(userId),
         this.trustScoreService.getTrustContext(userId),
         this.metricsService.get7dMetrics(userId),
         this.metricsService.getUserIntelligenceMetrics(userId),
-        this.personalityService.analyzePersonality(userId).catch(() => null),
+        this.userRepo.findOne({
+          where: { id: userId },
+          select: ['id', 'status', 'isCompleted', 'metadata'],
+        }),
       ]);
 
     const phase = this.settled(phaseMetrics);
     const trust = this.settled(trustCtx);
     const metrics = this.settled(metrics7d);
     const intelligence = this.settled(intelligenceMetrics);
-    const pers = this.settled(personality);
+    const user = this.settled(userResult);
+    const personalityGuidance =
+      user?.status === 'active' && user.isCompleted === true
+        ? buildPersonalityGuidance(user.metadata)
+        : { enabled: false, sources: [], note: null };
 
     const knownNumber = (value: unknown): number | null =>
       typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -97,13 +97,6 @@ export class UserContextService {
     const responseMessagesSent = sampleCount(intelligence?.messagesSent);
     const matchLikes = sampleCount(intelligence?.likes);
     const purchaseAttempts = sampleCount(intelligence?.paymentAttempts);
-
-    const personalitySource = pers?.oceanSource;
-    const hasPermittedPersonalitySource =
-      personalitySource === 'validated_questionnaire' ||
-      (personalitySource === 'self_authored_profile_and_messages' &&
-        pers?.oceanStatus === 'text_estimate_uncalibrated');
-    const ocean = hasPermittedPersonalitySource ? pers?.ocean : null;
 
     return {
       phase: knownPhase,
@@ -136,20 +129,9 @@ export class UserContextService {
         purchaseAttempts,
       },
 
-      personality: ocean
-        ? {
-            openness: knownNumber(ocean.openness),
-            conscientiousness: knownNumber(ocean.conscientiousness),
-            extraversion: knownNumber(ocean.extraversion),
-            agreeableness: knownNumber(ocean.agreeableness),
-            neuroticism: knownNumber(ocean.neuroticism),
-            sentiment:
-              typeof pers?.sentiment === 'string' ? pers.sentiment : null,
-            source: personalitySource,
-            status: String(pers?.oceanStatus ?? 'unknown'),
-            calibrated: pers?.calibrated === true,
-          }
-        : null,
+      // Personality enters the assistant prompt only through explicit, current
+      // self-guidance consent epochs. Legacy personality rows are never read here.
+      personalityGuidance,
 
       everPaid:
         typeof phase?.everPaid === 'boolean' ? phase.everPaid : null,
@@ -214,28 +196,35 @@ export class UserContextService {
       );
     }
 
-    if (ctx.personality) {
-      const p = ctx.personality;
-      const axes = [
-        p.openness === null ? null : `گشودگی=${p.openness.toFixed(2)}`,
-        p.conscientiousness === null ? null : `وظیفه‌شناسی=${p.conscientiousness.toFixed(2)}`,
-        p.extraversion === null ? null : `برون‌گرایی=${p.extraversion.toFixed(2)}`,
-        p.agreeableness === null ? null : `توافق‌پذیری=${p.agreeableness.toFixed(2)}`,
-        p.neuroticism === null ? null : `روان‌رنجوری=${p.neuroticism.toFixed(2)}`,
-      ].filter((value): value is string => value !== null);
-      if (axes.length) {
+    if (ctx.personalityGuidance.enabled) {
+      const axisLabels: Record<string, string> = {
+        openness: 'گشودگی',
+        conscientiousness: 'وظیفه‌شناسی',
+        extraversion: 'برون‌گرایی',
+        agreeableness: 'توافق‌پذیری',
+        neuroticism: 'روان‌رنجوری',
+      };
+      for (const source of ctx.personalityGuidance.sources) {
+        const sourceLabel = source.source === 'bfi-29-fa'
+          ? 'پرسش‌نامه BFI-29'
+          : 'برآورد متنی OCEAN';
+        if (!source.assessed || !source.scores) {
+          lines.push(`${sourceLabel}: رضایت فعال است، اما ارزیابی جاری و کامل در دسترس نیست؛ از نسبت‌دادن ویژگی شخصیتی خودداری کن.`);
+          continue;
+        }
+        const axes = Object.entries(source.scores).map(
+          ([axis, value]) => `${axisLabels[axis] ?? axis}=${value.toFixed(2)}`,
+        );
         lines.push(
-          `برآورد OCEAN (${p.source}; ${p.calibrated ? 'کالیبره‌شده' : 'کالیبره‌نشده'}): ${axes.join('، ')}. این داده تشخیص یا حقیقت قطعی نیست.`,
+          `${sourceLabel} (مقیاس ${source.scale.minimum} تا ${source.scale.maximum}؛ کالیبره‌نشده): ${axes.join('، ')}. فقط برای راهنمایی شخصی و با عدم قطعیت استفاده شود؛ تشخیص یا حقیقت قطعی نیست.`,
         );
       }
-      if (p.sentiment) lines.push(`تحلیل احساس ثبت‌شده: ${p.sentiment}`);
+      if (ctx.personalityGuidance.note) lines.push(ctx.personalityGuidance.note);
     }
 
     if (ctx.everPaid === true) lines.push('وضعیت خرید: حداقل یک خرید موفق ثبت شده است');
     if (ctx.everPaid === false) lines.push('وضعیت خرید: خرید موفقی ثبت نشده است');
-    if (ctx.suggestedActions.length > 0) {
-      lines.push(`پیشنهاد ثبت‌شده سیستم: ${ctx.suggestedActions[0]}`);
-    }
+
     return lines.join('\n') || 'اطلاعات تأییدشده کافی برای ساخت زمینه شخصی در دسترس نیست.';
   }
 

@@ -5,6 +5,7 @@ import { UsersModule } from '../users/users.module';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { JwtStrategy } from './jwt.strategy';
+import { TokenRevocationService } from './token-revocation.service';
 import { RecaptchaService } from '../recaptcha/recaptcha.service';
 import { UserDeviceModule } from '../user-device/user-device.module';
 import { UserPhonesModule } from '../user-phones/user-phones.module';
@@ -19,6 +20,7 @@ import { DevicePhoneModule } from './device-phone/device-phone.module';
 import { UserEventModule } from '../user-event/user-event.module';
 import { PhaseModule } from '../phase/phase.module';
 import { FeatureStoreModule } from '../feature-store/feature-store.module';
+import { AdminUserBlockModule } from '../admin-user-block/admin-user-block.module';
 
 // سرویس‌های جدید
 import { AuthRegistrationService } from './services/auth-registration.service';
@@ -30,6 +32,7 @@ import { DevelopmentOnlyGuard } from 'src/common/guards/development-only.guard';
 @Module({
   imports: [
     TypeOrmModule.forFeature([User]),
+    AdminUserBlockModule,
     UsersModule,
     ChannelsModule,
     PhaseModule,
@@ -54,6 +57,7 @@ import { DevelopmentOnlyGuard } from 'src/common/guards/development-only.guard';
     AuthLoginService,
     AuthProfileService,
     JwtStrategy,
+    TokenRevocationService,
     RecaptchaService,
     DevelopmentOnlyGuard,
   ],

@@ -1,0 +1,41 @@
+cat > .dockerignore << 'EOF'
+# پوشه‌های سرویس (توی base image نیازی بهشون نیست)
+services/
+ai_*/
+base-images/
+
+# Python cache
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.coverage
+htmlcov
+
+# Environments
+.venv
+venv
+env
+ENV
+.env
+.env.*
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Docker
+Dockerfile*
+docker-compose*
+.dockerignore
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp
+.cache
+EOF

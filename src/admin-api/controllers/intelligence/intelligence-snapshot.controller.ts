@@ -630,38 +630,23 @@ export class IntelligenceSnapshotController {
       ),
 
       // ── Safety ────────────────────────────────────────────────────────────
-      safe(
-        this.reportRepo.count({ where: { createdAt: MoreThan(startOfToday) } }),
-        0,
-      ),
-      safe(this.modRepo.count({ where: { isSafe: false } as any }), 0),
-      safe(
-        this.userRepo.count({ where: { blockedAt: MoreThan(startOfToday) } }),
-        0,
-      ),
-      safe(
-        this.userRepo
-          .createQueryBuilder('u')
-          .where('u.trustScore < :t', { t: 30 })
-          .andWhere('u.isFaceVerified = false')
-          .andWhere('u.status = :s', { s: 'active' })
-          .getCount(),
-        0,
-      ),
-      safe(
-        this.userRepo.count({
-          where: { isFaceVerified: true, status: 'active' },
-        }),
-        0,
-      ),
-      safe(
-        this.userRepo
-          .createQueryBuilder('u')
-          .where('u.trustScore < :t', { t: 20 })
-          .andWhere('u.status = :s', { s: 'active' })
-          .getCount(),
-        0,
-      ),
+      this.reportRepo.count({ where: { createdAt: MoreThan(startOfToday) } }),
+      this.modRepo.count({ where: { isSafe: false } as any }),
+      this.userRepo.count({ where: { blockedAt: MoreThan(startOfToday) } }),
+      this.userRepo
+        .createQueryBuilder('u')
+        .where('u.trustScore < :t', { t: 30 })
+        .andWhere('u.isFaceVerified = false')
+        .andWhere('u.status = :s', { s: 'active' })
+        .getCount(),
+      this.userRepo.count({
+        where: { isFaceVerified: true, status: 'active' },
+      }),
+      this.userRepo
+        .createQueryBuilder('u')
+        .where('u.trustScore < :t', { t: 20 })
+        .andWhere('u.status = :s', { s: 'active' })
+        .getCount(),
 
       // ── Extras ────────────────────────────────────────────────────────────
       safe(

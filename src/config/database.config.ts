@@ -4,6 +4,7 @@ import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { User } from '../users/entities/user.entity'; // مسیر فایل مدل یوزر
 import { ProfileVisitor } from 'src/profile-visitors/entities/profile-visitor.entity';
 import { UserImage } from 'src/user_images/entities/user_image.entity';
+import { UserImageSelectedUser } from 'src/user_images/entities/user-image-selected-user.entity';
 import { Message } from 'src/message/entities/message.entity';
 import { AppNotification } from 'src/notification/entities/notification.entity';
 import { UserDevice } from 'src/user-device/entities/user-device.entity';
@@ -17,6 +18,7 @@ import { AiImage } from 'src/ai-image/entities/ai-image.entity';
 import { Block } from 'src/report-block/entities/block.entity';
 import { SuggestionEntity } from 'src/suggestion/entities/suggestion.entity';
 import { Report } from 'src/report-block/entities/report.entity';
+import { AdminReportAction } from 'src/report-block/entities/admin-report-action.entity';
 import { DevicePhone } from 'src/auth/device-phone/entities/device-phone.entity';
 import { UserBoost } from 'src/payments/boosts/entities/user-boost.entity';
 import { UserPhase } from 'src/phase/entities/user-phase.entity';
@@ -31,7 +33,13 @@ import { TicketFeedback } from 'src/ai-support/entities/ticket-feedback.entity';
 import { TicketMessage } from 'src/ai-support/entities/ticket-message.entity';
 import { SupportTicket } from 'src/ai-support/entities/ticket.entity';
 import { UserFeatureSnapshot } from 'src/feature-store/entities/user-feature.entity';
+import { FeatureLearningReceipt } from 'src/feature-store/entities/feature-learning-receipt.entity';
+import { FeatureWeightState } from 'src/feature-store/entities/feature-weight-state.entity';
 import { ModerationLog } from 'src/moderation/entities/moderation-log.entity';
+import { ModerationPenaltyState } from 'src/moderation/entities/moderation-penalty-state.entity';
+import { ModerationPenaltyEvent } from 'src/moderation/entities/moderation-penalty-event.entity';
+import { AdminUserBlock } from 'src/admin-user-block/entities/admin-user-block.entity';
+import { AdminUserBlockAction } from 'src/admin-user-block/entities/admin-user-block-action.entity';
 import { Payment } from 'src/payments/entities/payment.entity';
 import { ArchiveRequest } from 'src/user-event/entities/archive-request.entity';
 import { PartitionedEvent } from 'src/user-event/entities/partitioned-event.entity';
@@ -43,6 +51,7 @@ import { UserWallet } from 'src/payments/wallet/entities/user-wallet.entity';
 import { EventOutbox } from 'src/user-event/entities/event-outbox.entity';
 import { ManualPromotionCampaign } from 'src/manual-promotions/entities/manual-promotion-campaign.entity';
 import { ManualPromotionRedemption } from 'src/manual-promotions/entities/manual-promotion-redemption.entity';
+import { UserImageModerationAudit } from 'src/admin-api/entities/user-image-moderation-audit.entity';
 
 const logger = new Logger('DatabaseConfig');
 
@@ -97,6 +106,7 @@ export default registerAs('database', (): TypeOrmModuleOptions => ({
     User,
     ProfileVisitor,
     UserImage,
+    UserImageSelectedUser,
     Message,
     AppNotification,
     UserDevice,
@@ -105,6 +115,7 @@ export default registerAs('database', (): TypeOrmModuleOptions => ({
     ReportBlock,
     Personality,
     Report,
+    AdminReportAction,
     UserWallet,
     AssistantConversation,
     AssistantMessage,
@@ -128,7 +139,13 @@ export default registerAs('database', (): TypeOrmModuleOptions => ({
     SupportTicket,
     TicketEvent,
     UserFeatureSnapshot,
+    FeatureLearningReceipt,
+    FeatureWeightState,
     ModerationLog,
+    ModerationPenaltyState,
+    ModerationPenaltyEvent,
+    AdminUserBlock,
+    AdminUserBlockAction,
     Payment,
     SEOActivity,
     ArchiveRequest,
@@ -136,6 +153,7 @@ export default registerAs('database', (): TypeOrmModuleOptions => ({
     EventOutbox,
     ManualPromotionCampaign,
     ManualPromotionRedemption,
+    UserImageModerationAudit,
   ],
   synchronize: resolveSynchronize(),
   // logging: resolveLogging(),

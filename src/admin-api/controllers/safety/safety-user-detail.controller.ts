@@ -9,13 +9,11 @@ import {
   HttpCode,
   HttpStatus,
   ParseIntPipe,
-  Patch,
   Query,
 } from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
 import { TrustScoreService } from 'src/trust/trust-score.service';
 import { UserDeviceService } from 'src/user-device/user-device.service';
-import { AiImageService } from 'src/ai-image/ai-image.service';
 import { NotificationService } from 'src/notification/notification.service';
 import { RelationStatusService } from 'src/relation-status/relation-status.service';
 import { PersonalityService } from 'src/personality/personality.service';
@@ -35,7 +33,6 @@ export class SafetyUserDetailController {
   constructor(
     private trustScoreService: TrustScoreService,
     private userDeviceService: UserDeviceService,
-    private aiImageService: AiImageService,
     private notificationService: NotificationService,
     private relationStatusService: RelationStatusService,
     private personalityService: PersonalityService,
@@ -111,31 +108,6 @@ export class SafetyUserDetailController {
     return { success: true };
   }
 
-  // ── Images ────────────────────────────────────────────────────────
-  @Post(':id/images/:imageId/requeue')
-  requeueImage(@Param('imageId', ParseIntPipe) imageId: number) {
-    return (this.aiImageService as any).requeueForAnalysis(imageId);
-  }
-
-  @Patch(':id/images/:imageId/approve')
-  approveImage(@Param('imageId', ParseIntPipe) imageId: number) {
-    return (this.aiImageService as any).adminApprove(imageId);
-  }
-
-  @Patch(':id/images/:imageId/reject')
-  rejectImage(
-    @Param('imageId', ParseIntPipe) imageId: number,
-    @Body() body: { reason?: string },
-  ) {
-    return (this.aiImageService as any).adminReject(imageId, body.reason);
-  }
-
-  @Delete(':id/images/:imageId')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  deleteImage(@Param('imageId', ParseIntPipe) imageId: number) {
-    return (this.aiImageService as any).adminDelete(imageId);
-  }
-
   // ── Notifications ─────────────────────────────────────────────────
   @Get(':id/notifications')
   getUserNotifications(
@@ -186,7 +158,7 @@ export class SafetyUserDetailController {
   // ── Personality ───────────────────────────────────────────────────
   @Get(':id/personality')
   getPersonality(@Param('id', ParseIntPipe) id: number) {
-    return this.personalityService.analyzePersonality(id);
+    return this.personalityService.getAdminPersonalityStatus(id);
   }
 
   @Get(':id/personality/match-debug')
@@ -194,19 +166,8 @@ export class SafetyUserDetailController {
     @Param('id', ParseIntPipe) id: number,
     @Query('candidateId', ParseIntPipe) candidateId: number,
   ) {
-    return (this.personalityService as any).debugMatch(id, candidateId);
+    return this.personalityService.debugMatch(id, candidateId);
   }
-
-  @Patch(':id/personality')
-  async updatePersonality(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() body: Record<string, any>,
-  ) {
-    return (this.personalityService as any).adminUpdate
-      ? (this.personalityService as any).adminUpdate(id, body)
-      : (this.personalityService as any).repo.update({ userId: id }, body);
-  }
-
   // ── Badges ────────────────────────────────────────────────────────
   @Get(':id/badges')
   getBadges(@Param('id', ParseIntPipe) id: number) {

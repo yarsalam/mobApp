@@ -19,9 +19,15 @@ export class SuggestionController {
     @Query('limit') limit?: string,
     @Query('city') city?: string,
   ) {
-    const lim = limit ? Number(limit) : undefined;
+    const normalizedLimit = limit?.trim();
+    const parsedLimit = normalizedLimit ? Number(normalizedLimit) : undefined;
+    const safeLimit =
+      parsedLimit !== undefined && Number.isFinite(parsedLimit)
+        ? parsedLimit
+        : undefined;
+
     return await this.suggestionService.getSuggestionsForUser(userId, {
-      limit: lim,
+      limit: safeLimit,
       city,
     });
   }

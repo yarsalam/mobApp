@@ -123,6 +123,7 @@ export class MessageController {
       userId,
       dto.content ?? '',
       dto.acceptModerationWarning === true,
+      dto.operationId,
     );
   }
 

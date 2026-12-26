@@ -12,6 +12,7 @@ import { UserAccountService } from './account/user-account.service';
 import { UserDiscoveryService } from './discovery/user-discovery.service';
 import { UserSimilarityService } from './similarity/user-similarity.service';
 import { UserQueryService } from './user-query.service';
+import { UserImageAccessModule } from 'src/user_images/access/user-image-access.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { UserQueryService } from './user-query.service';
     FeatureStoreModule,
     RelationStatusModule,
     UserEventModule,
+    UserImageAccessModule,
   ],
   controllers: [UsersController],
   providers: [

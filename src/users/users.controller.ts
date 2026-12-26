@@ -13,25 +13,57 @@ import {
   ParseIntPipe,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
-import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { FilterUsersDto } from './dto/FilterUsersDto';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
+import { UserImageAccessService } from 'src/user_images/access/user-image-access.service';
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
-
-  @Post()
-  async create(@Body() createUserDto: CreateUserDto) {
-    return this.usersService.create({ ...createUserDto });
-  }
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly userImageAccessService: UserImageAccessService,
+  ) {}
 
   @UseGuards(JwtAuthGuard)
   @Get('all')
   async findAllUsersExceptMe(@Req() req) {
-    const users = await this.usersService.findAllUsersExceptMe(req.user.sub);
-    return users;
+    const viewerId = this.authenticatedUserId(req);
+    const users = await this.usersService.findAllUsersExceptMe(viewerId);
+
+    return Promise.all(
+      users.map(async (user) => {
+        const visibleImages =
+          await this.userImageAccessService.filterVisibleImages(
+            user.userImages ?? [],
+            user.id,
+            viewerId,
+          );
+
+        return {
+          id: user.id,
+          nickname: user.nickname,
+          gender: user.gender,
+          city: user.city,
+          province: user.province,
+          nationality: user.nationality,
+          education: user.education,
+          employment: user.employment,
+          height: user.height,
+          weight: user.weight,
+          marital: user.marital,
+          aboutme: user.aboutme,
+          hobbies_self: user.hobbies_self,
+          values_self: user.values_self,
+          isCompleted: user.isCompleted,
+          isFaceVerified: user.isFaceVerified,
+          userImages: visibleImages.map((image) => ({
+            url: image.url,
+            isMain: image.isMain,
+          })),
+        };
+      }),
+    );
   }
 
   @Patch(':id')
@@ -55,14 +87,48 @@ export class UsersController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    console.log('filterDto:', JSON.stringify(filterDto, null, 2));
-    console.log('BODY RAW =>', req.body);
-    console.log('DTO =>', filterDto);
-    return this.usersService.filterUsers(
+    const viewerId = this.authenticatedUserId(req);
+    const users = await this.usersService.filterUsers(
       filterDto,
-      req.user.sub,
+      viewerId,
       page ? +page : 0,
       limit ? +limit : 10,
+    );
+
+    return Promise.all(
+      users.map(async (user) => {
+        const visibleImages =
+          await this.userImageAccessService.filterVisibleImages(
+            user.userImages ?? [],
+            user.id,
+            viewerId,
+          );
+        const avatarImage =
+          visibleImages.find((image) => image.isMain) ?? visibleImages[0];
+
+        return {
+          id: user.id,
+          nickname: user.nickname,
+          gender: user.gender,
+          city: user.city,
+          province: user.province,
+          nationality: user.nationality,
+          education: user.education,
+          employment: user.employment,
+          height: user.height,
+          weight: user.weight,
+          marital: user.marital,
+          aboutme: user.aboutme,
+          hobbies_self: user.hobbies_self,
+          values_self: user.values_self,
+          isCompleted: user.isCompleted,
+          isFaceVerified: user.isFaceVerified,
+          avatar: avatarImage?.url ??
+            (user.gender === 'women'
+              ? '/images/defaults/avatar-woman.jpg'
+              : '/images/defaults/avatar-man.jpg'),
+        };
+      }),
     );
   }
 
@@ -83,7 +149,42 @@ export class UsersController {
     @Query('page', ParseIntPipe) page: number,
     @Query('limit', ParseIntPipe) limit: number,
   ) {
-    return this.usersService.exploreUsers(req.user.sub, page, limit);
+    const viewerId = this.authenticatedUserId(req);
+    const users = await this.usersService.exploreUsers(viewerId, page, limit);
+
+    return Promise.all(
+      users.map(async (user) => {
+        const visibleImages =
+          await this.userImageAccessService.filterVisibleImages(
+            user.userImages ?? [],
+            user.id,
+            viewerId,
+          );
+
+        return {
+          id: user.id,
+          nickname: user.nickname,
+          gender: user.gender,
+          city: user.city,
+          province: user.province,
+          nationality: user.nationality,
+          education: user.education,
+          employment: user.employment,
+          height: user.height,
+          weight: user.weight,
+          marital: user.marital,
+          aboutme: user.aboutme,
+          hobbies_self: user.hobbies_self,
+          values_self: user.values_self,
+          isCompleted: user.isCompleted,
+          isFaceVerified: user.isFaceVerified,
+          userImages: visibleImages.map((image) => ({
+            url: image.url,
+            isMain: image.isMain,
+          })),
+        };
+      }),
+    );
   }
 
   @Get('recent-similar')
@@ -104,8 +205,44 @@ export class UsersController {
 
   @Get('profile/:id')
   @UseGuards(JwtAuthGuard)
-  async getUserProfile(@Param('id') id: number) {
-    return this.usersService.findFullProfile(id);
+  async getUserProfile(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req,
+  ) {
+    const viewerId = this.authenticatedUserId(req);
+    const user = await this.usersService.findFullProfile(id);
+
+    const visibleImages =
+      await this.userImageAccessService.filterVisibleImages(
+        user.userImages ?? [],
+        user.id,
+        viewerId,
+      );
+
+    // Never serialize User or UserImage entities.
+    return {
+      id: user.id,
+      nickname: user.nickname,
+      gender: user.gender,
+      lastActive: user.lastActive,
+      tier: user.tier,
+      isFaceVerified: user.isFaceVerified,
+      city: user.city,
+      province: user.province,
+      marital: user.marital,
+      education: user.education,
+      employment: user.employment,
+      height: user.height,
+      weight: user.weight,
+      nationality: user.nationality,
+      religion: user.religion,
+      aboutme: user.aboutme,
+      partner_about: user.partner_about,
+      userImages: visibleImages.map((image) => ({
+        url: image.url,
+        isMain: image.isMain,
+      })),
+    };
   }
 
   private authenticatedUserId(req: { user?: { sub?: string | number } }): number {

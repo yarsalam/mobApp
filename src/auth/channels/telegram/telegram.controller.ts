@@ -32,9 +32,9 @@ export class TelegramController {
     let code = await this.redis.get(`otp:${phone}`);
     if (!code) {
       code = await this.otpService.generate(phone);
-      this.logger.debug(`New OTP generated for ${phone}`);
+      this.logger.debug('New OTP generated');
     } else {
-      this.logger.debug(`OTP already exists for ${phone}, resending`);
+      this.logger.debug('Existing OTP will be resent');
     }
 
     await this.telegramService.sendCode(phone, code);
@@ -43,11 +43,9 @@ export class TelegramController {
 
   @Post('verify')
   async verifyTelegram(@Body() dto: VerifyCodeDto) {
-    console.log('VERIFY DTO=', dto);
 
     await this.otpService.verify(dto.phone, dto.code);
 
-    console.log('OTP VERIFIED');
 
     await this.redis.set(`tg:verified:${dto.phone}`, '1', 600);
 

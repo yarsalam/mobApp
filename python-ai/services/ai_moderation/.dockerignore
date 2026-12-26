@@ -1,0 +1,41 @@
+# Node & Python build junk
+node_modules
+venv
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+
+# Python & ML artifacts
+*.whl
+*.egg-info
+*.pkl
+*.pt
+*.h5
+*.ckpt
+*.bin
+
+# Datasets / models / checkpoints
+dataset
+checkpoints
+models
+# downloaded_wheels
+
+# Environment / logs / cache
+.env
+*.log
+.cache
+dist
+
+# Git & editor files
+.git
+.gitignore
+.DS_Store
+Thumbs.db
+
+# Docker itself
+Dockerfile*
+docker-compose*
+
+/test
+/src/**/*.spec.ts

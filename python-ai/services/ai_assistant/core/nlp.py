@@ -8,6 +8,13 @@ logger = logging.getLogger(__name__)
 
 EMBEDDING_SERVICE_URL = os.getenv("EMBEDDING_SERVICE_URL", "http://embedded_ai:8100")
 
+_internal_embedding_key = os.getenv("EMBEDDING_INTERNAL_API_KEY", "").strip()
+EMBEDDING_INTERNAL_HEADERS = (
+    {"X-Internal-API-Key": _internal_embedding_key}
+    if _internal_embedding_key
+    else {}
+)
+
 TRAIT_PROMPTS: Dict[str, str] = {
     "openness": "I like traveling, exploring new ideas, and art. I enjoy creativity and learning.",
     "conscientiousness": "I am organized and like to plan things ahead. I try to be responsible.",
@@ -85,7 +92,11 @@ def sentiment_of_text(text: str) -> Dict:
 
 async def _get_embedding(text: str) -> List[float]:
     async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(f"{EMBEDDING_SERVICE_URL}/embed", json={"text": text})
+        resp = await client.post(
+            f"{EMBEDDING_SERVICE_URL}/embed",
+            json={"text": text},
+            headers=EMBEDDING_INTERNAL_HEADERS,
+        )
         resp.raise_for_status()
         return resp.json()["embedding"]
 
@@ -96,6 +107,7 @@ async def _compute_similarity(vec_a: List[float], vec_b: List[float]) -> float:
             resp = await client.post(
                 f"{EMBEDDING_SERVICE_URL}/similarity",
                 json={"vector_a": vec_a, "vector_b": vec_b},
+                headers=EMBEDDING_INTERNAL_HEADERS,
             )
             resp.raise_for_status()
             return resp.json()["similarity"]

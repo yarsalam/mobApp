@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
+import { QdrantModule } from '../qdrant/qdrant.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { UserFeatureSnapshot } from './entities/user-feature.entity';
 import { FeatureStoreService } from './feature-store.service';
 import { FeatureStoreController } from './feature-store.controller';
+import { AdminApiGuard } from '../admin-api/guards/api-key.guard';
 import { SemanticEmbeddingService } from './semantic-embedding.service';
 
 import { PersonalityModule } from '../personality/personality.module';
@@ -26,8 +28,9 @@ import { FeatureWeightState } from './entities/feature-weight-state.entity';
     RedisModule,
     UserMetricsModule,
     AiModule,
+    QdrantModule,
   ],
-  providers: [FeatureStoreService, SemanticEmbeddingService],
+  providers: [FeatureStoreService, SemanticEmbeddingService, AdminApiGuard],
   exports: [FeatureStoreService, SemanticEmbeddingService],
   controllers: [FeatureStoreController],
 })

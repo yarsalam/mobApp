@@ -5,12 +5,32 @@ import {
   HttpException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { User } from '../entities/user.entity';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
 import { UserEventService } from '../../user-event/user-event.service';
 import { EventType } from 'src/user-event/type/event-type.enum';
+
+const PROTECTED_PERSONALITY_METADATA_KEYS = [
+  'personalityAssessment',
+  'personalityMatchingConsent',
+  'personalityTextAnalysis',
+  'personalityTextAnalysisConsent',
+] as const;
+
+function sanitizeUserSuppliedMetadata(
+  metadata: Record<string, any> | undefined,
+): Record<string, any> | undefined {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return undefined;
+  }
+  const safe = { ...metadata };
+  for (const key of PROTECTED_PERSONALITY_METADATA_KEYS) {
+    delete safe[key];
+  }
+  return safe;
+}
 
 @Injectable()
 export class UserCrudService {
@@ -38,7 +58,10 @@ export class UserCrudService {
   }
 
   async create(createUserDto: CreateUserDto): Promise<User> {
-    const user = this.userRepo.create(createUserDto);
+    const user = this.userRepo.create({
+      ...createUserDto,
+      metadata: sanitizeUserSuppliedMetadata(createUserDto.metadata),
+    });
     return this.userRepo.save(user);
   }
 
@@ -50,18 +73,19 @@ export class UserCrudService {
       const existingUser = await this.userRepo.findOneBy({ id });
       if (!existingUser) throw new NotFoundException('User not found');
 
-      const changedFields: string[] = [];
-      for (const key in updateUserDto) {
-        if (updateUserDto[key] !== existingUser[key]) {
-          changedFields.push(key);
-        }
-      }
+      const safeUpdateData = { ...updateUserDto };
 
-      delete updateUserDto.platform;
-      delete updateUserDto.recaptchaToken;
+      // General profile updates must not modify server-controlled metadata.
+      delete safeUpdateData.metadata;
+      delete safeUpdateData.platform;
+      delete safeUpdateData.recaptchaToken;
+
+      const changedFields = Object.keys(safeUpdateData).filter(
+        (key) => safeUpdateData[key] !== (existingUser as any)[key],
+      );
 
       await this.userRepo.update(id, {
-        ...updateUserDto,
+        ...safeUpdateData,
         updatedAt: new Date(),
       });
 
@@ -82,6 +106,33 @@ export class UserCrudService {
     }
   }
 
+  async completeRegistrationProfile(
+    id: number,
+    updateData: Record<string, any>,
+  ): Promise<User | null> {
+    const safeUpdateData = { ...updateData };
+    delete safeUpdateData.metadata;
+    delete safeUpdateData.platform;
+    delete safeUpdateData.recaptchaToken;
+    delete safeUpdateData.status;
+    delete safeUpdateData.isCompleted;
+
+    // One conditional UPDATE is the activation boundary. An admin status
+    // change or another completion attempt makes this update affect zero rows.
+    const result = await this.userRepo.update(
+      { id, status: IsNull(), isCompleted: false },
+      {
+        ...safeUpdateData,
+        status: 'active',
+        isCompleted: true,
+        updatedAt: new Date(),
+      },
+    );
+
+    if (result.affected !== 1) return null;
+    return this.userRepo.findOneBy({ id });
+  }
+
   async updateDirect(id: number, dto: Record<string, any>): Promise<void> {
     const result = await this.userRepo.update(id, dto);
     if (result.affected === 0) throw new NotFoundException('User not found');
@@ -90,7 +141,7 @@ export class UserCrudService {
   async findFullProfile(id: number): Promise<User> {
     const user = await this.userRepo.findOne({
       where: { id },
-      relations: ['userImages', 'devices'],
+      relations: ['userImages'],
     });
     if (!user) throw new NotFoundException('کاربر یافت نشد');
     return user;

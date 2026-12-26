@@ -6,6 +6,7 @@ import { RelationStatusService } from 'src/relation-status/relation-status.servi
 import { FeatureStoreService } from 'src/feature-store/feature-store.service';
 import { getTargetGender } from 'src/common/utils/gender.util';
 import { UserFeatureSnapshot } from 'src/feature-store/entities/user-feature.entity';
+import { UserImageAccessService } from 'src/user_images/access/user-image-access.service';
 
 export interface SimilarUserResult {
   id: number;
@@ -22,6 +23,7 @@ export class UserSimilarityService {
     private userRepository: Repository<User>,
     private readonly featureStore: FeatureStoreService,
     private readonly relationStatus: RelationStatusService,
+    private readonly userImageAccess: UserImageAccessService,
   ) {}
 
   async findRecentSimilarUsers(
@@ -79,31 +81,39 @@ export class UserSimilarityService {
     // ← اسم عوض شد: featureSnapshot به‌جای currentUser
     const featureSnapshot = await this.findUserFeatureSnapshot(userId);
 
-    let scored = filteredUsers.map((u) => ({
-      ...u,
-      similarityScore: 0,
-      avatar: u.userImages?.[0]?.url || null,
-    }));
+    const currentVec = featureSnapshot?.profileVector;
+    const scored = await Promise.all(
+      filteredUsers.map(async (user) => {
+        const visibleImages =
+          await this.userImageAccess.filterVisibleImages(
+            user.userImages ?? [],
+            user.id,
+            userId,
+          );
 
-    // ← profileVector روی featureSnapshot چک می‌شه، نه روی User entity
-    if (featureSnapshot?.profileVector) {
-      const currentVec = featureSnapshot.profileVector;
-      scored = filteredUsers.map((u) => {
-        const vec = this.buildSimpleVector(u);
-        const similarity = this.cosineSimilarity(currentVec, vec);
+        const avatarImage =
+          visibleImages.find((image) => image.isMain) ?? visibleImages[0];
+
+        const similarityScore = currentVec
+          ? this.cosineSimilarity(currentVec, this.buildSimpleVector(user))
+          : 0;
+
         return {
-          ...u,
-          similarityScore: similarity,
-          avatar: u.userImages?.[0]?.url || null,
+          id: user.id,
+          nickname: user.nickname,
+          city: user.city,
+          similarityScore,
+          avatar: avatarImage?.url ?? null,
+          relation: relationsMap.get(user.id),
         };
-      });
+      }),
+    );
+
+    if (currentVec) {
       scored.sort((a, b) => b.similarityScore - a.similarityScore);
     }
 
-    return scored.slice(0, limit).map((u) => ({
-      ...u,
-      relation: relationsMap.get(u.id),
-    }));
+    return scored.slice(0, limit);
   }
 
   private async findUserFeatureSnapshot(

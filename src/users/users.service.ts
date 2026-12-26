@@ -36,6 +36,13 @@ export class UsersService {
     return this.crud.update(id, updateUserDto);
   }
 
+  async completeRegistrationProfile(
+    id: number,
+    updateData: Record<string, any>,
+  ) {
+    return this.crud.completeRegistrationProfile(id, updateData);
+  }
+
   async updateDirect(id: number, dto: Record<string, any>): Promise<void> {
     return this.crud.updateDirect(id, dto);
   }

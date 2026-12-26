@@ -10,6 +10,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       host: process.env.REDIS_HOST || 'localhost',
       port: Number(process.env.REDIS_PORT) || 6379,
       password: process.env.REDIS_PASSWORD || undefined,
+      keyPrefix: process.env.REDIS_NAMESPACE?.trim()
+        ? `${process.env.REDIS_NAMESPACE.trim()}:`
+        : '',
       retryStrategy: (times) => Math.min(times * 50, 2000),
       maxRetriesPerRequest: 3,
     });
@@ -46,11 +49,23 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   async scanKeys(pattern: string): Promise<string[]> {
     let cursor = '0';
     const found: string[] = [];
+    const namespace = process.env.REDIS_NAMESPACE?.trim();
+    const keyPrefix = namespace ? `${namespace}:` : '';
 
     do {
-      const [next, keys] = await this.client.scan(cursor, 'MATCH', pattern);
+      const [next, keys] = await this.client.scan(
+        cursor,
+        'MATCH',
+        `${keyPrefix}${pattern}`,
+      );
       cursor = next;
-      found.push(...keys);
+      found.push(
+        ...keys.map((key) =>
+          keyPrefix && key.startsWith(keyPrefix)
+            ? key.slice(keyPrefix.length)
+            : key,
+        ),
+      );
     } while (cursor !== '0');
 
     return found;
@@ -59,4 +74,21 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy() {
     await this.client.quit();
   }
+
+async setIfAbsent(
+  key: string,
+  value: string,
+  ttlSeconds: number,
+): Promise<boolean> {
+  const result = await this.client.set(
+    key,
+    value,
+    'EX',
+    ttlSeconds,
+    'NX',
+  );
+
+  return result === 'OK';
+}
+
 }

@@ -7,6 +7,7 @@ import {
   InternalServerErrorException,
   Logger,
   ForbiddenException,
+  ConflictException,
 } from '@nestjs/common';
 import { performance } from 'perf_hooks';
 import { Request } from 'express';
@@ -32,6 +33,7 @@ import { EventType } from 'src/user-event/type/event-type.enum';
 type InternalUpdateData = Partial<UpdateUserDto> & {
   password?: string;
   isCompleted?: boolean;
+  status?: 'active' | 'suspended' | 'resigned' | 'admin_blocked';
 };
 @Injectable()
 export class AuthRegistrationService {
@@ -51,7 +53,6 @@ export class AuthRegistrationService {
   ) {}
 
   async step1(createAuthDto: CreateAuthDto, req: Request) {
-    console.log('STEP1 PHONE=', createAuthDto.phone);
     const t0 = performance.now();
     const mark = (label: string, from: number): number => {
       this.logger.debug(
@@ -68,15 +69,17 @@ export class AuthRegistrationService {
       );
       t = mark('findByPhone', t);
 
-      if (existingUser?.status === 'admin_blocked') {
-        throw new ForbiddenException('حساب شما مسدود شده است');
+      if (existingUser && existingUser.status !== null) {
+        throw new ForbiddenException('وضعیت حساب اجازه ادامه ثبت‌نام را نمی‌دهد');
       }
-
-      if (existingUser?.isCompleted) {
+      if (existingUser?.isCompleted === true) {
         throw new HttpException(
           { message: 'این شماره قبلاً ثبت‌نام کرده.', code: 'EXISTING_USER' },
           HttpStatus.CONFLICT,
         );
+      }
+      if (existingUser && existingUser.isCompleted !== false) {
+        throw new ForbiddenException('حساب در وضعیت مجاز برای ادامه ثبت‌نام نیست');
       }
 
       // ── ۲) create یا update user ─────────────────────────────────────
@@ -109,17 +112,47 @@ export class AuthRegistrationService {
 
         user = await this.usersService.update(existingUser.id, updateData);
       } else {
-        user = await this.usersService.create({
-          ...userData,
-          acquisitionSource: userData.acquisitionSource || autoSource,
-          acquisitionKeyword: userData.acquisitionKeyword || undefined,
-          metadata: {
+        try {
+          user = await this.usersService.create({
             ...userData,
-            acquisitionMeta: {
-              userAgent: ua.substring(0, 200),
+            acquisitionSource: userData.acquisitionSource || autoSource,
+            acquisitionKeyword: userData.acquisitionKeyword || undefined,
+            metadata: {
+              ...userData,
+              acquisitionMeta: {
+                userAgent: ua.substring(0, 200),
+              },
             },
-          },
-        });
+          });
+        } catch (createError) {
+          const driverError =
+            (createError as any)?.driverError ?? (createError as any);
+
+          const isDuplicate =
+            driverError?.code === 'ER_DUP_ENTRY' ||
+            driverError?.errno === 1062;
+
+          if (!isDuplicate) throw createError;
+
+          let phoneOwner;
+          try {
+            phoneOwner = await this.usersService.findByPhone(
+              createAuthDto.phone,
+            );
+          } catch {
+            throw createError;
+          }
+
+          if (!phoneOwner) throw createError;
+
+          throw new HttpException(
+            {
+              message: 'ثبت‌نام این شماره هم‌زمان در حال انجام است. لطفاً دوباره تلاش کنید.',
+              code: 'REGISTRATION_CONFLICT',
+            },
+            HttpStatus.CONFLICT,
+          );
+        }
       }
       t = mark(existingUser ? 'updateUser' : 'createUser', t);
       const ci = (req as any).clientInfo || {};
@@ -178,72 +211,146 @@ export class AuthRegistrationService {
       return { success: true };
     } catch (err) {
       if (err instanceof HttpException) throw err;
-      const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`step1 failed for ${createAuthDto.phone}: ${msg}`);
+      this.logger.error('step1 failed; sensitive error details suppressed');
       throw new InternalServerErrorException('خطا در پردازش درخواست');
     }
   }
 
-  async completeVerification(phone: string, clientDeviceId: string) {
-    const verified =
-      (await this.whatsappService.isVerified(phone)) ||
-      (await this.telegramService.isVerified(phone));
-    if (!verified) {
-      throw new UnauthorizedException('تأیید هنوز انجام نشده است');
+  async completeVerification(
+    phone: string,
+    channel: 'whatsapp' | 'telegram',
+    clientDeviceId: string,
+    deliveryAttempted = false,
+  ) {
+    if (
+      !phone ||
+      !['whatsapp', 'telegram'].includes(channel) ||
+      typeof deliveryAttempted !== 'boolean'
+    ) {
+      throw new BadRequestException('اطلاعات تأیید شماره معتبر نیست');
     }
 
     const user = await this.usersService.findByPhone(phone);
     if (!user) {
-      throw new UnauthorizedException('کاربر در مرحله ۱ ثبت نشده است');
+      throw new UnauthorizedException('مرحله ثبت‌نام معتبر نیست');
+    }
+    if (user.status !== null || user.isCompleted !== false) {
+      throw new ForbiddenException('وضعیت حساب اجازه ادامه ثبت‌نام را نمی‌دهد');
     }
 
-    await this.userPhonesService.markAsVerified(user.id, phone);
+    const phoneStatus = await this.userPhonesService.getOwnedPhoneStatus(
+      user.id,
+      phone,
+    );
+
+    const alreadyVerified = phoneStatus.isVerified;
+    let deliveryVerified = alreadyVerified;
+
+    if (!deliveryVerified) {
+      deliveryVerified =
+        channel === 'whatsapp'
+          ? await this.whatsappService.isVerified(phone)
+          : await this.telegramService.isVerified(phone);
+    }
+
+    // Only WhatsApp has the user-confirmed send-attempt fallback.
+    // Telegram verification remains strict.
+    const acceptedSendAttempt =
+      channel === 'whatsapp' && deliveryAttempted === true;
+
+    if (!deliveryVerified && !acceptedSendAttempt) {
+      throw new UnauthorizedException('تأیید یا تلاش ارسال ثبت نشده است');
+    }
 
     const device = await this.userDeviceService.findByClientDeviceId(
       user.id,
       clientDeviceId,
     );
     if (!device) {
-      throw new BadRequestException(
-        `دستگاه با شناسه ${clientDeviceId} یافت نشد. آیا step1 با همین X-Device-Id انجام شد؟`,
-      );
+      throw new BadRequestException('دستگاه ثبت‌نام معتبر نیست');
     }
 
+    // Product decision: both a confirmed delivery and a user-confirmed
+    // WhatsApp send attempt are accepted as verified for registration.
+    // Both successful delivery and an explicitly confirmed WhatsApp
+    // send attempt accept the registration phone in the product flow.
+    await this.userPhonesService.markAsRegistrationAccepted(user.id, phone);
+
     await Promise.all([
-      this.devicePhoneService.logEvent({
-        device,
-        phone,
-        event: DevicePhoneEvent.VERIFIED,
-        verified: true,
-      }),
+      ...(deliveryVerified
+        ? [
+            this.devicePhoneService.logEvent({
+              device,
+              phone,
+              event: DevicePhoneEvent.VERIFIED,
+              verified: true,
+            }),
+          ]
+        : []),
       this.userEventService.log({
         userId: user.id,
         type: EventType.APP_OPEN,
-        metadata: { via: 'verification' },
+        metadata: {
+          via: 'verification',
+          channel,
+          phoneAccepted: true,
+          verificationBasis: deliveryVerified
+            ? 'delivery_confirmed'
+            : 'send_attempt_confirmed',
+        },
       }),
-      this.redis.del(`tg:verified:${phone}`),
+      ...(channel === 'telegram'
+        ? [this.redis.del(`tg:verified:${phone}`)]
+        : []),
     ]);
 
-    const payload = { sub: user.id, phone, temporary: true };
-    const token = this.jwtService.sign(payload, { expiresIn: '30m' });
+    const token = this.jwtService.sign(
+      {
+        sub: user.id,
+        phone,
+        purpose: 'registration',
+        phoneVerified: deliveryVerified,
+        phoneVerificationBasis: deliveryVerified
+          ? 'delivery_confirmed'
+          : 'send_attempt_confirmed',
+      },
+      { expiresIn: '30m' },
+    );
 
-    return { message: 'تأیید با موفقیت انجام شد', token };
+    return {
+      message: 'مرحله ثبت‌نام آماده تکمیل پروفایل است',
+      token,
+      phoneVerified: deliveryVerified,
+      verificationBasis: deliveryVerified
+        ? 'delivery_confirmed'
+        : 'send_attempt_confirmed',
+    };
   }
 
   async completeProfile(dto: CompleteProfileDto, userFromReq: any) {
     try {
       const userId = Number(userFromReq?.sub);
-      const isTemporary = userFromReq?.temporary === true;
-      if (!userId) throw new UnauthorizedException('کاربر معتبر نیست');
-      if (!isTemporary)
-        throw new UnauthorizedException(
-          'توکن معتبر نیست یا مرحله قبلی انجام نشده است',
-        );
 
+      if (!userId) throw new UnauthorizedException('کاربر معتبر نیست');
+			if (userFromReq?.purpose !== 'registration') {
+				throw new UnauthorizedException(
+					'توکن معتبر نیست یا مرحله ثبت‌نام انجام نشده است',
+				);
+			}
       const user = await this.usersService.findById(userId);
       if (!user) throw new UnauthorizedException('کاربر یافت نشد');
-      if (user?.status === 'admin_blocked') {
-        throw new ForbiddenException('حساب شما مسدود شده است');
+      if (user.status !== null || user.isCompleted !== false) {
+        throw new ForbiddenException(
+          'حساب در وضعیت مجاز برای تکمیل ثبت‌نام نیست',
+        );
+      }
+      if (
+        user.status !== null && user.status !== undefined
+      ) {
+        throw new ForbiddenException('وضعیت حساب اجازه تکمیل پروفایل را نمی‌دهد');
+      }
+      if (user.isCompleted) {
+        throw new ForbiddenException('پروفایل قبلاً تکمیل شده است');
       }
       const changedFields: string[] = [];
       if (dto.nickname !== undefined) changedFields.push('nickname');
@@ -267,7 +374,6 @@ export class AuthRegistrationService {
         changedFields.push('values_partner');
       if (dto.hobbies_partner !== undefined)
         changedFields.push('hobbies_partner');
-
       const updateData: InternalUpdateData = {
         nickname: dto.nickname,
         birth_day: dto.birthDate.day,
@@ -290,6 +396,7 @@ export class AuthRegistrationService {
         values_partner: dto.values_partner,
         hobbies_partner: dto.hobbies_partner,
         isCompleted: true,
+        status: 'active',
       };
 
       if (dto.password?.trim()) {
@@ -302,9 +409,9 @@ export class AuthRegistrationService {
         changedFields.push('acquisitionSource');
       }
 
-      const updatedUser = await this.usersService.update(userId, updateData);
+      const updatedUser = await this.usersService.completeRegistrationProfile(userId, updateData);
       if (!updatedUser)
-        throw new InternalServerErrorException('به‌روزرسانی ناموفق');
+        throw new ConflictException('وضعیت حساب تغییر کرده یا ثبت‌نام قبلاً تکمیل شده است');
 
       const events: Promise<any>[] = [
         this.phaseService.learnFromFeedback(userId, 'profile_completed'),

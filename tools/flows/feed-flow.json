@@ -95,7 +95,7 @@
       ],
       "خروجی_موفق": "آرایه کاربران غنی‌شده",
       "میکروسرویس_پایتون_درگیر": "Qdrant (بدون fallback امن)",
-      "جداول_و_سرویس‌های_درگیر": ["feature_store", "users", "interactions", "Redis (boost + similarity cache)", "Qdrant (user_vectors)"]
+      "جداول_و_سرویس‌های_درگیر": ["feature_store", "users", "interactions", "Redis (boost + similarity cache)", "Qdrant (user_vectors_v2_no_personality)"]
     },
 
     "POST /suggestions/accept-suggestion": {

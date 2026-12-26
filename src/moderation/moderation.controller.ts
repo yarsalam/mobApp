@@ -10,6 +10,8 @@ import {
   HttpCode,
   HttpStatus,
   Req,
+  UnauthorizedException,
+  BadRequestException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -22,6 +24,7 @@ import { ModerationService } from './moderation.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../current-user/current-user.decorator';
 import { AdminApiGuard } from 'src/admin-api/guards/api-key.guard';
+import { AdminActorGuard } from 'src/admin-api/guards/admin-actor.guard';
 
 @ApiTags('moderation')
 @Controller('moderation')
@@ -36,7 +39,7 @@ export class ModerationController {
   @ApiResponse({ status: 200, description: 'نتیجه بررسی برگردانده شد' })
   async checkMessage(
     @CurrentUser('sub') userId: number,
-    @Body() body: { text: string; receiverId: number },
+    @Body() body: { text: string; receiverId: number; operationId?: string },
     @Req() req: any,
   ) {
     const result = await this.moderationService.moderateMessage(
@@ -44,6 +47,9 @@ export class ModerationController {
       userId,
       body.receiverId,
       { ip: req.ip, userAgent: req.headers['user-agent'] },
+      false,
+      body.operationId,
+      'preview',
     );
 
     return {
@@ -113,13 +119,41 @@ export class ModerationController {
     return { success: true, data: users };
   }
 
-    @Post('user/:userId/unblock')
-  @UseGuards(AdminApiGuard)
+  @Post('user/:userId/unblock')
+  @UseGuards(AdminApiGuard, AdminActorGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'رفع محدودیت کاربر' })
-  async unblockUser(@Param('userId', ParseIntPipe) userId: number) {
-    await this.moderationService.unblockUser(userId);
-    return { success: true, message: 'محدودیت کاربر رفع شد' };
+  async unblockUser(
+    @Param('userId', ParseIntPipe) userId: number,
+    @Req() request: { adminActorId?: number },
+    @Body() body: { operationId?: string },
+  ) {
+    const actorId = request.adminActorId;
+    if (typeof actorId !== 'number' || !Number.isSafeInteger(actorId) || actorId <= 0) {
+      throw new UnauthorizedException('Verified admin actor is required');
+    }
+
+    const operationId = body?.operationId;
+    if (
+      typeof operationId !== 'string' ||
+      operationId.trim().length === 0 ||
+      operationId.trim().length > 128
+    ) {
+      throw new BadRequestException('A valid operationId is required');
+    }
+
+    const result = await this.moderationService.unblockUser(
+      userId,
+      actorId,
+      operationId,
+    );
+    return {
+      success: result.unblocked,
+      data: result,
+      message: result.unblocked
+        ? 'محدودیت محتوایی کاربر رفع شد'
+        : 'وضعیت حساب نیازمند بررسی جداگانه ادمین است',
+    };
   }
 
     @Get('reports/export')

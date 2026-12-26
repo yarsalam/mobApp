@@ -43,3 +43,6 @@ Thumbs.db
 # Compose files are not needed to build the backend image
 docker-compose*.yml
 docker-compose*.yaml
+
+# Private user uploads are runtime data, not build inputs
+/private/user-images/

@@ -91,6 +91,8 @@ export class MessageService {
       dto.to_id,
       undefined,
       dto.acceptModerationWarning === true,
+      dto.operationId,
+      'commit',
     );
 
     if (
@@ -156,10 +158,18 @@ export class MessageService {
       throw new Error('خطا در بررسی دسترسی ارسال پیام');
     }
 
+    const {
+      acceptModerationWarning: _acceptModerationWarning,
+      operationId: _operationId,
+      ...messageDto
+    } = dto;
+
     const message = this.messageRepo.create({
-      ...dto,
+      ...messageDto,
       from_id: fromUserId,
       is_free: isFree,
+      moderationStatus:
+        moderationResult.severity === 'low' ? 'approved' : 'flagged',
     });
 
     let saved: Message;
@@ -187,9 +197,8 @@ export class MessageService {
         take: 20,
       })
       .then((recentMessages) => {
-        const texts = recentMessages.map((m) => m.content);
         this.personalityService
-          .updateFromMessages(fromUserId, texts)
+          .updateFromMessages(fromUserId)
           .catch(() => {});
       });
     // Room name normalized
@@ -486,6 +495,7 @@ export class MessageService {
     userId: number,
     content: string,
     acceptModerationWarning = false,
+    operationId?: string,
   ) {
     const message = await this.messageRepo.findOne({
       where: { id: messageId, from_id: userId, read_at: IsNull() },
@@ -499,6 +509,10 @@ export class MessageService {
       content,
       message.from_id,
       message.to_id,
+      undefined,
+      acceptModerationWarning,
+      operationId,
+      'commit',
     );
 
     if (

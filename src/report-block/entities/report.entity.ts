@@ -56,11 +56,11 @@ export class Report {
   @Column({ type: 'boolean', default: false })
   confirmed: boolean;
 
-  @Column({ nullable: true })
-  confirmedBy?: string;
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  confirmedBy?: string | null;
 
   @Column({ type: 'timestamp', nullable: true })
-  confirmedAt?: Date;
+  confirmedAt?: Date | null;
 
   @CreateDateColumn()
   createdAt: Date;

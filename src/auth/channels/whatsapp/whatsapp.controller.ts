@@ -13,7 +13,6 @@ export class WhatsAppController {
   @Post('save-otp')
   async saveOtp(@Body() dto: { phone: string; otp: string }) {
     const result = await this.whatsappService.saveOtp(dto.phone, dto.otp);
-    console.log('phone', result);
     return result; // ← قبلاً فقط {saved: true} برمی‌گرداند، حالا {sessionId}
   }
 
@@ -31,7 +30,6 @@ export class WhatsAppController {
   @Post('verify')
   async verify(@Body() dto: { phone: string }) {
     const verified = await this.whatsappService.isVerified(dto.phone);
-    console.log('phone', dto);
     return { verified };
   }
 

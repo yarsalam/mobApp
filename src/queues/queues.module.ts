@@ -10,12 +10,17 @@ import { NotificationModule } from 'src/notification/notification.module';
     BullModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        connection: {
-          host: config.get('REDIS_HOST') ?? 'localhost',
-          port: config.get('REDIS_PORT') ?? 6379,
-        },
-      }),
+      useFactory: (config: ConfigService) => {
+        const namespace = config.get<string>('REDIS_NAMESPACE')?.trim();
+
+        return {
+          connection: {
+            host: config.get('REDIS_HOST') ?? 'localhost',
+            port: config.get('REDIS_PORT') ?? 6379,
+          },
+          ...(namespace ? { prefix: `${namespace}:bull` } : {}),
+        };
+      },
     }),
     BullModule.registerQueue(
       { name: 'ai-jobs' },

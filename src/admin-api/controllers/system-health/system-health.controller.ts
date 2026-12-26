@@ -1,6 +1,7 @@
-import { Controller, Get, Logger } from '@nestjs/common';
+import { Controller, Get, Logger, UseGuards } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
+import { AdminApiGuard } from '../../guards/api-key.guard';
 
 interface ServiceStatus {
   name: string;
@@ -38,6 +39,7 @@ const HEALTH_CHECK_TIMEOUT_MS = 3000;
 const DEGRADED_THRESHOLD_MS = 1500;
 
 @Controller('admin-api/system-health')
+@UseGuards(AdminApiGuard)
 export class SystemHealthController {
   private readonly logger = new Logger(SystemHealthController.name);
 
@@ -66,8 +68,16 @@ export class SystemHealthController {
         ? metricsResult.value.data.system
         : null;
 
-    const issues =
-      issuesResult.status === 'fulfilled' ? issuesResult.value.data.issues : [];
+    const issuesAvailable =
+      issuesResult.status === 'fulfilled' &&
+      Array.isArray(issuesResult.value.data?.issues);
+    const issues = issuesAvailable ? issuesResult.value.data.issues : [];
+
+    if (issuesResult.status === 'rejected') {
+      this.logger.warn(
+        `ai_ops issues unreachable: ${issuesResult.reason}`,
+      );
+    }
 
     if (metricsResult.status === 'rejected') {
       this.logger.warn(
@@ -82,7 +92,8 @@ export class SystemHealthController {
         error_rate: 0,
         is_available: false,
       },
-      issues: issues ?? [],
+      issues,
+      issuesAvailable,
       lastUpdated: collectorOutput?.timestamp ?? null,
       dataAvailable: metricsResult.status === 'fulfilled' && !!collectorOutput,
     };

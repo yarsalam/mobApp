@@ -103,8 +103,19 @@ export class EventIngestionProcessor extends WorkerHost {
         throw new Error(`Event ${eventId} for user ${userId} was not found`);
       }
 
-      await this.processMetrics(event);
-      await this.learnFromEvent(event);
+      // Administrative auto-block events are audit-only.
+      // They must not affect engagement metrics or preference learning.
+      // USER_BLOCKED remains a genuine user interaction signal.
+      if (
+        ![
+          EventType.USER_AUTO_BLOCKED,
+          EventType.REPORT_CONFIRMED,
+          EventType.REPORT_REJECTED,
+        ].includes(event.type)
+      ) {
+        await this.processMetrics(event);
+        await this.learnFromEvent(event);
+      }
 
       // فقط پس از اتمام موفق مراحل بالا، رویداد کامل‌شده علامت‌گذاری می‌شود.
       await this.redis.set(completedKey, '1', 'EX', 90 * 24 * 60 * 60);
@@ -342,17 +353,22 @@ export class EventIngestionProcessor extends WorkerHost {
     confidence: number,
     direction: 'positive' | 'negative',
   ): Promise<void> {
-    if (!event.targetUserId) {
-      return;
+    const targetUserId = event.targetUserId;
+
+    if (
+      typeof targetUserId !== 'number' ||
+      !Number.isSafeInteger(targetUserId) ||
+      targetUserId <= 0 ||
+      targetUserId === event.userId
+    ) {
+      throw new Error(
+        `Invalid targetUserId for preference event=${event.id}`,
+      );
     }
 
     const targetVector = await this.featureStore.getProfileVector(
-      event.targetUserId,
+      targetUserId,
     );
-
-    if (!targetVector?.length) {
-      return;
-    }
 
     /**
      * سیگنال نهایی:
@@ -411,7 +427,7 @@ export class EventIngestionProcessor extends WorkerHost {
         `event=${event.id}`,
         `type=${event.type}`,
         `user=${event.userId}`,
-        `target=${event.targetUserId}`,
+        `target=${targetUserId}`,
         `direction=${direction}`,
         `base=${baseWeight.toFixed(3)}`,
         `confidence=${confidence.toFixed(3)}`,
@@ -480,7 +496,12 @@ export class EventIngestionProcessor extends WorkerHost {
 
   private async refreshUserFeatures(userId: number): Promise<void> {
     try {
-      await this.featureStore.refreshSingle(userId);
+      const refreshed = await this.featureStore.refreshSingle(userId);
+      if (!refreshed) {
+        throw new Error(
+          `Feature refresh did not produce a valid snapshot for user ${userId}`,
+        );
+      }
     } catch (error) {
       this.logger.error(
         `Feature refresh failed for user ${userId}`,

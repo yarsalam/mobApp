@@ -16,9 +16,6 @@ export class CreateUserImageDto {
   @IsNumber()
   user_id: number; // شناسه کاربر
 
-  @IsBoolean()
-  isMain: boolean; // تایید تصویر
-
   @IsOptional()
   @IsString()
   thumbnailPath?: string; // برای ذخیره مسیر پیش‌نمایش یا اندازه‌های کوچک

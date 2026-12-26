@@ -16,6 +16,7 @@ export enum IntentType {
   MESSAGE_HELP = 'MESSAGE_HELP',
   ICEBREAKER = 'ICEBREAKER',
   GENERAL_CHAT = 'GENERAL_CHAT',
+  PLANNING_HELP = 'PLANNING_HELP',
 }
 
 export interface DetectedIntent {
@@ -58,12 +59,12 @@ const PATTERNS: PatternEntry[] = [
     needsLLM: false,
     confidence: 0.9,
     patterns: [
-      /چند (تا )?(بازدید|لایک|مچ|پیام)/i,
-      /آمار (من|پروفایل(م)?)/i,
-      /وضعیت (من|پروفایلم)/i,
+      /چند (تا )?(بازدید|لایک|مچ|پیام) (دارم|گرفتم|گرفته‌ام)/i,
+      /(آمار|عملکرد) (من|پروفایل(م)?)/i,
+      /وضعیت (من|پروفایل(م)?)/i,
       /چقدر دیده (شدم|می‌?شم)/i,
-      /عملکرد (من|پروفایل(م)?)/i,
-      /چند نفر (پروفایلم رو|منو) دید/i,
+      /چند نفر (پروفایل(م)? رو|منو) دید(ن|ه‌اند)?/i,
+      /پروفایل(م)? چند (تا )?(بازدید|لایک|مچ|پیام) دارد/i,
     ],
   },
 
@@ -75,9 +76,10 @@ const PATTERNS: PatternEntry[] = [
     patterns: [
       /فاز (من|فعلی(م)?)/i,
       /مرحله (من|الان(م)?)/i,
-      /چطور (وارد|به) فاز/i,
-      /\b(hot|warm|cold)\b/i,
-      /فاز (cold|warm|hot|سرد|گرم|داغ)/i,
+      /من (الان )?در چه فازی (هستم|قرار دارم)/i,
+      /فاز فعلی من چیه/i,
+      /من تو چه فازی هستم/i,
+      /وضعیت فاز (من|فعلی(م)?)/i,
     ],
   },
 
@@ -88,10 +90,13 @@ const PATTERNS: PatternEntry[] = [
     confidence: 0.9,
     patterns: [
       /اعتماد (من|پروفایل(م)?)/i,
-      /\btrust\b/i,
-      /اعتبار(م)? چقدر/i,
-      /محدودیت (اکانت|حساب(م)?)/i,
-      /امتیاز اعتماد/i,
+      /امتیاز اعتماد (من|حساب(م)?|پروفایل(م)?)/i,
+      /\btrust\b.*\b(my|account|profile)\b/i,
+      /\b(my|account|profile)\b.*\btrust\b/i,
+      /اعتبار (من|حساب(م)?|اکانت(م)?)/i,
+      /اعتبارم چقدر/i,
+      /امتیاز (اعتباری|اعتماد) (من|حسابم)/i,
+      /محدودیت (اکانت|حساب) (من|م)/i,
     ],
   },
 
@@ -142,6 +147,20 @@ const PATTERNS: PatternEntry[] = [
       /\b(خرید|پرداخت|vip|بوست)\b/i,
       /قفل شده/i,
       /پکیج/i,
+    ],
+  },
+
+  // ── Planning and prioritization ──────────────────────────────────────────
+  {
+    intent: IntentType.PLANNING_HELP,
+    needsLLM: true,
+    confidence: 0.9,
+    patterns: [
+      /اولویت[‌ ]?بندی/i,
+      /اولویت.{0,20}(کار|برنامه|هدف)/i,
+      /برنامه.{0,35}(صحبت|کمک|اولویت|مرتب|مدیریت|زمان‌بندی|زمان بندی)/i,
+      /(هدف|برنامه)(‌| )?(هام|هایم|های من).{0,35}(اولویت|مرتب|برنامه‌ریزی|برنامه ریزی)/i,
+      /کمک.{0,25}(برنامه|اولویت|هدف).{0,25}(کن|بده|می‌خوام|میخواهم)?/i,
     ],
   },
 
@@ -202,7 +221,11 @@ export class IntentDetectorService {
     // مرحله ۱: rule-based
     const ruleResult = this.detectByRules(normalized);
     if (ruleResult && ruleResult.confidence >= RULE_CONFIDENCE_THRESHOLD) {
-      return { ...ruleResult, source: 'rule' };
+      return {
+        ...ruleResult,
+        needsLLM: this.isLLMRequired(ruleResult.type),
+        source: 'rule',
+      };
     }
 
     // مرحله ۲: LLM classifier
@@ -229,15 +252,12 @@ export class IntentDetectorService {
       this.logger.warn(`LLM classifier failed, using fallback: ${err}`);
     }
 
-    // مرحله ۳: fallback
-    if (ruleResult) return { ...ruleResult, source: 'rule' };
-
-    if (normalized.length <= 15) {
+    // مرحله ۳: پیام کوتاه یا ناشناخته هرگز خودکار Greeting فرض نمی‌شود.
+    if (ruleResult) {
       return {
-        type: IntentType.GREETING,
-        needsLLM: false,
-        confidence: 0.55,
-        source: 'fallback',
+        ...ruleResult,
+        needsLLM: this.isLLMRequired(ruleResult.type),
+        source: 'rule',
       };
     }
 
@@ -269,11 +289,10 @@ export class IntentDetectorService {
   }
 
   private isLLMRequired(intent: IntentType): boolean {
-    return [
-      IntentType.PROFILE_ADVICE,
-      IntentType.MESSAGE_HELP,
-      IntentType.ICEBREAKER,
-      IntentType.GENERAL_CHAT,
+    return ![
+      IntentType.MY_STATS,
+      IntentType.MY_PHASE,
+      IntentType.MY_TRUST,
     ].includes(intent);
   }
 
@@ -284,8 +303,6 @@ export class IntentDetectorService {
     ctx: UserContext,
   ): string | null {
     switch (intent.type) {
-      case IntentType.GREETING:
-        return this.buildGreetingResponse(ctx);
       case IntentType.MY_STATS:
         return this.buildStatsResponse(ctx);
       case IntentType.MY_PHASE:
@@ -304,19 +321,6 @@ export class IntentDetectorService {
   }
 
   // ─── Response Builders ────────────────────────────────────────────────────
-
-  private buildGreetingResponse(ctx: UserContext): string {
-    const phaseNames = { cold: 'سرد', warm: 'گرم', hot: 'داغ' } as const;
-    const details: string[] = [];
-    if (ctx.phase) details.push(`فاز فعلی: ${phaseNames[ctx.phase]}`);
-    if (ctx.trustScore !== null) details.push(`امتیاز اعتماد ثبت‌شده: ${ctx.trustScore}/100`);
-    return [
-      'سلام! 👋 من دستیار یارسلام هستم.',
-      details.length ? details.join(' | ') : 'هنوز اطلاعات تأییدشده کافی برای نمایش وضعیت شخصی شما در دسترس نیست.',
-      '',
-      'می‌تونم درباره آمار پروفایل، راه‌های بهبود، یا هر سوال دیگه‌ای کمکت کنم.',
-    ].join('\n');
-  }
 
   private buildStatsResponse(ctx: UserContext): string {
     const metrics = ctx.metrics;

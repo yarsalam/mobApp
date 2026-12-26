@@ -1,31 +1,33 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { User } from '../../users/entities/user.entity';
 import { QdrantClient } from '@qdrant/js-client-rest';
 import Redis from 'ioredis';
 
-import { UserFeatureSnapshot } from '../../feature-store/entities/user-feature.entity';
 import { BoostQueueService } from '../../redis/boost-queue.service';
-import { User } from '../../users/entities/user.entity';
 
 import { REDIS_CLIENT } from 'src/redis/redis.constants';
 import { QDRANT_CLIENT } from 'src/qdrant/qdrant.provider';
-import { FeatureStoreService } from 'src/feature-store/feature-store.service';
 import {
-  QDRANT_COLLECTION,
   QDRANT_SEMANTIC_COLLECTION,
 } from 'src/feature-store/feature-store.constan';
 
-import { SemanticEmbeddingService } from 'src/feature-store/semantic-embedding.service';
+import {
+  buildSemanticProfileText,
+  SemanticEmbeddingService,
+} from 'src/feature-store/semantic-embedding.service';
 
 @Injectable()
 export class VectorSearchService {
   private readonly logger = new Logger(VectorSearchService.name);
 
   constructor(
-    @InjectRepository(UserFeatureSnapshot)
-    private readonly featureRepo: Repository<UserFeatureSnapshot>,
-
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
 
@@ -36,7 +38,6 @@ export class VectorSearchService {
     private readonly qdrant: QdrantClient,
 
     private readonly boostQueue: BoostQueueService,
-    private readonly featureStore: FeatureStoreService,
     private readonly semanticEmbedding: SemanticEmbeddingService,
   ) {}
 
@@ -51,72 +52,11 @@ export class VectorSearchService {
 
     const safeLimit = Math.max(1, Math.min(Math.floor(limit), 500));
 
-    const userFeatures = await this.featureRepo.findOne({
-      where: { userId },
-    });
-
-    let searchVector: number[] | null = null;
-
-    if (userFeatures) {
-      const profile = this.normalizeVector(
-        userFeatures.profileVector ?? [],
-        10,
-      );
-
-      const preference = this.normalizeVector(
-        userFeatures.preferenceVector?.length
-          ? userFeatures.preferenceVector
-          : profile,
-        10,
-      );
-
-      const behavior = this.normalizeVector(
-        userFeatures.behaviorVector ?? [],
-        5,
-      );
-
-      const personality = this.normalizeVector(
-        userFeatures.personalityVector ?? [],
-        5,
-      );
-
-      const geo = this.normalizeVector(userFeatures.geoVector ?? [], 2);
-
-      searchVector = this.featureStore.buildMergedVector(
-        profile,
-        preference,
-        behavior,
-        personality,
-        geo,
-      );
-    }
-
-    if (!searchVector || searchVector.length !== 32) {
-      const user = await this.userRepo.findOne({
-        where: { id: userId, status: 'active' },
-      });
-
-      if (user) {
-        const profile = this.buildProfileVectorFromUser(user);
-
-        searchVector = this.featureStore.buildMergedVector(
-          profile,
-          profile,
-          [0, 0, 0, 0, 0],
-          [0.5, 0.5, 0.5, 0.5, 0.5],
-          [0, 0],
-        );
-      }
-    }
-
-    if (!searchVector || searchVector.length !== 32) {
-      return this.getFallbackCandidates(userId, safeLimit, targetGender);
-    }
-
+    // Candidate retrieval uses semantic vectors and validated boosts.
+    // Personality is excluded; pairwise scoring checks current eligibility.
     const retrievalLimit = Math.min(Math.max(safeLimit * 5, 100), 500);
 
-    const [similarIds, boostedIds, semanticIds] = await Promise.all([
-      this.findSimilarUsers(searchVector, retrievalLimit, userId, targetGender),
+    const [boostedIds, semanticIds] = await Promise.all([
       this.getValidBoostedUsers(
         userId,
         targetGender,
@@ -125,20 +65,14 @@ export class VectorSearchService {
       this.findSemanticUsers(userId, retrievalLimit, targetGender),
     ]);
 
-    const merged = this.uniqueIds([
-      ...similarIds,
-      ...semanticIds,
-      ...boostedIds,
-    ]).filter((id) => id !== userId);
+    const merged = this.uniqueIds([...semanticIds, ...boostedIds])
+      .filter((id) => id !== userId);
 
     if (merged.length >= safeLimit) {
       return merged.slice(0, safeLimit);
     }
 
-    /*
-     * اگر Qdrant نتیجهٔ کافی نداد یا موقتاً در دسترس نبود،
-     * از دیتابیس برای تکمیل candidate pool استفاده می‌کنیم.
-     */
+    // SQL fallback is profile/eligibility-neutral and never reads personality vectors.
     const fallbackIds = await this.getFallbackCandidates(
       userId,
       Math.min(safeLimit * 2, 500),
@@ -148,115 +82,6 @@ export class VectorSearchService {
     return this.uniqueIds([...merged, ...fallbackIds])
       .filter((id) => id !== userId)
       .slice(0, safeLimit);
-  }
-
-  private async findSimilarUsers(
-    searchVector: number[],
-    limit: number,
-    excludeUserId: number,
-    targetGender?: string,
-  ): Promise<number[]> {
-    const genderKey = targetGender ?? 'any';
-    const cacheKey = `similar:${excludeUserId}:${genderKey}:${limit}`;
-
-    /*
-     * Redis صرفاً cache است؛ وضعیت فعال بودن کاربران
-     * در هر بار خواندن cache دوباره از دیتابیس بررسی می‌شود.
-     */
-    try {
-      const cached = await this.redis.get(cacheKey);
-
-      if (cached) {
-        try {
-          const parsed: unknown = JSON.parse(cached);
-
-          if (
-            Array.isArray(parsed) &&
-            parsed.every((id) => Number.isSafeInteger(id) && id > 0)
-          ) {
-            const cachedIds = this.uniqueIds(parsed as number[]).filter(
-              (id) => id !== excludeUserId,
-            );
-
-            const validated = await this.validateActiveUsers(
-              cachedIds,
-              targetGender,
-            );
-
-            if (validated.length > 0) {
-              return validated.slice(0, limit);
-            }
-          }
-
-          await this.redis.del(cacheKey);
-        } catch {
-          await this.redis.del(cacheKey);
-        }
-      }
-    } catch (error) {
-      this.logger.warn(
-        `Redis candidate cache unavailable: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-    }
-
-    try {
-      const must: Array<Record<string, unknown>> = [];
-
-      if (targetGender) {
-        must.push({
-          key: 'gender',
-          match: { value: targetGender },
-        });
-      }
-
-      const result = await this.qdrant.query(QDRANT_COLLECTION, {
-        query: searchVector,
-        limit: Math.min(limit + 1, 500),
-        filter: {
-          must,
-          must_not: [
-            {
-              key: 'userId',
-              match: { value: excludeUserId },
-            },
-          ],
-        },
-        with_payload: false,
-      });
-
-      /*
-       * ترتیب Qdrant بر اساس شباهت است؛ بنابراین فقط
-       * duplicateها حذف می‌شوند و ترتیب رتبه حفظ می‌شود.
-       */
-      const ids = this.uniqueIds(
-        result.points
-          .map((item) => Number(item.id))
-          .filter(
-            (id) => Number.isSafeInteger(id) && id > 0 && id !== excludeUserId,
-          ),
-      );
-
-      if (ids.length === 0) {
-        await this.cacheIds(cacheKey, []);
-        return [];
-      }
-
-      const activeIds = await this.validateActiveUsers(ids, targetGender);
-
-      await this.cacheIds(cacheKey, activeIds);
-
-      return activeIds.slice(0, limit);
-    } catch (error) {
-      this.logger.error(
-        'Qdrant candidate retrieval failed',
-        error instanceof Error ? error.stack : String(error),
-      );
-
-      // fallback در findCandidates اجرا خواهد شد.
-      return [];
-    }
   }
 
   private async validateActiveUsers(
@@ -369,7 +194,7 @@ export class VectorSearchService {
         error instanceof Error ? error.stack : String(error),
       );
 
-      return [];
+      throw error;
     }
   }
 
@@ -378,50 +203,6 @@ export class VectorSearchService {
       ...new Set(
         (ids ?? []).filter((id) => Number.isSafeInteger(id) && id > 0),
       ),
-    ];
-  }
-
-  private normalizeVector(
-    vector: number[] | undefined,
-    dimension: number,
-  ): number[] {
-    const result = (Array.isArray(vector) ? vector : [])
-      .slice(0, dimension)
-      .map((value) => (Number.isFinite(value) ? value : 0));
-
-    while (result.length < dimension) {
-      result.push(0);
-    }
-
-    return result;
-  }
-
-  private buildProfileVectorFromUser(user: User): number[] {
-    const birthYear = user.birth_year
-      ? Number.parseInt(String(user.birth_year), 10)
-      : 0;
-
-    let age = 0;
-
-    if (birthYear > 1300 && birthYear < 1420) {
-      age = new Date().getFullYear() - (birthYear + 621);
-    } else if (birthYear > 1900) {
-      age = new Date().getFullYear() - birthYear;
-    }
-
-    age = Math.max(0, Math.min(100, age));
-
-    return [
-      user.city ? 1 : 0,
-      age / 100,
-      Math.min((user.aboutme?.length ?? 0) / 500, 1),
-      Math.min((user.hobbies_self?.length ?? 0) / 10, 1),
-      Math.min((user.values_self?.length ?? 0) / 5, 1),
-      user.isFaceVerified ? 1 : 0,
-      (user.trustScore ?? 50) / 100,
-      user.gender === 'male' ? 1 : 0,
-      user.marital ? 1 : 0,
-      user.education ? 1 : 0,
     ];
   }
 
@@ -439,6 +220,9 @@ export class VectorSearchService {
           'aboutme',
           'hobbies_self',
           'values_self',
+          'partner_about',
+          'hobbies_partner',
+          'values_partner',
           'city',
           'education',
         ],
@@ -446,33 +230,36 @@ export class VectorSearchService {
 
       if (!user) return [];
 
-      const text = [
-        user.nickname ? `نام نمایشی: ${user.nickname}` : '',
-        user.aboutme ? `درباره من: ${user.aboutme}` : '',
-        user.hobbies_self ? `علایق: ${String(user.hobbies_self)}` : '',
-        user.values_self ? `ارزش‌ها: ${String(user.values_self)}` : '',
-        user.city ? `شهر: ${user.city}` : '',
-        user.education ? `تحصیلات: ${String(user.education)}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n')
-        .slice(0, 6000);
+      const text = buildSemanticProfileText(user);
 
       if (!text.trim()) return [];
 
-      const vector = await this.semanticEmbedding.embedText(text);
+      const embedding = await this.semanticEmbedding.embedTextWithMetadata(text);
 
-      const must: Array<Record<string, unknown>> = [];
+      const must: Array<Record<string, unknown>> = [
+        {
+          key: 'model_name',
+          match: { value: embedding.modelName },
+        },
+        {
+          key: 'model_version',
+          match: { value: embedding.modelVersion },
+        },
+        {
+          key: 'dimension',
+          match: { value: embedding.dimension },
+        },
+      ];
 
       if (targetGender) {
-        must.push({
+        must.unshift({
           key: 'gender',
           match: { value: targetGender },
         });
       }
 
       const result = await this.qdrant.query(QDRANT_SEMANTIC_COLLECTION, {
-        query: vector,
+        query: embedding.embedding,
         limit: Math.min(limit + 1, 500),
         filter: {
           must,
@@ -489,17 +276,22 @@ export class VectorSearchService {
       const ids = this.uniqueIds(
         result.points.map((point) => Number(point.id)).filter((id) => id !== userId),
       );
+      const activeIds = await this.validateActiveUsers(ids, targetGender);
+      this.logger.log(
+        `LIVE_TRACE vector user=${userId} qdrant_points=${result.points.length} unique_ids=${ids.length} active_ids=${activeIds.length}`,
+      );
 
-      return this.validateActiveUsers(ids, targetGender);
+      return activeIds;
     } catch (error) {
-      this.logger.warn(
+      this.logger.error(
         `Semantic retrieval unavailable: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
 
-      // بازیابی ساختاریافته و fallback دیتابیس همچنان کار می‌کنند.
-      return [];
+      throw new ServiceUnavailableException(
+        'Semantic retrieval is unavailable',
+      );
     }
   }
 }

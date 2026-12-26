@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { Request } from 'express';
 import { CreateAuthDto } from './dto/create-auth.dto';
 import { CompleteProfileDto } from './dto/complete-profile.dto';
@@ -22,8 +22,18 @@ export class AuthService {
     return this.registration.step1(createAuthDto, req);
   }
 
-  async completeVerification(phone: string, clientDeviceId: string) {
-    return this.registration.completeVerification(phone, clientDeviceId);
+  async completeVerification(
+    phone: string,
+    channel: 'whatsapp' | 'telegram',
+    clientDeviceId: string,
+    deliveryAttempted = false,
+  ) {
+    return this.registration.completeVerification(
+      phone,
+      channel,
+      clientDeviceId,
+      deliveryAttempted,
+    );
   }
 
   async completeProfile(dto: CompleteProfileDto, userFromReq: any) {
@@ -58,7 +68,7 @@ export class AuthService {
     });
 
     // مرحله ۲: تکمیل پروفایل با آپدیت
-    await this.usersService.update(user.id, {
+    const completedUser = await this.usersService.completeRegistrationProfile(user.id, {
       nickname: `user_${phone.slice(-4)}`,
       city: 'تهران',
       province: 'تهران',
@@ -80,18 +90,25 @@ export class AuthService {
       hobbies_partner: ['موسیقی', 'فیلم', 'طبیعت‌گردی'],
       values_partner: ['وفاداری', 'احترام'],
       isCompleted: true,
+      status: 'active',
     });
+
+    if (!completedUser) {
+      throw new ConflictException(
+        'وضعیت حساب تغییر کرده یا تکمیل حساب آزمایشی ناموفق بوده است',
+      );
+    }
 
     // اضافه کردن شماره به لیست تلفن‌های کاربر
     if (this.userPhonesService) {
       try {
-        await this.userPhonesService.addFirstPhone(user.id, phone);
-        await this.userPhonesService.markAsVerified(user.id, phone);
+        await this.userPhonesService.addFirstPhone(completedUser.id, phone);
+        await this.userPhonesService.markAsVerified(completedUser.id, phone);
       } catch (e) {
         // نادیده گرفتن خطا
       }
     }
 
-    return user;
+    return completedUser;
   }
 }
