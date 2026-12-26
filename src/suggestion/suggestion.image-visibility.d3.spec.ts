@@ -58,7 +58,10 @@ describe('Suggestion image visibility — D3', () => {
       findByIds: jest.fn(async () => users),
     };
     service.relationStatus = {
-      getEffectiveRelationsBatch: jest.fn(async () => new Map()),
+      getEffectiveRelationsBatch: jest.fn(
+        async (_userId: number, candidateIds: number[]) =>
+          new Map(candidateIds.map((id) => [id, { isBlocked: false }])),
+      ),
     };
     service.imageAccess = imageAccess;
 
