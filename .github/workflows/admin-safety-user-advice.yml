@@ -20,6 +20,9 @@ on:
       - "src/privacy/profile-privacy-009-012.http.acceptance.spec.ts"
       - "src/privacy/profile-privacy-013.moderation.acceptance.spec.ts"
       - "src/privacy/profile-privacy-017.main-image-moderation.acceptance.spec.ts"
+      - "src/privacy/profile-privacy-014-016.moderation-display.acceptance.spec.ts"
+      - "src/users/filter/user-filter.service.ts"
+      - "src/users/discovery/user-discovery.service.ts"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/admin-safety-user-advice.yml"
@@ -55,6 +58,7 @@ jobs:
           privacy/profile-privacy-009-012.http.acceptance.spec.ts
           privacy/profile-privacy-013.moderation.acceptance.spec.ts
           privacy/profile-privacy-017.main-image-moderation.acceptance.spec.ts
+          privacy/profile-privacy-014-016.moderation-display.acceptance.spec.ts
           admin-api/controllers/safety/admin-image-moderation.controller.spec.ts
           admin-api/services/admin-image-moderation.service.spec.ts
           admin-api/controllers/verification/admin-api-verification.controller.spec.ts
