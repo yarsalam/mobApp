@@ -32,6 +32,8 @@ jobs:
         run: |
           cp .env.example .env
           cp .env.production.example .env.production
+          mkdir -p ../.secrets
+          printf 'ADMIN_ACTOR_HMAC_SECRET=ci-only-placeholder-not-for-deployment\\n' > ../.secrets/admin-actor-hmac.env
 
       - name: Validate development Compose configuration
         run: docker compose -f docker-compose.yml config --quiet
