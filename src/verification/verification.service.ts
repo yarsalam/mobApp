@@ -276,10 +276,9 @@ export class VerificationService {
         throw error;
       }
 
-      return {
-        success: false,
-        message: 'خطا در انجام تأیید',
-      };
+      throw new ServiceUnavailableException(
+        'سرویس مقایسه چهره فعلاً در دسترس نیست',
+      );
     } finally {
       if (selfiePath) {
         try {
