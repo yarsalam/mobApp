@@ -95,9 +95,24 @@ export class AdminImageModerationService {
         }
       }
 
+      const targetApproved = action === 'approved';
+      if (
+        image.moderationStatus === action &&
+        image.approved === targetApproved
+      ) {
+        return {
+          success: true,
+          imageId: image.id,
+          ownerUserId,
+          approved: image.approved,
+          moderationStatus: image.moderationStatus,
+          unchanged: true,
+        };
+      }
+
       const previousStatus = image.moderationStatus;
 
-      image.approved = action === 'approved';
+      image.approved = targetApproved;
       image.moderationStatus = action;
 
       await images.save(image);
