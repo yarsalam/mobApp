@@ -205,8 +205,39 @@ export class AdminImageModerationService {
     };
   }
 
-  async approve(imageId: number, ownerUserId: number, adminId: number) {
-    return this.moderate(imageId, ownerUserId, adminId, 'approved', null);
+  async approve(
+    imageId: number,
+    ownerUserId: number,
+    adminId: number,
+    reason?: string,
+  ) {
+    const image = await this.imageRepo.findOne({
+      where: { id: imageId, user: { id: ownerUserId } },
+    });
+    if (!image) throw new NotFoundException('Image not found for this user');
+
+    const cleanAnalysis =
+      image.aiAnalysisStatus === 'completed' &&
+      image.aiSafetyStatus === 'clear';
+    const reviewedFlaggedImage =
+      image.aiAnalysisStatus === 'completed' &&
+      image.aiSafetyStatus === 'flagged' &&
+      typeof reason === 'string' &&
+      reason.trim().length > 0;
+
+    if (!cleanAnalysis && !reviewedFlaggedImage) {
+      throw new BadRequestException(
+        'Image safety analysis must complete cleanly; flagged images require an explicit Admin override reason',
+      );
+    }
+
+    return this.moderate(
+      imageId,
+      ownerUserId,
+      adminId,
+      'approved',
+      reviewedFlaggedImage ? reason!.trim() : null,
+    );
   }
 
   async reject(
