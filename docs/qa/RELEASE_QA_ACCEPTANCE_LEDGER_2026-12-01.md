@@ -3196,3 +3196,27 @@ AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 rema
 **مرز شواهد:** این ثبت، رفتار محصولی زنده و استقلال رضایت‌ها را می‌پذیرد؛ به معنی اثبات حذف فیزیکی همه نسخه‌های داده، حل قطعی Race/TOCTOU، اعتبارسنجی علمی مستقل، یا تأیید کامل همه الزامات کلی AI-004 و AI-001 نیست. در این به‌روزرسانی تست جدیدی اجرا نشده است.
 
 **تصمیم:** بسته ۵ در دامنه پذیرش محصولی فوق **PASS / COMPLETE با محدودیت فنی ثبت‌شده** است. موارد فنی باقی‌مانده به‌عنوان ریسک/کار مستقل باقی می‌مانند و مانع بسته‌شدن این دامنه محصولی نیستند.
+
+
+<!-- PACKAGE-6-EXECUTION-UPDATE-2026-12-26 -->
+## Package 6 execution ledger — 2026-12-26
+
+### Published commits and integration
+- Backend feature head before merge: `9e3013705c66c7d3772d6ea1aaf0f7f598d73415`; PR #48 merged into `main` as `0e1f1259d4cf225b8239a0fb7d8da58e1745ce53`.
+- Backend Moderation fix head: `8528b8d07d6c2f589ee6e4ff117e90674fff2ad9`; PR #47 merged into the Backend feature branch as `7673c5537ea2c79a5816200205d21f11330bc27d`, then included in PR #48.
+- Mobile feature head: `98cca992f2d7ec26dc97714b36ccc552a8c136eb`; PR #30 merged into Mobile `main` as `d1e3fc6e7916feb0a2a322cf712d1e1f2e105fcc`.
+
+### Test evidence
+| Area | Result | Evidence boundary |
+|---|---:|---|
+| Python moderation | 11/11 PASS | Python unit tests; not deployed HTTP acceptance |
+| Backend moderation service | 22/22 PASS | Jest unit/service tests; not full send/edit E2E |
+| Feed scoring | 4/4 PASS | Jest scoring tests; deterministic score behavior, not measurable live-feed impact |
+| Backend TypeScript | PASS | `npx tsc --noEmit --incremental false -p tsconfig.build.json` |
+| Diff validation | PASS | `git diff --check` on reviewed changes before publication |
+
+### Limitations / status decision
+- Actual post-change moderation allow/block outcomes through the deployed app are not established by the evidence above. HTTP 200 alone is not a moderation acceptance assertion.
+- No successful CI/APK workflow run is recorded here; no APK packaging or device E2E PASS is claimed.
+- AI-005 remains SOURCE GAP; AI-006 remains PARTIAL; AI-023 remains OPEN; AI-028 remains PARTIAL because the chat rewrite consumer exists but the Moderation correction consumer and its independent tests are not established.
+- Package 6 remains **IN PROGRESS**. The merged commits and bounded tests do not close the package or authorize Release-1/full acceptance. Existing PASS evidence is not to be repeated without a relevant change.
