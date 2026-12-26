@@ -196,12 +196,10 @@ export class UserImageController {
         viewerId === userId
           ? {
               id: image.id,
-              filename: image.filename,
               url: image.url,
               isMain: image.isMain,
               visibility: image.visibility,
               approved: image.approved,
-              moderationStatus: image.moderationStatus,
               aiAnalysisStatus: image.aiAnalysisStatus,
               aiSafetyStatus: image.aiSafetyStatus,
               aiQualityScore: image.aiQualityScore ?? null,
