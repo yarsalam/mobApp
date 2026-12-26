@@ -47,6 +47,7 @@ jobs:
           verification/verification.service.spec.ts
           user_images/user-image-visibility.c.spec.ts
           user_images/user-image-access.b1.spec.ts
+          user_images/access/user-image-access.d1.spec.ts
           suggestion/suggestion.image-visibility.d3.spec.ts
           admin-api/controllers/safety/admin-image-moderation.controller.spec.ts
           admin-api/services/admin-image-moderation.service.spec.ts
