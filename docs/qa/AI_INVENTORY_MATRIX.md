@@ -50,7 +50,7 @@
 | AI-025 | Conversation Copilot پیشرفته | Matching / Conversation | Mobile Chat + Backend Assistant | Icebreaker/Suggest Reply با رضایت و draft-only؛ summary/next topic کامل نیست | PARTIAL | P1 | summary، open question، next topic؛ عدم ارسال خودکار |
 | AI-026 | Compatibility Explainer | Matching | Mobile profile comparison / suggestion detail | قابلیت محصولی مستقل از Why Recommended در سورس/مصرف‌کننده اثبات نشده | OPEN | P1 | شباهت/تفاوت و موضوعات قابل گفتگو با شواهد؛ این شناسه جایگزین AI-022 نیست |
 | AI-027 | Profile Completeness Intelligence | Self-Presentation | Mobile profile + Backend | قابلیت مستقل و معیار تکمیل هوشمند در source review اثبات نشده | OPEN | P1 | شکاف اطلاعاتی قابل اقدام، بدون فشار به افشای داده حساس |
-| AI-028 | Message Rewrite / Polite Rewrite | Safety / Conversation | Mobile composer + Moderation correction flow | مسیر بازنویسی محترمانه end-to-end اثبات نشده؛ دو محل مصرف باید جداگانه تست شوند | OPEN | P2 | یک قابلیت بازنویسی با دو consumer test: نگارش عادی و اصلاح پیام medium؛ حفظ معنا، بدون دور زدن high/critical |
+| AI-028 | Message Rewrite / Polite Rewrite | Safety / Conversation | Mobile composer + Moderation correction flow | محل مصرف در چت وجود دارد؛ اتصال/مصرف دوم در Moderation و پذیرش مستقل آن هنوز اثبات نشده | PARTIAL | P2 | یک قابلیت بازنویسی با دو consumer test: نگارش عادی و اصلاح پیام medium؛ حفظ معنا، بدون دور زدن high/critical |
 | AI-029 | AI Ticket Reply | Support | Admin ticket review + Backend Ticket | تحلیل/پیشنهاد پاسخ در processor به‌عنوان قابلیت قابل ارسال اثبات نشده | OPEN | P1 | پاسخ پیشنهادی فقط draft برای اپراتور؛ تأیید انسانی و audit |
 | AI-030 | Ticket Confidence & Provenance | Support | Backend Ticket + Admin | confidence field در pipeline ذخیره می‌شود؛ calibration/provenance/نمایش قابل تفسیر اثبات نشده | OPEN | P1 | معنای confidence، نسخه مدل، کمبود داده و عدم نمایش confidence کاذب |
 | AI-031 | Ticket Analytics | Support / Audience | Admin Support Analytics | داشبورد end-to-end متصل به داده تیکت و تعریف شاخص‌ها اثبات نشده | OPEN | P1 | شمارش قابل تطبیق، بازه زمانی، دسته/اولویت و حذف داده شخصی غیرضروری |
@@ -779,3 +779,13 @@ Status reconciliation:
 **مرز شواهد:** این ثبت، رفتار محصولی زنده و استقلال رضایت‌ها را می‌پذیرد؛ به معنی اثبات حذف فیزیکی همه نسخه‌های داده، حل قطعی Race/TOCTOU، اعتبارسنجی علمی مستقل، یا تأیید کامل همه الزامات کلی AI-004 و AI-001 نیست. در این به‌روزرسانی تست جدیدی اجرا نشده است.
 
 **تصمیم:** بسته ۵ در دامنه پذیرش محصولی فوق **PASS / COMPLETE با محدودیت فنی ثبت‌شده** است. موارد فنی باقی‌مانده به‌عنوان ریسک/کار مستقل باقی می‌مانند و مانع بسته‌شدن این دامنه محصولی نیستند.
+
+
+<!-- PACKAGE-6-EXECUTION-UPDATE-2026-12-26 -->
+## Package 6 inventory evidence addendum — 2026-12-26
+
+- Published Backend feature: `9e3013705c66c7d3772d6ea1aaf0f7f598d73415`; merged to `main` at `0e1f1259d4cf225b8239a0fb7d8da58e1745ce53` (PR #48). Moderation fix commit `8528b8d07d6c2f589ee6e4ff117e90674fff2ad9` was integrated through PR #47 (merge `7673c5537ea2c79a5816200205d21f11330bc27d`). Mobile commit `98cca992f2d7ec26dc97714b36ccc552a8c136eb` was merged through PR #30 (merge `d1e3fc6e7916feb0a2a322cf712d1e1f2e105fcc`).
+- Bounded checks: Python moderation 11/11; Backend moderation Jest 22/22; Feed scoring Jest 4/4; Backend TypeScript build check PASS; reviewed diff check PASS.
+- These results are not deployed HTTP/E2E or APK workflow acceptance. No successful CI/APK run is established here.
+- AI-005 remains SOURCE GAP; AI-006 remains PARTIAL; AI-023 remains OPEN. AI-028 is PARTIAL because the chat rewrite consumer exists, while the Moderation correction consumer and its separate acceptance remain unverified.
+- Package 6 remains IN PROGRESS; no identifier or package is promoted to complete solely by branch merge or the bounded regression counts.
