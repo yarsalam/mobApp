@@ -64,22 +64,44 @@ export class UserImageService {
       user,
     });
 
-    await this.aiImageService.upload({
-      userId: user.id,
-      path: dto.path,
-      filename: dto.filename,
-      url: dto.url,
-    });
+    // Persist the owner-scoped image first so the analysis job can update
+    // this exact record. Until safety analysis and manual moderation complete,
+    // the image remains private, unapproved and non-main.
+    const savedImage = await this.userImageRepository.save(newImage);
+
+    try {
+      await this.aiImageService.upload({
+        userId: user.id,
+        userImageId: savedImage.id,
+        path: dto.path,
+        filename: dto.filename,
+        url: dto.url,
+      });
+    } catch (error) {
+      await this.userImageRepository.update(
+        { id: savedImage.id, user: { id: user.id } },
+        {
+          aiAnalysisStatus: 'failed',
+          aiSafetyStatus: 'unavailable',
+          approved: false,
+          isMain: false,
+        },
+      );
+      savedImage.aiAnalysisStatus = 'failed';
+      savedImage.aiSafetyStatus = 'unavailable';
+    }
 
     await this.userEventService.log({
       userId,
       type: EventType.PHOTO_UPLOAD,
       metadata: {
+        imageId: savedImage.id,
         filename: dto.filename,
+        aiAnalysisStatus: savedImage.aiAnalysisStatus,
       },
     });
 
-    return this.userImageRepository.save(newImage);
+    return savedImage;
   }
 
   async countUserImages(userId: number): Promise<number> {
@@ -218,6 +240,10 @@ export class UserImageService {
           visibility: image.visibility,
           approved: image.approved,
           moderationStatus: image.moderationStatus,
+          aiAnalysisStatus: image.aiAnalysisStatus,
+          aiSafetyStatus: image.aiSafetyStatus,
+          aiQualityScore: image.aiQualityScore ?? null,
+          aiAnalyzedAt: image.aiAnalyzedAt ?? null,
         });
         continue;
       }
