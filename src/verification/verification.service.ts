@@ -1,4 +1,4 @@
-import { Injectable, Logger, BadRequestException, NotFoundException, ServiceUnavailableException, TooManyRequestsException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, NotFoundException, ServiceUnavailableException, HttpException, HttpStatus } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
@@ -121,7 +121,7 @@ export class VerificationService {
           60,
         );
         if (!cooldownAccepted) {
-          throw new TooManyRequestsException('لطفاً یک دقیقه بعد دوباره تلاش کنید');
+          throw new HttpException('لطفاً یک دقیقه بعد دوباره تلاش کنید', HttpStatus.TOO_MANY_REQUESTS);
         }
 
         const dailyKey = `face-verification:daily:${userId}:${day}`;
@@ -130,10 +130,10 @@ export class VerificationService {
           await this.redis.expire(dailyKey, 24 * 60 * 60);
         }
         if (attempts > 5) {
-          throw new TooManyRequestsException('سقف روزانه درخواست تأیید چهره تکمیل شده است');
+          throw new HttpException('سقف روزانه درخواست تأیید چهره تکمیل شده است', HttpStatus.TOO_MANY_REQUESTS);
         }
       } catch (error) {
-        if (error instanceof TooManyRequestsException) throw error;
+        if (error instanceof HttpException && error.getStatus() === HttpStatus.TOO_MANY_REQUESTS) throw error;
         throw new ServiceUnavailableException('محدودکننده درخواست تأیید در دسترس نیست');
       }
 
@@ -274,7 +274,7 @@ export class VerificationService {
       if (
         error instanceof BadRequestException ||
         error instanceof NotFoundException ||
-        error instanceof TooManyRequestsException
+        (error instanceof HttpException && error.getStatus() === HttpStatus.TOO_MANY_REQUESTS)
       ) {
         throw error;
       }
