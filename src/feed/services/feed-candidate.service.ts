@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 
 import { User } from '../../users/entities/user.entity';
+import { ModerationPenaltyState } from '../../moderation/entities/moderation-penalty-state.entity';
 import { BoostQueueService } from '../../redis/boost-queue.service';
 import { SuggestionService } from '../../suggestion/suggestion.service';
 import { canAppearInFeed } from '../../moderation/moderation.utils';
@@ -16,6 +17,8 @@ export class FeedCandidateService {
     private readonly userRepo: Repository<User>,
     private readonly boostQueueService: BoostQueueService,
     private readonly suggestionService: SuggestionService,
+    @InjectRepository(ModerationPenaltyState)
+    private readonly penaltyStateRepo: Repository<ModerationPenaltyState>,
   ) {}
 
   private shuffle<T>(items: T[]): T[] {
@@ -189,6 +192,28 @@ export class FeedCandidateService {
       limit: Math.min(Math.floor(limit) * 2, 200),
       targetGender,
     });
+  }
+
+
+  /**
+   * Returns current moderation penalties for a batch of feed candidates.
+   * Missing rows mean no active penalty; one query serves the whole batch.
+   */
+  async getActivePenaltiesByUserIds(ids: number[]): Promise<Map<number, number>> {
+    const uniqueIds = this.normalizeIds(ids);
+    if (uniqueIds.length === 0) return new Map<number, number>();
+
+    const states = await this.penaltyStateRepo.find({
+      where: { userId: In(uniqueIds) },
+      select: ['userId', 'activePenalty'],
+    });
+
+    return new Map(
+      states.map((state) => [
+        Number(state.userId),
+        Math.max(0, Math.min(30, Number(state.activePenalty) || 0)),
+      ]),
+    );
   }
 
   /**
