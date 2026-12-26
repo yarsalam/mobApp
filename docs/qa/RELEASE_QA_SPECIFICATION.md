@@ -2136,3 +2136,27 @@ A unit test for an unrelated service behavior or a successful TypeScript typeche
 **مرز شواهد:** این ثبت، رفتار محصولی زنده و استقلال رضایت‌ها را می‌پذیرد؛ به معنی اثبات حذف فیزیکی همه نسخه‌های داده، حل قطعی Race/TOCTOU، اعتبارسنجی علمی مستقل، یا تأیید کامل همه الزامات کلی AI-004 و AI-001 نیست. در این به‌روزرسانی تست جدیدی اجرا نشده است.
 
 **تصمیم:** بسته ۵ در دامنه پذیرش محصولی فوق **PASS / COMPLETE با محدودیت فنی ثبت‌شده** است. موارد فنی باقی‌مانده به‌عنوان ریسک/کار مستقل باقی می‌مانند و مانع بسته‌شدن این دامنه محصولی نیستند.
+
+
+<!-- PACKAGE-6-EXECUTION-UPDATE-2026-12-26 -->
+## Package 6 — execution evidence reference update — 2026-12-26
+
+This addendum records bounded evidence and integration references; it does not change the acceptance criteria defined above.
+
+### Published source references
+- Backend Moderation fix PR #47 merged into the Backend feature branch; merge commit `7673c5537ea2c79a5816200205d21f11330bc27d`.
+- Backend feature PR #48 merged into `main`; merge commit `0e1f1259d4cf225b8239a0fb7d8da58e1745ce53`.
+- Mobile feature PR #30 merged into `main`; merge commit `d1e3fc6e7916feb0a2a322cf712d1e1f2e105fcc`.
+
+### Bounded verification references
+- Python moderation: 11/11 unit tests PASS.
+- Backend moderation service: 22/22 Jest tests PASS.
+- Feed scoring: 4/4 Jest tests PASS.
+- Backend TypeScript build check: PASS.
+- Reviewed `git diff --check`: PASS.
+
+### Required acceptance gates remain open
+- Deployed authenticated HTTP behavior, actual moderation allow/block assertions, cross-user authorization, provider-down behavior, persistence, and full Mobile E2E must be evidenced at their relevant test layers.
+- APK workflow/build/install/launch evidence is not established by this addendum.
+- AI-005 remains SOURCE GAP; AI-006 PARTIAL; AI-023 OPEN; AI-028 PARTIAL until the Moderation correction consumer is implemented/verified with its independent consumer acceptance.
+- Package 6 remains IN PROGRESS. No release approval or full package acceptance is implied.
