@@ -112,7 +112,7 @@ export class AiImageProcessor extends WorkerHost {
           aiAnalysisResult: data as unknown as Record<string, any>,
           aiAnalyzedAt: data.analyzed_at ? new Date(data.analyzed_at) : new Date(),
           ...(typeof data.quality_score === 'number'
-            ? { engagementScore: data.quality_score }
+            ? { aiQualityScore: data.quality_score }
             : {}),
           ...(typeof data.face_count === 'number'
             ? { faceCount: data.face_count }
