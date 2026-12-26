@@ -14,10 +14,10 @@ describe('VerificationController', () => {
     expect(service.getVerificationStatus).toHaveBeenCalledWith(42);
   });
 
-  it('rejects invalid authenticated identities', async () => {
-    await expect(
+  it('rejects invalid authenticated identities', () => {
+    expect(() =>
       controller.getStatus({ user: { sub: 'not-an-id' } }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).toThrow(BadRequestException);
   });
 
   it('requires explicit consent before invoking verification', () => {
