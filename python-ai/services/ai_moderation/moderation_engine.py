@@ -61,15 +61,16 @@ _BANNED_EXEMPLARS: List[str] = [
 
 SEMANTIC_THRESHOLD = 0.72
 MAX_TEXT_LENGTH = 2000
-\n# Explicit Persian profanity/insult phrases. Keep these phrase-based rather than
+
+# Explicit Persian profanity/insult phrases. Keep these phrase-based rather than
 # banning common words such as "مادر" or "دهان" in isolation.
 _PERSIAN_PROFANITY_PATTERNS: List[tuple[str, str]] = [
-    (r"ریدم\\s*دهنت", "persian_profanity"),
-    (r"مادر\\s*به\\s*خطا", "persian_insult"),
+    (r"ریدم\s*دهنت", "persian_profanity"),
+    (r"مادر\s*به\s*خطا", "persian_insult"),
     (r"حرومزاده", "persian_insult"),
     (r"حرامزاده", "persian_insult"),
-    (r"بی\\s*شرف", "persian_insult"),
-    (r"بی\\s*ناموس", "persian_insult"),
+    (r"بی\s*شرف", "persian_insult"),
+    (r"بی\s*ناموس", "persian_insult"),
     (r"جنده", "persian_profanity"),
     (r"کثافت", "persian_insult"),
     (r"گوه", "persian_profanity"),
@@ -89,12 +90,12 @@ def _normalize_persian_for_moderation(text: str) -> str:
         "أ": "ا",
         "إ": "ا",
         "آ": "ا",
-        "\\u200c": " ",
-        "\\u200f": "",
-        "\\u200e": "",
-        "\\ufeff": "",
+        "\u200c": " ",
+        "\u200f": "",
+        "\u200e": "",
+        "\ufeff": "",
     }))
-    normalized = re.sub(r"[\\s\\u064b-\\u065f\\u0670]+", " ", normalized)
+    normalized = re.sub(r"[\s\u064b-\u065f\u0670]+", " ", normalized)
     return normalized.strip().lower()
 
 
