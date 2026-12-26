@@ -150,7 +150,7 @@ describe('AdminImageModerationController', () => {
   });
 
   it('requires a verified admin actor before approving', () => {
-    expect(() => controller.approveImage(10, 20, request())).toThrow(
+    expect(() => controller.approveImage(10, 20, {}, request())).toThrow(
       BadRequestException,
     );
 
