@@ -58,6 +58,6 @@ export class AdminApiVerificationController {
     if (!consentGranted) {
       throw new ForbiddenException('User consent is required before re-verification');
     }
-    return this.verificationService.requestVerification(userId, selfieFile, true);
+    return this.verificationService.requestVerification(userId, selfieFile, true, 'admin');
   }
 }
