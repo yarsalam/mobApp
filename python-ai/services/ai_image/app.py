@@ -19,8 +19,15 @@ ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 app = FastAPI(title="AI Image Engine", version="3.1.0")
 exif_cleaner = EXIFCleaner()
-nsfw_detector = NSFWDetector()
+nsfw_detector = None
 analyzer_worker = ImageAnalyzerWorker()
+
+
+def _get_nsfw_detector() -> NSFWDetector:
+    global nsfw_detector
+    if nsfw_detector is None:
+        nsfw_detector = NSFWDetector()
+    return nsfw_detector
 
 
 async def _read_valid_image(file: UploadFile) -> bytes:
@@ -45,7 +52,7 @@ async def analyze_image(file: UploadFile = File(...)):
         raise HTTPException(400, "Image could not be safely decoded") from exc
 
     try:
-        safety = nsfw_detector.predict(cleaned)
+        safety = _get_nsfw_detector().predict(cleaned)
     except Exception as exc:
         logger.exception("NSFW analysis unavailable")
         raise HTTPException(503, "Image safety analysis unavailable") from exc
