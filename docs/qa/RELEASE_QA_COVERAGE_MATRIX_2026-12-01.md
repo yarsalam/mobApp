@@ -162,7 +162,7 @@ Financial integration tests must use an isolated synthetic environment. No real 
 | AI-025 | Conversation Copilot پیشرفته | ادامه هدفمند گفتگو؛ اولویت: P1 | Icebreaker/Suggest Reply موجود؛ summary، open question و next topic کامل نیست؛ ارسال خودکار ممنوع | PARTIAL |
 | AI-026 | Compatibility Explainer | مقایسه شباهت‌ها/تفاوت‌ها و موضوعات قابل گفتگو میان دو پروفایل؛ اولویت: P1 | مستقل از AI-022؛ فقط داده مجاز/قابل نمایش، شواهد هر گزاره و عدم استنباط حساس | OPEN |
 | AI-027 | Profile Completeness Intelligence | تشخیص بخش‌های ناقص پروفایل و پیشنهاد تکمیل اختیاری؛ اولویت: P1 | مصرف‌کننده Mobile، معیار completeness، عدم فشار به افشای داده حساس و حالت داده ناکافی | OPEN |
-| AI-028 | Message Rewrite / Polite Rewrite | بازنویسی اختیاری پیام با حفظ معنا؛ composer و moderation correction؛ اولویت: P2 | دو consumer test مستقل؛ عدم ساخت واقعیت؛ بازنویسی راه دور زدن high/critical نیست | OPEN |
+| AI-028 | Message Rewrite / Polite Rewrite | بازنویسی اختیاری پیام با حفظ معنا؛ composer و moderation correction؛ اولویت: P2 | مصرف‌کننده چت موجود؛ consumer دوم در Moderation و دو تست مستقل هنوز اثبات نشده؛ عدم ساخت واقعیت و عدم دور زدن high/critical | PARTIAL |
 | AI-029 | AI Ticket Reply | پیش‌نویس پاسخ برای اپراتور پشتیبانی؛ اولویت: P1 | تأیید انسانی، audit، عدم ارسال خودکار و رفتار خطا | OPEN |
 | AI-030 | Ticket Confidence & Provenance | confidence قابل تفسیر و منشأ تحلیل تیکت؛ اولویت: P1 | calibration/provenance/version/insufficient data؛ confidence کاذب نمایش داده نشود | OPEN |
 | AI-031 | Ticket Analytics | تحلیل تجمیعی تیکت برای Admin؛ اولویت: P1 | تعریف شاخص، بازه زمانی، تطبیق با Ticket records و حداقل‌سازی داده شخصی | OPEN |
@@ -1554,3 +1554,24 @@ These test batches do not establish live MySQL/Redis/Qdrant acceptance, deployed
 **مرز شواهد:** این ثبت، رفتار محصولی زنده و استقلال رضایت‌ها را می‌پذیرد؛ به معنی اثبات حذف فیزیکی همه نسخه‌های داده، حل قطعی Race/TOCTOU، اعتبارسنجی علمی مستقل، یا تأیید کامل همه الزامات کلی AI-004 و AI-001 نیست. در این به‌روزرسانی تست جدیدی اجرا نشده است.
 
 **تصمیم:** بسته ۵ در دامنه پذیرش محصولی فوق **PASS / COMPLETE با محدودیت فنی ثبت‌شده** است. موارد فنی باقی‌مانده به‌عنوان ریسک/کار مستقل باقی می‌مانند و مانع بسته‌شدن این دامنه محصولی نیستند.
+
+
+<!-- PACKAGE-6-EXECUTION-UPDATE-2026-12-26 -->
+## Package 6 bounded coverage update — 2026-12-26
+
+| Verification area | Recorded result | Coverage disposition |
+|---|---|---|
+| Python moderation | 11/11 PASS | Bounded Python unit PASS; deployed moderation HTTP behavior remains unverified |
+| Backend moderation service | 22/22 PASS | Bounded Jest service PASS; complete message send/edit E2E remains unverified |
+| Feed scoring | 4/4 PASS | Bounded deterministic scoring PASS; live feed impact is not statistically established |
+| Backend TypeScript | `npx tsc --noEmit --incremental false -p tsconfig.build.json` PASS | Static validation PASS |
+| Reviewed diff | `git diff --check` PASS | Diff hygiene PASS |
+
+### Status preservation
+- AI-005: SOURCE GAP.
+- AI-006: PARTIAL.
+- AI-023: OPEN.
+- AI-028: PARTIAL — chat consumer exists; Moderation correction consumer and its independent acceptance remain unverified.
+- Package 6: IN PROGRESS.
+
+The Backend PR #47 → feature and PR #48 → main, and Mobile PR #30 → main, were merged. Merge success is source-control integration evidence, not product acceptance. No deployed HTTP/E2E or successful APK workflow PASS is inferred from these merges or unit tests.
