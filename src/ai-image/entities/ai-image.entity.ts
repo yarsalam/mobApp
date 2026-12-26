@@ -16,8 +16,8 @@ export class AiImage {
   userId: number;
 
   @Index()
-  @Column()
-  userImageId: number;
+  @Column({ type: 'int', nullable: true })
+  userImageId?: number;
 
   @Column()
   url: string;
