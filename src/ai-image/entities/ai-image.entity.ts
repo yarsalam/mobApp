@@ -15,14 +15,18 @@ export class AiImage {
   @Column()
   userId: number;
 
+  @Index()
+  @Column()
+  userImageId: number;
+
   @Column()
   url: string;
 
   @Column({ nullable: true })
-  path: string; // مسیر فایل روی دیسک — برای Processor
+  path: string;
 
   @Column({ nullable: true })
-  filename: string; // نام فایل اصلی
+  filename: string;
 
   @Column({ nullable: true })
   size: string;
