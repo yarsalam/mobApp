@@ -32,6 +32,7 @@ describe('AdminImageModerationService', () => {
       (callback: (manager: MockManager) => Promise<any>) => Promise<any>
     >;
   };
+  let aiImageService: { upload: AsyncMock };
 
   const image = {
     id: 21,
@@ -74,9 +75,11 @@ describe('AdminImageModerationService', () => {
       ),
     };
 
+    aiImageService = { upload: jest.fn(async () => ({ id: 99 })) };
     service = new AdminImageModerationService(
       dataSource as any,
       imageRepo as any,
+      aiImageService as any,
     );
   });
 
@@ -107,6 +110,43 @@ describe('AdminImageModerationService', () => {
     );
 
     expect(imageRepo.find).not.toHaveBeenCalled();
+  });
+
+  it('requeues image analysis and audits the verified Admin actor', async () => {
+    const target = { ...image };
+    imageRepo.findOne.mockResolvedValue(target);
+    imageRepo.save.mockImplementation(async (value) => value);
+    aiImageService.upload.mockResolvedValue({ id: 99 } as any);
+
+    const result = await service.requeue(21, 10, 7);
+
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+    expect(target.aiAnalysisStatus).toBe('pending');
+    expect(target.aiSafetyStatus).toBe('unknown');
+    expect(target.approved).toBe(false);
+    expect(target.moderationStatus).toBe('pending');
+    expect(auditRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        imageId: '21',
+        ownerUserId: '10',
+        adminId: '7',
+        action: 'requeued',
+        newStatus: 'pending',
+      }),
+    );
+    expect(aiImageService.upload).toHaveBeenCalledWith({
+      userId: 10,
+      userImageId: 21,
+      path: image.path,
+      filename: image.filename,
+      url: image.url,
+    });
+    expect(result).toMatchObject({
+      success: true,
+      imageId: 21,
+      ownerUserId: 10,
+      aiAnalysisStatus: 'pending',
+    });
   });
 
   it('approves an image and preserves its visibility in one transaction', async () => {
