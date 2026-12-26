@@ -11,11 +11,11 @@ ALTER TABLE `user_images`
 
 ALTER TABLE `ai_image`
   ADD COLUMN `userImageId` INT NULL,
-  ADD INDEX `idx_ai_image_userImageId` (`userImageId`);
+  ADD UNIQUE INDEX `uq_ai_image_user_image` (`userImageId`);
 
 -- Existing rows remain with unknown/pending analysis state.
 -- Rollback (manual; review before execution):
--- ALTER TABLE `ai_image` DROP INDEX `idx_ai_image_userImageId`, DROP COLUMN `userImageId`;
+-- ALTER TABLE `ai_image` DROP INDEX `uq_ai_image_user_image`, DROP COLUMN `userImageId`;
 -- ALTER TABLE `user_images`
 --   DROP COLUMN `aiQualityScore`,
 --   DROP COLUMN `aiAnalyzedAt`,
