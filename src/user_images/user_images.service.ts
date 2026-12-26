@@ -77,7 +77,7 @@ export class UserImageService {
         filename: dto.filename,
         url: dto.url,
       });
-    } catch (error) {
+    } catch {
       await this.userImageRepository.update(
         { id: savedImage.id, user: { id: user.id } },
         {
