@@ -1,5 +1,6 @@
 import {
   Controller,
+  ForbiddenException,
   Get,
   Post,
   Param,
@@ -31,7 +32,20 @@ export class AdminApiVerificationController {
    * selfie از طریق فرم آپلود می‌شود؛ عکس اصلی پروفایل خودکار از userImages گرفته می‌شود.
    */
   @Post(':userId/re-verify')
-  @UseInterceptors(FileFieldsInterceptor([{ name: 'selfie', maxCount: 1 }]))
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [{ name: 'selfie', maxCount: 1 }],
+      {
+        limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+        fileFilter: (_request, file, callback) => {
+          if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+            return callback(new ForbiddenException('Unsupported image type'), false);
+          }
+          callback(null, true);
+        },
+      },
+    ),
+  )
   async reVerify(
     @Param('userId', ParseIntPipe) userId: number,
     @UploadedFiles() files: { selfie?: Express.Multer.File[] },
@@ -40,6 +54,10 @@ export class AdminApiVerificationController {
     if (!selfieFile) {
       return { success: false, message: 'فایل selfie ارسال نشده است' };
     }
-    return this.verificationService.requestVerification(userId, selfieFile);
+    const consentGranted = await this.verificationService.hasConsent(userId);
+    if (!consentGranted) {
+      throw new ForbiddenException('User consent is required before re-verification');
+    }
+    return this.verificationService.requestVerification(userId, selfieFile, true);
   }
 }
