@@ -60,7 +60,7 @@ export class AdminApiVerificationController {
   ) {
     const selfieFile = files?.selfie?.[0];
     if (!selfieFile) {
-      return { success: false, message: 'فایل selfie ارسال نشده است' };
+      throw new BadRequestException('فایل selfie ارسال نشده است');
     }
     const adminId = request.adminActorId;
     if (typeof adminId !== 'number' || !Number.isSafeInteger(adminId) || adminId <= 0) {
