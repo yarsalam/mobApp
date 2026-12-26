@@ -53,6 +53,9 @@ export class UserImage {
   @Column({ type: 'float', nullable: true })
   engagementScore?: number;
 
+  @Column({ type: 'float', nullable: true })
+  aiQualityScore?: number;
+
   @Column({ type: 'int', nullable: true })
   faceCount?: number;
 
