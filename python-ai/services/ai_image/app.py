@@ -1,79 +1,87 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
-from fastapi import FastAPI, File, HTTPException, UploadFile, BackgroundTasks
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
 from security.exif_cleaner import EXIFCleaner
 from security.nsfw_detector import NSFWDetector
-from services.face_analyzer import analyze_face
-from services.image_enhancer import enhance_image
-from services.quality_scorer import get_quality_score
 from workers.image_analyzer import ImageAnalyzerWorker
 
 logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s"
+    level=logging.INFO,
+    format="%(asctime)s %(name)s %(levelname)s %(message)s",
 )
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="AI Image Engine", version="3.0.0")
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
+app = FastAPI(title="AI Image Engine", version="3.1.0")
 exif_cleaner = EXIFCleaner()
 nsfw_detector = NSFWDetector()
 analyzer_worker = ImageAnalyzerWorker()
 
 
-@app.post("/image/upload")
-async def upload_image(
-    file: UploadFile = File(...), background_tasks: BackgroundTasks = None
-):
-    if not file.content_type.startswith("image/"):
-        raise HTTPException(400, "فایل باید تصویر باشد")
+async def _read_valid_image(file: UploadFile) -> bytes:
+    if file.content_type not in ALLOWED_CONTENT_TYPES:
+        raise HTTPException(400, "Unsupported image content type")
 
-    contents = await file.read()
-    cleaned = exif_cleaner.clean(contents)
-    if cleaned is None:
-        raise HTTPException(status_code=400, detail="Image could not be processed")
-
-    nsfw_result = nsfw_detector.predict(cleaned)
-    if nsfw_result.get("is_nsfw", False):
-        return JSONResponse(
-            {
-                "status": "rejected",
-                "reason": "nsfw_detected",
-                "confidence": nsfw_result.get("confidence"),
-                "message": "تصویر نامناسب تشخیص داده شد",
-            },
-            status_code=400,
-        )
-
-    if background_tasks:
-        background_tasks.add_task(_process_background, cleaned, file.filename)
-
-    return JSONResponse(
-        {
-            "status": "accepted",
-            "filename": file.filename,
-            "size": len(cleaned),
-            "message": "تصویر آپلود شد. تحلیل در حال انجام است.",
-            "timestamp": datetime.now().isoformat(),
-        }
-    )
-
-
-@app.get("/image/status/{filename}")
-async def get_status(filename: str):
-    # TODO: وضعیت واقعی از Redis بخوان
-    return {"status": "processing", "filename": filename}
+    data = await file.read(MAX_IMAGE_BYTES + 1)
+    if not data:
+        raise HTTPException(400, "Empty image")
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "Image exceeds the 5 MB limit")
+    return data
 
 
 @app.post("/image/analyze")
 async def analyze_image(file: UploadFile = File(...)):
-    data = await file.read()
-    enhanced = enhance_image(data)
-    face_data = analyze_face(enhanced)
-    quality = get_quality_score(enhanced)
-    return {"status": "success", "quality_score": quality, "faces": face_data}
+    original = await _read_valid_image(file)
+
+    try:
+        cleaned = exif_cleaner.clean(original)
+    except ValueError as exc:
+        raise HTTPException(400, "Image could not be safely decoded") from exc
+
+    try:
+        safety = nsfw_detector.predict(cleaned)
+    except Exception as exc:
+        logger.exception("NSFW analysis unavailable")
+        raise HTTPException(503, "Image safety analysis unavailable") from exc
+
+    timestamp = datetime.now(timezone.utc).isoformat()
+    if safety.get("is_nsfw") is True:
+        return JSONResponse(
+            status_code=200,
+            content={
+                "status": "flagged",
+                "safety": safety,
+                "quality_score": None,
+                "face_count": None,
+                "analysis": None,
+                "analyzed_at": timestamp,
+                "identity_verified": False,
+                "liveness_verified": False,
+            },
+        )
+
+    try:
+        analysis = analyzer_worker.analyze(cleaned)
+    except Exception as exc:
+        logger.exception("Image quality analysis failed")
+        raise HTTPException(503, "Image analysis unavailable") from exc
+
+    return {
+        "status": "completed",
+        "safety": safety,
+        "quality_score": analysis["quality_score"],
+        "face_count": analysis["face_count"],
+        "analysis": analysis,
+        "analyzed_at": timestamp,
+        "identity_verified": False,
+        "liveness_verified": False,
+    }
 
 
 @app.get("/health")
@@ -81,15 +89,6 @@ async def health():
     return {
         "status": "healthy",
         "service": "ai_image",
-        "version": "3.0.0",
-        "timestamp": datetime.now().isoformat(),
+        "version": "3.1.0",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
-
-
-def _process_background(image_data: bytes, filename: str) -> None:
-    try:
-        logger.info("Background analysis started: %s", filename)
-        analyzer_worker.analyze(image_data)
-        logger.info("Background analysis done: %s", filename)
-    except Exception as exc:
-        logger.error("Background processing failed [%s]: %s", filename, exc)
