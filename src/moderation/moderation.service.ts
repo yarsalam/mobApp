@@ -75,7 +75,7 @@ export class ModerationService {
       return this.fallbackModeration(message, senderId);
     }
 
-    const moderationBaseUrl = process.env.AI_MODERATION_URL?.trim().replace(/\\/+$/, '');
+    const moderationBaseUrl = process.env.AI_MODERATION_URL?.trim().replace(/\/+$/, '');
     if (!moderationBaseUrl) {
       this.logger.error(
         `Moderation AI is not configured (mode=${executionMode}, operationId=${operationId ?? 'none'}); AI_MODERATION_URL is empty`,
