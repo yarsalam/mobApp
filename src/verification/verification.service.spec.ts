@@ -65,7 +65,7 @@ describe('VerificationService consent history', () => {
 
   it('requires a completed clear AI analysis for the approved main reference photo', async () => {
     const userRepo = {
-      findOne: jest.fn().mockResolvedValue({
+      findOne: jest.fn<() => Promise<any>>().mockResolvedValue({
         id: 42,
         isFaceVerified: false,
         userImages: [
