@@ -20,14 +20,44 @@ export class AiImageService {
   ) {}
 
   async upload(dto: CreateAiImageDto) {
-    const saved = await this.repo.save(this.repo.create(dto));
+    // The unique userImageId index and stable BullMQ job ID make retries
+    // idempotent across concurrent upload/requeue requests.
+    let saved = await this.repo.findOne({
+      where: { userImageId: dto.userImageId },
+    });
+
+    if (saved) {
+      Object.assign(saved, dto);
+      saved = await this.repo.save(saved);
+    } else {
+      try {
+        saved = await this.repo.save(this.repo.create(dto));
+      } catch (error) {
+        const raced = await this.repo.findOne({
+          where: { userImageId: dto.userImageId },
+        });
+        if (!raced) throw error;
+        Object.assign(raced, dto);
+        saved = await this.repo.save(raced);
+      }
+    }
+
+    const jobId = `ai-image-${dto.userImageId}`;
+    const existingJob = await this.queue.getJob(jobId);
+    if (existingJob) {
+      const state = await existingJob.getState();
+      if (['waiting', 'active', 'delayed', 'prioritized', 'waiting-children'].includes(state)) {
+        return saved;
+      }
+      await existingJob.remove();
+    }
 
     try {
       await this.queue.add(
         'analyze_image',
         saved,
         {
-          jobId: `ai-image-${saved.userImageId}`,
+          jobId,
           attempts: 3,
           backoff: { type: 'exponential', delay: 5000 },
           removeOnComplete: true,
