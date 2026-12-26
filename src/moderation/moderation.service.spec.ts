@@ -279,6 +279,21 @@ describe('ModerationService operational safety contracts', () => {
     expect(result.confidence).toBe(0.42);
   });
 
+  it('maps explicit Persian profanity and insults to blocking severity', () => {
+    const h = makeService();
+
+    for (const reason of ['persian_profanity', 'persian_insult']) {
+      const result = (h.service as any).normalizeModerationResult({
+        allowed: false,
+        reason,
+        confidence: 1,
+      });
+
+      expect(result.severity).toBe('high');
+      expect(result.action).toBe('block');
+    }
+  });
+
   it('commits penalty, moderation log and violation event in one transaction', async () => {
     const h = makeService({ total: 1 });
 
