@@ -60,12 +60,12 @@ export class AiImageProcessor extends WorkerHost {
       throw new Error('Invalid AI image job payload');
     }
 
-    await this.userImageRepository.update(
-      { id: image.userImageId },
-      { aiAnalysisStatus: 'processing', aiSafetyStatus: 'unknown' },
-    );
-
     try {
+      await this.userImageRepository.update(
+        { id: image.userImageId },
+        { aiAnalysisStatus: 'processing', aiSafetyStatus: 'unknown' },
+      );
+
       if (!fs.existsSync(image.path) || !fs.statSync(image.path).isFile()) {
         throw new Error('Image file is unavailable');
       }
@@ -83,11 +83,20 @@ export class AiImageProcessor extends WorkerHost {
 
       const baseUrl =
         process.env.AI_IMAGE_URL?.trim() || 'http://ai_image:8100';
+      const internalApiKey =
+        process.env.AI_IMAGE_INTERNAL_API_KEY?.trim();
+      if (!internalApiKey) {
+        throw new Error('AI image internal API key is not configured');
+      }
+
       const response = await axios.post<ImageAnalysisResponse>(
         `${baseUrl}/image/analyze`,
         form,
         {
-          headers: form.getHeaders(),
+          headers: {
+            ...form.getHeaders(),
+            'X-Internal-API-Key': internalApiKey,
+          },
           timeout: 30000,
           maxBodyLength: 6 * 1024 * 1024,
           maxContentLength: 2 * 1024 * 1024,
@@ -167,17 +176,27 @@ export class AiImageProcessor extends WorkerHost {
       );
       return data;
     } catch (error: unknown) {
-      await this.userImageRepository.update(
-        { id: image.userImageId },
-        {
-          aiAnalysisStatus: 'failed',
-          aiSafetyStatus: 'unavailable',
-          approved: false,
-          isMain: false,
-        },
-      );
-
       const message = error instanceof Error ? error.message : String(error);
+      try {
+        await this.userImageRepository.update(
+          { id: image.userImageId },
+          {
+            aiAnalysisStatus: 'failed',
+            aiSafetyStatus: 'unavailable',
+            approved: false,
+            isMain: false,
+          },
+        );
+      } catch (persistenceError: unknown) {
+        const persistenceMessage =
+          persistenceError instanceof Error
+            ? persistenceError.message
+            : String(persistenceError);
+        this.logger.error(
+          `Could not persist AI image failure state for image ${image.userImageId}: ${persistenceMessage}`,
+        );
+      }
+
       this.logger.error(
         `AI image analysis failed for image ${image.userImageId}: ${message}`,
       );

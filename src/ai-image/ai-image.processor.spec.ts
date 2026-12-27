@@ -9,14 +9,25 @@ jest.mock('axios');
 
 describe('AiImageProcessor', () => {
   let processor: AiImageProcessor;
-  let imageRepository: { update: jest.Mock };
+  let imageRepository: {
+    update: jest.Mock<
+      (criteria: any, partial: any) => Promise<{ affected: number }>
+    >;
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
-    imageRepository = { update: jest.fn(async () => ({ affected: 1 })) };
+    imageRepository = {
+      update: jest.fn(
+        async (_criteria: any, _partial: any): Promise<{ affected: number }> => ({
+          affected: 1,
+        }),
+      ),
+    };
     const aiImageRepository = { update: jest.fn(async () => ({ affected: 1 })) };
     processor = new AiImageProcessor(imageRepository as any, aiImageRepository as any);
     process.env.AI_IMAGE_URL = 'http://ai_image:8100';
+    process.env.AI_IMAGE_INTERNAL_API_KEY = 'test-ai-image-key';
   });
 
   it('persists clean analysis while leaving approval to moderation', async () => {
@@ -56,7 +67,12 @@ describe('AiImageProcessor', () => {
       expect(axios.post).toHaveBeenCalledWith(
         'http://ai_image:8100/image/analyze',
         expect.anything(),
-        expect.objectContaining({ timeout: 30000 }),
+        expect.objectContaining({
+          timeout: 30000,
+          headers: expect.objectContaining({
+            'X-Internal-API-Key': 'test-ai-image-key',
+          }),
+        }),
       );
       expect(imageRepository.update).toHaveBeenLastCalledWith(
         { id: 21 },
@@ -119,6 +135,77 @@ describe('AiImageProcessor', () => {
           isMain: false,
         }),
       );
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('fails closed when the internal API key is missing', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-image-'));
+    const imagePath = path.join(directory, 'profile.webp');
+    fs.writeFileSync(imagePath, Buffer.from('synthetic image'));
+    delete process.env.AI_IMAGE_INTERNAL_API_KEY;
+
+    try {
+      await expect(
+        processor.process({
+          data: {
+            id: 8,
+            userId: 7,
+            userImageId: 24,
+            path: imagePath,
+            filename: 'profile.webp',
+          },
+        } as any),
+      ).rejects.toThrow('AI image internal API key is not configured');
+
+      expect(axios.post).not.toHaveBeenCalled();
+      expect(imageRepository.update).toHaveBeenLastCalledWith(
+        { id: 24 },
+        expect.objectContaining({
+          aiAnalysisStatus: 'failed',
+          aiSafetyStatus: 'unavailable',
+          approved: false,
+          isMain: false,
+        }),
+      );
+    } finally {
+      process.env.AI_IMAGE_INTERNAL_API_KEY = 'test-ai-image-key';
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('persists failed status when the initial processing-state update fails', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-image-'));
+    const imagePath = path.join(directory, 'profile.webp');
+    fs.writeFileSync(imagePath, Buffer.from('synthetic image'));
+    imageRepository.update
+      .mockRejectedValueOnce(new Error('processing state write failed'))
+      .mockResolvedValueOnce({ affected: 1 });
+
+    try {
+      await expect(
+        processor.process({
+          data: {
+            id: 9,
+            userId: 7,
+            userImageId: 25,
+            path: imagePath,
+            filename: 'profile.webp',
+          },
+        } as any),
+      ).rejects.toThrow('processing state write failed');
+
+      expect(imageRepository.update).toHaveBeenLastCalledWith(
+        { id: 25 },
+        expect.objectContaining({
+          aiAnalysisStatus: 'failed',
+          aiSafetyStatus: 'unavailable',
+          approved: false,
+          isMain: false,
+        }),
+      );
+      expect(axios.post).not.toHaveBeenCalled();
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }

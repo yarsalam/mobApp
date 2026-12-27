@@ -7,6 +7,7 @@ describe('AiImageService', () => {
     findOne: jest.Mock<() => Promise<any>>;
     create: jest.Mock<(value: any) => any>;
     save: jest.Mock<(value: any) => Promise<any>>;
+    find: jest.Mock<(options: any) => Promise<any[]>>;
   };
   let queue: {
     getJob: jest.Mock<(jobId: string) => Promise<any>>;
@@ -29,6 +30,7 @@ describe('AiImageService', () => {
       findOne: jest.fn<() => Promise<any>>(),
       create: jest.fn((value: any) => ({ id: 90, ...value })),
       save: jest.fn(async (value: any) => value),
+      find: jest.fn(async () => []),
     };
     queue = {
       getJob: jest.fn<(jobId: string) => Promise<any>>(async () => null),
@@ -42,6 +44,27 @@ describe('AiImageService', () => {
       userEventService as any,
       queue as any,
     );
+  });
+
+  it('returns only assistant-required image fields, never private paths', async () => {
+    repository.find.mockResolvedValue([
+      {
+        id: 21,
+        url: '/user-image/file/7/800/photo.webp',
+        qualityScore: 0.88,
+      },
+    ]);
+
+    const result = await service.findByUser(7);
+
+    expect(repository.find).toHaveBeenCalledWith({
+      where: { userId: 7 },
+      order: { createdAt: 'DESC' },
+      select: { id: true, url: true, qualityScore: true },
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]).not.toHaveProperty('path');
+    expect(result[0]).not.toHaveProperty('filename');
   });
 
   it('creates one record and queues a stable job ID', async () => {
