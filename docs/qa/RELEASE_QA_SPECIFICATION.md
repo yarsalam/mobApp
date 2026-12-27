@@ -2160,3 +2160,16 @@ This addendum records bounded evidence and integration references; it does not c
 - APK workflow/build/install/launch evidence is not established by this addendum.
 - AI-005 remains SOURCE GAP; AI-006 PARTIAL; AI-023 OPEN; AI-028 PARTIAL until the Moderation correction consumer is implemented/verified with its independent consumer acceptance.
 - Package 6 remains IN PROGRESS. No release approval or full package acceptance is implied.
+
+## Package 7 — implementation/CI closeout record — 2026-12-28
+
+<!-- PACKAGE-7-AI008-CI-CLOSEOUT-2026-12-28 -->
+
+This record documents completion of the current implementation and CI batch only; it does not weaken the acceptance criteria defined in this specification.
+
+- AI-008 Backend security implementation merged via PR #50, merge commit `02da2fa501d05dfd09bd37f44bb3b3601071b5c0`.
+- CI at PR head `0d5fd3161cece13608ed9ee523d98dfb1e660c58`: Compose configuration validation, Python Image and Verification Contracts, Backend Safety and Package 7 Contracts, Backend runtime image — all SUCCESS.
+- Local bounded evidence: AI-008 Jest 8/8; Python image safety 8/8; Python verification 5/5; Python compile, TypeScript check, production Compose validation and `git diff --check` PASS.
+- User decision preserved: no end-user image consent field or per-upload consent gate; mandatory service-to-service key remains required.
+
+**Disposition:** Package 7 implementation/CI delivery COMPLETE for this batch. Full Package 7 acceptance remains OPEN: AI-008 complete user-visible flow and actual worker NSFW/EXIF integration are not proven; AI-009 remains PARTIAL; AI-010 remains PARTIAL. No Release-1 or Full Acceptance approval is inferred.

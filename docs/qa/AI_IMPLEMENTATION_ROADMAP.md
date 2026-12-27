@@ -1091,3 +1091,23 @@ The Acceptance Ledger is the detailed evidence source. The Coverage Matrix and A
 - AI-023 remains OPEN; a complete self-profile analysis flow with evidence, uncertainty, consent, insufficient-data behavior, and verified optional rewrite is not established.
 - AI-028 remains PARTIAL at most: the normal chat rewrite path exists, but the second Moderation correction consumer and its independent consumer-level acceptance are not proven by the tests listed above.
 - Package 6 remains **IN PROGRESS**. No Release-1, full acceptance, or package closure is implied. Do not rerun prior PASS checks without a relevant source/environment change.
+
+## Package 7 — Safety, Moderation and Verification: implementation/CI closeout — 2026-12-28
+
+<!-- PACKAGE-7-AI008-CI-CLOSEOUT-2026-12-28 -->
+
+**Implementation delivery:** COMPLETE for the current scoped implementation batch. AI-008 security changes were merged to Backend `main` via PR #50; merge commit `02da2fa501d05dfd09bd37f44bb3b3601071b5c0`.
+
+**Verified evidence on PR head `0d5fd3161cece13608ed9ee523d98dfb1e660c58`:**
+- Backend AI-008 Jest: 2 suites / 8 tests PASS.
+- Python AI Image Safety Contract: 8/8 PASS.
+- Python AI Verification Contract: 5/5 PASS.
+- Python compile: PASS.
+- Backend TypeScript check: PASS.
+- Production Compose configuration validation: PASS.
+- `git diff --check`: PASS.
+- GitHub Actions: Compose configuration validation, Python Image and Verification Contracts, Backend Safety and Package 7 Contracts, and Backend runtime image — all completed successfully.
+
+**Policy:** AI-008 uses mandatory internal service authentication via `AI_IMAGE_INTERNAL_API_KEY`; no end-user image-analysis consent field or per-upload consent gate was added, per the explicit product decision. The real key is not stored in Git; only placeholders are present in environment examples.
+
+**Acceptance boundary:** Package 7 implementation/CI delivery is complete for this batch, but this is not a declaration of full end-to-end Package 7 acceptance. AI-008 remains OPEN for the complete upload→queue→Python→persistence→authorized-display proof and actual worker-level NSFW/EXIF integration evidence. AI-009 remains PARTIAL and AI-010 remains PARTIAL under their existing acceptance records. No release/full-acceptance approval is implied.

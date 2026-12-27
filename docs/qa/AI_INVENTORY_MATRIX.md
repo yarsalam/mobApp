@@ -789,3 +789,13 @@ Status reconciliation:
 - These results are not deployed HTTP/E2E or APK workflow acceptance. No successful CI/APK run is established here.
 - AI-005 remains SOURCE GAP; AI-006 remains PARTIAL; AI-023 remains OPEN. AI-028 is PARTIAL because the chat rewrite consumer exists, while the Moderation correction consumer and its separate acceptance remain unverified.
 - Package 6 remains IN PROGRESS; no identifier or package is promoted to complete solely by branch merge or the bounded regression counts.
+
+## Package 7 implementation and CI closeout — 2026-12-28
+
+<!-- PACKAGE-7-AI008-CI-CLOSEOUT-2026-12-28 -->
+
+- Backend AI-008 security batch merged to `main`: PR #50, merge commit `02da2fa501d05dfd09bd37f44bb3b3601071b5c0`.
+- Verified: Backend AI-008 Jest 8/8; Python image safety 8/8; Python verification 5/5; Python compile; TypeScript check; production Compose validation; `git diff --check`.
+- Latest PR-head CI: Compose configuration validation, Python Image and Verification Contracts, Backend Safety and Package 7 Contracts, Backend runtime image — all SUCCESS.
+- AI-008 user-consent decision preserved: no separate image-analysis consent added; internal Python service key remains mandatory.
+- **Package 7 implementation/CI delivery: COMPLETE for this batch. Full package acceptance is not claimed:** AI-008 remains OPEN pending full upload→queue→Python→persistence→authorized-display and actual worker NSFW/EXIF integration evidence; AI-009 remains PARTIAL; AI-010 remains PARTIAL.
