@@ -141,14 +141,14 @@ class AiImageSafetyContractTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
 
     def test_analyze_rejects_non_image_content_type(self):
-        response = self.client.post(
+        response = self.post_analyze(
             "/image/analyze",
             files={"file": ("payload.txt", b"not-image", "text/plain")},
         )
         self.assertEqual(response.status_code, 400)
 
     def test_analyze_rejects_oversized_upload(self):
-        response = self.client.post(
+        response = self.post_analyze(
             "/image/analyze",
             files={
                 "file": (
