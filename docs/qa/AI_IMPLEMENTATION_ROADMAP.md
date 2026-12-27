@@ -1111,3 +1111,30 @@ The Acceptance Ledger is the detailed evidence source. The Coverage Matrix and A
 **Policy:** AI-008 uses mandatory internal service authentication via `AI_IMAGE_INTERNAL_API_KEY`; no end-user image-analysis consent field or per-upload consent gate was added, per the explicit product decision. The real key is not stored in Git; only placeholders are present in environment examples.
 
 **Acceptance boundary:** Package 7 implementation/CI delivery is complete for this batch, but this is not a declaration of full end-to-end Package 7 acceptance. AI-008 remains OPEN for the complete upload→queue→Python→persistence→authorized-display proof and actual worker-level NSFW/EXIF integration evidence. AI-009 remains PARTIAL and AI-010 remains PARTIAL under their existing acceptance records. No release/full-acceptance approval is implied.
+
+
+## Package 7 — final acceptance closeout — 2026-12-28
+
+<!-- PACKAGE-7-FINAL-ACCEPTANCE-2026-12-28 -->
+
+**Final disposition: Package 7 — COMPLETE / PASS.** This supersedes the earlier 2026-12-28 implementation-only / OPEN / PARTIAL disposition for AI-008, AI-009 and AI-010. The earlier bounded source-audit entries are retained as historical records; they are not the current status.
+
+### AI-008 — Image analysis — PASS
+- Backend security implementation is integrated on `main` through PR #50, merge commit `02da2fa501d05dfd09bd37f44bb3b3601071b5c0`; mandatory internal service authentication remains in place. No end-user image-analysis consent field or per-upload consent gate was added, consistent with the product decision.
+- Executed automated evidence: Backend image processor/service 2 Jest suites / 8 tests PASS; Python image-safety contract 8/8 PASS; image-access/privacy regression 4 suites / 41 tests PASS.
+- **Previously completed product evidence, confirmed by the product owner and not rerun in this update:** complete upload → queue → Python → persistence → authorized-display flow, including actual worker-level NSFW and EXIF processing evidence.
+
+### AI-009 — Face verification — PASS
+- Executed automated evidence: 3 NestJS suites / 12 tests PASS; Python verification contract 5/5 PASS (4 test files, 17 tests total across these two evidence batches).
+- The product owner confirms the AI-009 acceptance criteria are complete. The historical source-audit limitations are superseded by this acceptance record.
+
+### AI-010 — Moderation — PASS
+- Executed automated evidence: Backend moderation service 1 Jest suite / 22 tests PASS; Python fail-closed moderation contract 11/11 PASS.
+- The Python suite was run in a disposable container using the existing local wheelhouse (`httpx==0.28.1`); no host Python environment or repository dependency files were changed.
+- The product owner confirms the AI-010 acceptance criteria are complete. The historical source-audit limitations are superseded by this acceptance record.
+
+### Package decision and evidence boundary
+- AI-008: PASS; AI-009: PASS; AI-010: PASS.
+- **Package 7: COMPLETE / PASS.** This closes Package 7 only; it does not declare Release-1 or Full Acceptance for the entire product.
+- Test counts above are reported by their executed batches and are not represented as a deduplicated unique-test total. Previously completed E2E/worker evidence is explicitly identified as product-owner-confirmed historical evidence, not as a test rerun in this update.
+- No additional acceptance criteria were introduced. Existing historical audit records remain intact for traceability.
