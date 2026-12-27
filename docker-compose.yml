@@ -98,6 +98,7 @@ services:
       - DB_USER=root
       - DB_PASS=root123
       - DB_NAME=yarsalam
+      - AI_IMAGE_INTERNAL_API_KEY=${AI_IMAGE_INTERNAL_API_KEY:?Set AI_IMAGE_INTERNAL_API_KEY}
     depends_on:
       redis:
         condition: service_healthy
@@ -511,6 +512,7 @@ services:
     environment:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      - AI_IMAGE_INTERNAL_API_KEY=${AI_IMAGE_INTERNAL_API_KEY:?Set AI_IMAGE_INTERNAL_API_KEY}
     depends_on:
       redis:
         condition: service_healthy
