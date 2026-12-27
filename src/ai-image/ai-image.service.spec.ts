@@ -52,8 +52,6 @@ describe('AiImageService', () => {
         id: 21,
         url: '/user-image/file/7/800/photo.webp',
         qualityScore: 0.88,
-        path: '/private/7/800/photo.webp',
-        filename: 'photo.webp',
       },
     ]);
 
