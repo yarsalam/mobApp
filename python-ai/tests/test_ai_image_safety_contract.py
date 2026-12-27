@@ -1,3 +1,4 @@
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -24,6 +25,45 @@ class AiImageSafetyContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.client = TestClient(image_app.app)
 
+    def setUp(self):
+        self.previous_key = os.environ.get("AI_IMAGE_INTERNAL_API_KEY")
+        os.environ["AI_IMAGE_INTERNAL_API_KEY"] = "test-ai-image-key"
+
+    def tearDown(self):
+        if self.previous_key is None:
+            os.environ.pop("AI_IMAGE_INTERNAL_API_KEY", None)
+        else:
+            os.environ["AI_IMAGE_INTERNAL_API_KEY"] = self.previous_key
+
+    def post_analyze(self, *args, **kwargs):
+        headers = kwargs.pop("headers", {})
+        headers["X-Internal-API-Key"] = "test-ai-image-key"
+        return self.client.post("/image/analyze", *args, headers=headers, **kwargs)
+
+    def test_analyze_rejects_missing_request_key(self):
+        response = self.client.post(
+            "/image/analyze",
+            files={"file": ("profile.jpg", b"image-bytes", "image/jpeg")},
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_analyze_rejects_invalid_request_key(self):
+        response = self.client.post(
+            "/image/analyze",
+            files={"file": ("profile.jpg", b"image-bytes", "image/jpeg")},
+            headers={"X-Internal-API-Key": "wrong-key"},
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_analyze_fails_closed_when_server_key_is_missing(self):
+        os.environ.pop("AI_IMAGE_INTERNAL_API_KEY", None)
+        response = self.client.post(
+            "/image/analyze",
+            files={"file": ("profile.jpg", b"image-bytes", "image/jpeg")},
+            headers={"X-Internal-API-Key": "test-ai-image-key"},
+        )
+        self.assertEqual(response.status_code, 503)
+
     def test_analyze_returns_persistable_clean_result(self):
         with patch.object(image_app.exif_cleaner, "clean", return_value=b"clean"):
             with patch.object(
@@ -49,7 +89,7 @@ class AiImageSafetyContractTests(unittest.TestCase):
                         "liveness_verified": False,
                     },
                 ):
-                    response = self.client.post(
+                    response = self.post_analyze(
                         "/image/analyze",
                         files={"file": ("profile.jpg", b"image-bytes", "image/jpeg")},
                     )
@@ -76,7 +116,7 @@ class AiImageSafetyContractTests(unittest.TestCase):
                 }})(),
             ):
                 with patch.object(image_app.analyzer_worker, "analyze") as analyze:
-                    response = self.client.post(
+                    response = self.post_analyze(
                         "/image/analyze",
                         files={"file": ("profile.jpg", b"image-bytes", "image/jpeg")},
                     )
@@ -93,7 +133,7 @@ class AiImageSafetyContractTests(unittest.TestCase):
                 "nsfw_detector",
                 type("FailingDetector", (), {"predict": lambda self, data: (_ for _ in ()).throw(RuntimeError("model unavailable"))})(),
             ):
-                response = self.client.post(
+                response = self.post_analyze(
                     "/image/analyze",
                     files={"file": ("profile.jpg", b"image-bytes", "image/jpeg")},
                 )
