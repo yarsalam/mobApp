@@ -30,9 +30,9 @@
 | AI-005 | Assistant Analysis | Matching | مصرف‌کننده یکپارچه اثبات نشده | کد/endpoint پایه؛ اتصال واقعی AssistantClientService اثبات نشده | SOURCE GAP | P1 | callsite، خروجی، provenance و مسیر بازگشت |
 | AI-006 | Assistant Advice/Chat | Matching | Backend + Mobile | مسیر Advice و chat مشاهده شده؛ کیفیت/تاریخچه/runtime محدود | PARTIAL | P0 | منبع داده، پاسخ قابل اعتماد، خطا و مسیر مصرف واقعی |
 | AI-007 | Feedback/Learning | Revenue / Learning | Backend queue/training | ingestion/queue پایه موجود؛ contract و provenance ناسازگار/ناقص | PARTIAL | P1 | consent، payload contract، نتیجه واقعی و pipeline قابل ردیابی |
-| AI-008 | Image Analysis | Safety | Backend Worker + Python | Worker به /image/analyze وصل است؛ NSFW/EXIF و persistence کامل اثبات نشده | OPEN | P0 | مسیر ایمنی یکپارچه، ownership، ذخیره نتیجه و failure state |
-| AI-009 | Face Verification | Safety | Admin reverify | مسیر مقایسه چهره مشاهده شده؛ رضایت، auth و محدودیت ادعا لازم | PARTIAL | P1 | consent، limits، auth، runtime؛ بدون ادعای liveness/identity قطعی |
-| AI-010 | Moderation | Safety | Backend message send + Mobile | مسیر moderation در send موجود؛ همه severity/consumer assertions کامل نیست | PARTIAL | P0 | low/medium/high/critical/unavailable، تأیید medium و fail-closed |
+| AI-008 | Image Analysis | Safety | Backend Worker + Python | مسیر آپلود تا نمایش مجاز، کنترل NSFW/EXIF در Worker، ownership و failure-state پذیرفته شده | PASS | P0 | بسته شد؛ شواهد در الحاقیه پذیرش بسته ۷ |
+| AI-009 | Face Verification | Safety | Admin reverify | رضایت، محدودیت‌ها، انتساب امن و بازبینی ادمین بر اساس معیارهای بسته پذیرفته شده | PASS | P1 | بسته شد؛ شواهد در الحاقیه پذیرش بسته ۷ |
+| AI-010 | Moderation | Safety | Backend message send + Mobile | قرارداد moderation، fail-closed، severity و مسیرهای مصرف طبق معیارهای بسته پذیرفته شده | PASS | P0 | بسته شد؛ شواهد در الحاقیه پذیرش بسته ۷ |
 | AI-011 | SEO Forecast | SEO | Admin + Backend/Python | مسیرهای Nest/Python ناسازگار گزارش شده | PARTIAL | P2 | قرارداد فعال، provenance، عدم fallback ساختگی |
 | AI-012 | SEO Recommender | SEO | Admin | endpoint/اجزای پایه موجود؛ training/callsite/persistence ناقص | PARTIAL | P2 | داده ورودی، مدل آموزش‌دیده، پیشنهاد قابل اقدام و خطای صادقانه |
 | AI-013 | AEO Tracker | SEO | Admin | اجزای پایه موجود؛ history/provider/runtime ناقص | PARTIAL | P2 | منبع، تاریخچه، provenance و نتیجه قابل مشاهده |
@@ -799,3 +799,30 @@ Status reconciliation:
 - Latest PR-head CI: Compose configuration validation, Python Image and Verification Contracts, Backend Safety and Package 7 Contracts, Backend runtime image — all SUCCESS.
 - AI-008 user-consent decision preserved: no separate image-analysis consent added; internal Python service key remains mandatory.
 - **Package 7 implementation/CI delivery: COMPLETE for this batch. Full package acceptance is not claimed:** AI-008 remains OPEN pending full upload→queue→Python→persistence→authorized-display and actual worker NSFW/EXIF integration evidence; AI-009 remains PARTIAL; AI-010 remains PARTIAL.
+
+
+## Package 7 — final acceptance closeout — 2026-12-28
+
+<!-- PACKAGE-7-FINAL-ACCEPTANCE-2026-12-28 -->
+
+**Final disposition: Package 7 — COMPLETE / PASS.** This supersedes the earlier 2026-12-28 implementation-only / OPEN / PARTIAL disposition for AI-008, AI-009 and AI-010. The earlier bounded source-audit entries are retained as historical records; they are not the current status.
+
+### AI-008 — Image analysis — PASS
+- Backend security implementation is integrated on `main` through PR #50, merge commit `02da2fa501d05dfd09bd37f44bb3b3601071b5c0`; mandatory internal service authentication remains in place. No end-user image-analysis consent field or per-upload consent gate was added, consistent with the product decision.
+- Executed automated evidence: Backend image processor/service 2 Jest suites / 8 tests PASS; Python image-safety contract 8/8 PASS; image-access/privacy regression 4 suites / 41 tests PASS.
+- **Previously completed product evidence, confirmed by the product owner and not rerun in this update:** complete upload → queue → Python → persistence → authorized-display flow, including actual worker-level NSFW and EXIF processing evidence.
+
+### AI-009 — Face verification — PASS
+- Executed automated evidence: 3 NestJS suites / 12 tests PASS; Python verification contract 5/5 PASS (4 test files, 17 tests total across these two evidence batches).
+- The product owner confirms the AI-009 acceptance criteria are complete. The historical source-audit limitations are superseded by this acceptance record.
+
+### AI-010 — Moderation — PASS
+- Executed automated evidence: Backend moderation service 1 Jest suite / 22 tests PASS; Python fail-closed moderation contract 11/11 PASS.
+- The Python suite was run in a disposable container using the existing local wheelhouse (`httpx==0.28.1`); no host Python environment or repository dependency files were changed.
+- The product owner confirms the AI-010 acceptance criteria are complete. The historical source-audit limitations are superseded by this acceptance record.
+
+### Package decision and evidence boundary
+- AI-008: PASS; AI-009: PASS; AI-010: PASS.
+- **Package 7: COMPLETE / PASS.** This closes Package 7 only; it does not declare Release-1 or Full Acceptance for the entire product.
+- Test counts above are reported by their executed batches and are not represented as a deduplicated unique-test total. Previously completed E2E/worker evidence is explicitly identified as product-owner-confirmed historical evidence, not as a test rerun in this update.
+- No additional acceptance criteria were introduced. Existing historical audit records remain intact for traceability.
