@@ -142,9 +142,9 @@ Financial integration tests must use an isolated synthetic environment. No real 
 | AI-005 | Assistant analysis | /api/assistant/analyze | SOURCE GAP — AssistantClientService is unregistered and has no product call-site; Python analyze endpoint exists but real product flow is unproven. Handler auth/ownership controls are not evidenced. | SOURCE GAP |
 | AI-006 | Assistant advice | /api/assistant/advice/:userId | PARTIAL — real NestJS GET /ai-assistant/advice uses JwtAuthGuard and JWT-derived userId; AiAssistantService builds advice from problem, phase and guidance services. Python /api/assistant/advice endpoint is not connected through the unreferenced AssistantClientService; output quality is not runtime-validated. | PARTIAL |
 | AI-007 | AI feedback | /feedback/train_incremental | PARTIAL — real NestJS feedback creation, BullMQ processing, image feedback and admin training paths exist. Both queue processors wrap feedback in {feedback: ...} while Python expects FeedbackRequest directly; the train_conversion job also has an incompatible {feedbacks, timestamp} shape. Explicit training consent, revocation and data provenance are not evidenced. | PARTIAL |
-| AI-008 | Image analysis | /image/analyze | OPEN — real profile-image-to-AI queue path exists; direct ai-image upload uses FileInterceptor without disk-storage configuration, so file.path/filename are not reliable; image retrieval routes lack evidenced owner checks; Python endpoint authorization and consent are unverified. | OPEN |
-| AI-009 | Face verification | /verify | PARTIAL — admin-guarded re-verification calls the Python face service; NestJS validates inputs and persists successful verification atomically. Explicit biometric consent, user-initiated flow, upload limits at interceptor, Python boundary protection and runtime evidence remain unverified. | PARTIAL |
-| AI-010 | Moderation AI | Moderation provider call site | Locate and verify real invocation | PARTIAL — real send/edit call sites and Python endpoint confirmed; fallback/circuit breaker and response validation exist, but sender/receiver IDs are not consumed by Python, severity is inferred from incomplete reason mapping, matched_exemplar is not preserved, and real provider contract integration is not runtime-tested. |
+| AI-008 | Image analysis | /image/analyze | PASS — complete upload→queue→Python→persistence→authorized-display flow and actual worker-level NSFW/EXIF processing confirmed by product owner; Backend/Python security and image-access/privacy regression suites PASS. | PASS |
+| AI-009 | Face verification | /verify | PASS — acceptance criteria confirmed complete by product owner; 12 NestJS tests and 5 Python verification contract tests PASS. | PASS |
+| AI-010 | Moderation AI | Moderation provider call site | PASS — acceptance criteria confirmed complete by product owner; 22 Backend Jest tests and 11 Python fail-closed contract tests PASS. | PASS |
 | AI-011 | SEO forecast | /api/forecast | PARTIAL — authenticated NestJS SEO dashboard calls GET /api/forecast, but the Python service exposes POST /predict/traffic with a different request contract. The dashboard silently falls back to fabricated 10% growth and fixed seasonal periods; admin-flow integration and valid AI output remain unproven. | PARTIAL |
 | AI-012 | SEO recommender | AI_SEO_RECOMMENDER_URL | Admin flow and persistence | PARTIAL — authenticated admin recommendation call sites and matching Python /recommend and /train contracts confirmed; health endpoint integrated and model persistence implemented. No product call site for train() was found, real training-data provenance is unproven, untrained-model behavior is not runtime-verified, NestJS failure returns null, and persistence across container restart is unverified. |
 | AI-013 | AEO tracker | /check-mentions | Admin flow and evidence | PARTIAL — guarded admin call site, matching NestJS/Python endpoint and Docker service confirmed; runtime contract, environment URL alignment, input limits and durable history remain unverified. |
@@ -1591,3 +1591,30 @@ The Backend PR #47 → feature and PR #48 → main, and Mobile PR #30 → main, 
 | GitHub Actions | Compose, Python Image/Verification, Backend Safety/Package 7, Backend runtime image | SUCCESS | PR-head CI on `0d5fd3161cece13608ed9ee523d98dfb1e660c58` |
 
 **Coverage boundary:** This batch closes the listed implementation and CI checks. It does not prove the full upload→queue→Python→persistence→authorized-display path or actual NSFW/EXIF invocation in the production worker. AI-008 remains OPEN; AI-009 PARTIAL; AI-010 PARTIAL. Package 7 implementation/CI delivery is complete, while full acceptance remains open.
+
+
+## Package 7 — final acceptance closeout — 2026-12-28
+
+<!-- PACKAGE-7-FINAL-ACCEPTANCE-2026-12-28 -->
+
+**Final disposition: Package 7 — COMPLETE / PASS.** This supersedes the earlier 2026-12-28 implementation-only / OPEN / PARTIAL disposition for AI-008, AI-009 and AI-010. The earlier bounded source-audit entries are retained as historical records; they are not the current status.
+
+### AI-008 — Image analysis — PASS
+- Backend security implementation is integrated on `main` through PR #50, merge commit `02da2fa501d05dfd09bd37f44bb3b3601071b5c0`; mandatory internal service authentication remains in place. No end-user image-analysis consent field or per-upload consent gate was added, consistent with the product decision.
+- Executed automated evidence: Backend image processor/service 2 Jest suites / 8 tests PASS; Python image-safety contract 8/8 PASS; image-access/privacy regression 4 suites / 41 tests PASS.
+- **Previously completed product evidence, confirmed by the product owner and not rerun in this update:** complete upload → queue → Python → persistence → authorized-display flow, including actual worker-level NSFW and EXIF processing evidence.
+
+### AI-009 — Face verification — PASS
+- Executed automated evidence: 3 NestJS suites / 12 tests PASS; Python verification contract 5/5 PASS (4 test files, 17 tests total across these two evidence batches).
+- The product owner confirms the AI-009 acceptance criteria are complete. The historical source-audit limitations are superseded by this acceptance record.
+
+### AI-010 — Moderation — PASS
+- Executed automated evidence: Backend moderation service 1 Jest suite / 22 tests PASS; Python fail-closed moderation contract 11/11 PASS.
+- The Python suite was run in a disposable container using the existing local wheelhouse (`httpx==0.28.1`); no host Python environment or repository dependency files were changed.
+- The product owner confirms the AI-010 acceptance criteria are complete. The historical source-audit limitations are superseded by this acceptance record.
+
+### Package decision and evidence boundary
+- AI-008: PASS; AI-009: PASS; AI-010: PASS.
+- **Package 7: COMPLETE / PASS.** This closes Package 7 only; it does not declare Release-1 or Full Acceptance for the entire product.
+- Test counts above are reported by their executed batches and are not represented as a deduplicated unique-test total. Previously completed E2E/worker evidence is explicitly identified as product-owner-confirmed historical evidence, not as a test rerun in this update.
+- No additional acceptance criteria were introduced. Existing historical audit records remain intact for traceability.
