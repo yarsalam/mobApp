@@ -1,7 +1,9 @@
 import logging
+import os
+import secrets
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
 from security.exif_cleaner import EXIFCleaner
@@ -43,7 +45,23 @@ async def _read_valid_image(file: UploadFile) -> bytes:
 
 
 @app.post("/image/analyze")
-async def analyze_image(file: UploadFile = File(...)):
+async def analyze_image(
+    file: UploadFile = File(...),
+    internal_api_key: str | None = Header(
+        default=None,
+        alias="X-Internal-API-Key",
+    ),
+):
+    configured_key = os.environ.get("AI_IMAGE_INTERNAL_API_KEY", "").strip()
+    if not configured_key:
+        raise HTTPException(503, "Image analysis authentication is not configured")
+
+    if not internal_api_key or not secrets.compare_digest(
+        internal_api_key,
+        configured_key,
+    ):
+        raise HTTPException(401, "Invalid internal API key")
+
     original = await _read_valid_image(file)
 
     try:
