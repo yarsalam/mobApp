@@ -32,6 +32,7 @@ describe('AdminImageModerationService', () => {
       (callback: (manager: MockManager) => Promise<any>) => Promise<any>
     >;
   };
+  let aiImageService: { upload: AsyncMock };
 
   const image = {
     id: 21,
@@ -41,6 +42,10 @@ describe('AdminImageModerationService', () => {
     visibility: 'private',
     approved: false,
     moderationStatus: 'pending',
+    aiAnalysisStatus: 'completed',
+    aiSafetyStatus: 'clear',
+    aiAnalysisResult: null,
+    aiQualityScore: 87,
     isMain: false,
     created_at: new Date('2026-12-01T10:00:00Z'),
     updated_at: new Date('2026-12-01T10:00:00Z'),
@@ -74,9 +79,11 @@ describe('AdminImageModerationService', () => {
       ),
     };
 
+    aiImageService = { upload: jest.fn(async () => ({ id: 99 })) };
     service = new AdminImageModerationService(
       dataSource as any,
       imageRepo as any,
+      aiImageService as any,
     );
   });
 
@@ -107,6 +114,43 @@ describe('AdminImageModerationService', () => {
     );
 
     expect(imageRepo.find).not.toHaveBeenCalled();
+  });
+
+  it('requeues image analysis and audits the verified Admin actor', async () => {
+    const target = { ...image };
+    imageRepo.findOne.mockResolvedValue(target);
+    imageRepo.save.mockImplementation(async (value) => value);
+    aiImageService.upload.mockResolvedValue({ id: 99 } as any);
+
+    const result = await service.requeue(21, 10, 7);
+
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+    expect(target.aiAnalysisStatus).toBe('pending');
+    expect(target.aiSafetyStatus).toBe('unknown');
+    expect(target.approved).toBe(false);
+    expect(target.moderationStatus).toBe('pending');
+    expect(auditRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        imageId: '21',
+        ownerUserId: '10',
+        adminId: '7',
+        action: 'requeued',
+        newStatus: 'pending',
+      }),
+    );
+    expect(aiImageService.upload).toHaveBeenCalledWith({
+      userId: 10,
+      userImageId: 21,
+      path: image.path,
+      filename: image.filename,
+      url: image.url,
+    });
+    expect(result).toMatchObject({
+      success: true,
+      imageId: 21,
+      ownerUserId: 10,
+      aiAnalysisStatus: 'pending',
+    });
   });
 
   it('approves an image and preserves its visibility in one transaction', async () => {
@@ -141,6 +185,43 @@ describe('AdminImageModerationService', () => {
       approved: true,
       moderationStatus: 'approved',
     });
+  });
+
+  it('requires an explicit reason to approve an AI-flagged image', async () => {
+    const target = {
+      ...image,
+      aiAnalysisStatus: 'completed',
+      aiSafetyStatus: 'flagged',
+    };
+    imageRepo.findOne.mockResolvedValue(target);
+
+    await expect(service.approve(21, 10, 7)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+    expect(auditRepo.save).not.toHaveBeenCalled();
+
+    const result = await service.approve(21, 10, 7, 'Reviewed by Admin');
+    expect(result).toMatchObject({ success: true, approved: true });
+    expect(auditRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'approved',
+        reason: 'Reviewed by Admin',
+      }),
+    );
+  });
+
+  it('does not duplicate audit effects for repeated identical approval', async () => {
+    const target = { ...image };
+    imageRepo.findOne.mockResolvedValue(target);
+    imageRepo.save.mockImplementation(async (value) => value);
+
+    await service.approve(21, 10, 7);
+    await service.approve(21, 10, 7);
+
+    expect(auditRepo.save).toHaveBeenCalledTimes(1);
+    expect(target.approved).toBe(true);
+    expect(target.moderationStatus).toBe('approved');
   });
 
   it('rejects an image with a reason and preserves its visibility', async () => {

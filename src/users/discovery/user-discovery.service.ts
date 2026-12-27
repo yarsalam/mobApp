@@ -31,8 +31,13 @@ export class UserDiscoveryService {
       .leftJoinAndSelect(
         'user.userImages',
         'images',
-        `images.approved = :approved AND images.moderationStatus = :moderationStatus`,
-        { approved: true, moderationStatus: 'approved' },
+        `images.approved = :approved AND images.moderationStatus = :moderationStatus AND images.aiAnalysisStatus = :aiAnalysisStatus AND images.aiSafetyStatus IN (:...aiSafetyStatuses)`,
+        {
+          approved: true,
+          moderationStatus: 'approved',
+          aiAnalysisStatus: 'completed',
+          aiSafetyStatuses: ['clear', 'flagged'],
+        },
       )
       .where('user.isCompleted = true')
       .andWhere('user.status = :status', { status: 'active' })

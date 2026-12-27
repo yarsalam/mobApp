@@ -92,6 +92,7 @@ import { UserImageModerationAudit } from './entities/user-image-moderation-audit
 import { AdminImageModerationService } from './services/admin-image-moderation.service';
 import { AdminActorGuard } from './guards/admin-actor.guard';
 import { AdminImageModerationController } from './controllers/safety/admin-image-moderation.controller';
+import { AiImageModule } from 'src/ai-image/ai-image.module';
 
 @Module({
   imports: [
@@ -138,6 +139,7 @@ import { AdminImageModerationController } from './controllers/safety/admin-image
     ModerationModule,
     AiOpsModule,
     UserEventModule,
+    AiImageModule,
     VerificationModule,
     TrustModule,
     TrustModule,

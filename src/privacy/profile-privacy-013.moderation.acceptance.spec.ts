@@ -6,7 +6,7 @@ jest.mock('../helpers/resizeImage', () => ({
 import { UserImageService } from '../user_images/user_images.service';
 
 describe('PROFILE-PRIVACY-013 — user image moderation boundary', () => {
-  it('must return only images approved by both approval controls', async () => {
+  it('returns all of the owner\'s images with review state for management', async () => {
     const fixtures = [
       {
         id: 1,
@@ -114,20 +114,21 @@ describe('PROFILE-PRIVACY-013 — user image moderation boundary', () => {
 
     const result = await service.getImagesByUserId(22, 22);
 
-    expect(repository.find).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          user: { id: 22 },
-          approved: true,
-          moderationStatus: 'approved',
-        },
-      }),
-    );
+    expect(repository.find).toHaveBeenCalledWith({
+      where: { user: { id: 22 } },
+      order: { created_at: 'DESC' },
+    });
 
     expect(result.map((image) => image.url)).toEqual([
       '/public/approved.jpg',
+      '/public/pending.jpg',
+      '/public/flagged.jpg',
+      '/public/rejected.jpg',
+      '/public/inconsistent-pending.jpg',
+      '/public/inconsistent-approved.jpg',
     ]);
 
-    expect(result).toHaveLength(1);
+    expect(result).toHaveLength(6);
+    expect(result.every((image) => image.user === undefined)).toBe(true);
   });
 });

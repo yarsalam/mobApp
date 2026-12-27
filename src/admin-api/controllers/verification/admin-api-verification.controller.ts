@@ -1,5 +1,8 @@
 import {
   Controller,
+  BadRequestException,
+  ForbiddenException,
+  Req,
   Get,
   Post,
   Param,
@@ -10,7 +13,11 @@ import {
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { AdminApiGuard } from '../../guards/api-key.guard';
+import { AdminActorGuard } from '../../guards/admin-actor.guard';
+import { Request } from 'express';
 import { VerificationService } from '../../../verification/verification.service';
+
+type AdminActorRequest = Request & { adminActorId?: number };
 
 @Controller('admin-api/verification')
 @UseGuards(AdminApiGuard)
@@ -31,15 +38,38 @@ export class AdminApiVerificationController {
    * selfie از طریق فرم آپلود می‌شود؛ عکس اصلی پروفایل خودکار از userImages گرفته می‌شود.
    */
   @Post(':userId/re-verify')
-  @UseInterceptors(FileFieldsInterceptor([{ name: 'selfie', maxCount: 1 }]))
+  @UseGuards(AdminActorGuard)
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [{ name: 'selfie', maxCount: 1 }],
+      {
+        limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+        fileFilter: (_request, file, callback) => {
+          if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+            return callback(new BadRequestException('Unsupported image type'), false);
+          }
+          callback(null, true);
+        },
+      },
+    ),
+  )
   async reVerify(
     @Param('userId', ParseIntPipe) userId: number,
     @UploadedFiles() files: { selfie?: Express.Multer.File[] },
+    @Req() request: AdminActorRequest,
   ) {
     const selfieFile = files?.selfie?.[0];
     if (!selfieFile) {
-      return { success: false, message: 'فایل selfie ارسال نشده است' };
+      throw new BadRequestException('فایل selfie ارسال نشده است');
     }
-    return this.verificationService.requestVerification(userId, selfieFile);
+    const adminId = request.adminActorId;
+    if (typeof adminId !== 'number' || !Number.isSafeInteger(adminId) || adminId <= 0) {
+      throw new ForbiddenException('Verified admin actor is required');
+    }
+    const consentGranted = await this.verificationService.hasConsent(userId);
+    if (!consentGranted) {
+      throw new ForbiddenException('User consent is required before re-verification');
+    }
+    return this.verificationService.requestVerification(userId, selfieFile, true, 'admin', adminId);
   }
 }

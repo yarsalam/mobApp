@@ -234,6 +234,10 @@ describe('User image visibility — Batch C', () => {
       visibility: ImageVisibility.PRIVATE,
       approved: false,
       moderationStatus: 'pending',
+      aiAnalysisStatus: 'pending',
+      aiSafetyStatus: 'unknown',
+      aiQualityScore: null,
+      aiAnalyzedAt: null,
       user: { id: 41, phone: 'synthetic-only' },
     };
 
@@ -252,6 +256,10 @@ describe('User image visibility — Batch C', () => {
       visibility: ImageVisibility.PRIVATE,
       approved: false,
       moderationStatus: 'pending',
+      aiAnalysisStatus: 'pending',
+      aiSafetyStatus: 'unknown',
+      aiQualityScore: null,
+      aiAnalyzedAt: null,
     });
 
     expect(result).not.toHaveProperty('path');
@@ -268,6 +276,10 @@ describe('User image visibility — Batch C', () => {
       visibility: ImageVisibility.PRIVATE,
       approved: true,
       moderationStatus: 'approved',
+      aiAnalysisStatus: 'completed',
+      aiSafetyStatus: 'clear',
+      aiQualityScore: 0.91,
+      aiAnalyzedAt: new Date('2026-12-26T00:00:00.000Z'),
       user: { id: 41 },
     };
 
@@ -281,12 +293,14 @@ describe('User image visibility — Batch C', () => {
 
     expect(ownerResult.images[0]).toEqual({
       id: 501,
-      filename: 'photo.webp',
       url: '/user-image/file/41/800/photo.webp',
       isMain: true,
       visibility: ImageVisibility.PRIVATE,
       approved: true,
-      moderationStatus: 'approved',
+      aiAnalysisStatus: 'completed',
+      aiSafetyStatus: 'clear',
+      aiQualityScore: 0.91,
+      aiAnalyzedAt: new Date('2026-12-26T00:00:00.000Z'),
     });
 
     const visitorResult = await controller.getUserImages(41, {

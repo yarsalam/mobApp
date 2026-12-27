@@ -14,7 +14,12 @@ function setup(image: any) {
     findOne: jest.fn(async (options: any) => {
       if (!image) return null;
 
-      const candidate = { ...image, user: image.user ?? { id: 22 } };
+      const candidate = {
+        aiAnalysisStatus: 'completed',
+        aiSafetyStatus: 'clear',
+        ...image,
+        user: image.user ?? { id: 22 },
+      };
       const where = options?.where ?? {};
       return Object.entries(where).every(([key, value]) => {
         if (key === 'user' && value && typeof value === 'object') {
@@ -81,7 +86,7 @@ describe('PROFILE-PRIVACY-017 — Main image moderation', () => {
     },
   );
 
-  it('allows main-image selection only when both moderation controls approve it', async () => {
+  it('allows main-image selection only when moderation and AI safety approve it', async () => {
     const { service, repo, userEventService } = setup({
       id: 22,
       url: '/user-image/file/22/800/approved.webp',

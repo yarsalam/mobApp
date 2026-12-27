@@ -36,9 +36,9 @@ export class UserImageModerationAudit {
 
   @Column({
     type: 'enum',
-    enum: ['approved', 'rejected'],
+    enum: ['approved', 'rejected', 'requeued'],
   })
-  action: 'approved' | 'rejected';
+  action: 'approved' | 'rejected' | 'requeued';
 
   @Column({
     name: 'previous_status',

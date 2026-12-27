@@ -1,7 +1,7 @@
 import logging
 import os
 import tempfile
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
@@ -9,14 +9,27 @@ from fastapi.responses import JSONResponse
 from face_verifier import FaceVerifier
 
 logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s"
+    level=logging.INFO,
+    format="%(asctime)s %(name)s %(levelname)s %(message)s",
 )
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="AI Verification Service", version="1.0.0")
+app = FastAPI(title="AI Verification Service", version="1.1.0")
 verifier = FaceVerifier()
 
-MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+MAX_FILE_SIZE = 5 * 1024 * 1024
+ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
+
+
+async def _read_image(file: UploadFile) -> bytes:
+    if file.content_type not in ALLOWED_CONTENT_TYPES:
+        raise HTTPException(400, "Unsupported image content type")
+    data = await file.read(MAX_FILE_SIZE + 1)
+    if not data:
+        raise HTTPException(400, "Empty image")
+    if len(data) > MAX_FILE_SIZE:
+        raise HTTPException(413, "Image exceeds the 5 MB limit")
+    return data
 
 
 @app.post("/verify")
@@ -24,45 +37,54 @@ async def verify_faces(
     selfie: UploadFile = File(...),
     profile_photo: UploadFile = File(...),
 ):
-    for f in (selfie, profile_photo):
-        if not f.content_type.startswith("image/"):
-            raise HTTPException(400, f"فایل {f.filename} باید تصویر باشد")
+    selfie_data = await _read_image(selfie)
+    profile_data = await _read_image(profile_photo)
 
     selfie_path = profile_path = None
     try:
-        selfie_data = await selfie.read()
-        profile_data = await profile_photo.read()
-
-        if len(selfie_data) > MAX_FILE_SIZE or len(profile_data) > MAX_FILE_SIZE:
-            raise HTTPException(400, "حجم فایل بیش از حد مجاز است (max 10MB)")
-
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as sf:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".img") as sf:
+            os.chmod(sf.name, 0o600)
             sf.write(selfie_data)
             selfie_path = sf.name
 
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as pf:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".img") as pf:
+            os.chmod(pf.name, 0o600)
             pf.write(profile_data)
             profile_path = pf.name
 
         result = verifier.verify(selfie_path, profile_path)
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("verified"), bool)
+            or not isinstance(result.get("confidence"), (int, float))
+            or not 0 <= float(result["confidence"]) <= 1
+        ):
+            raise RuntimeError("Invalid face comparison result")
 
         return JSONResponse(
             {
                 "status": "success",
                 **result,
-                "timestamp": datetime.now().isoformat(),
+                "identity_verified": False,
+                "liveness_verified": False,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             }
         )
-
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Verification failed: %s", exc)
-        raise HTTPException(500, str(exc))
+        logger.exception("Face comparison failed")
+        raise HTTPException(
+            status_code=503,
+            detail="Face comparison service unavailable",
+        ) from exc
     finally:
         for path in (selfie_path, profile_path):
             if path and os.path.exists(path):
-                os.unlink(path)
+                try:
+                    os.unlink(path)
+                except OSError:
+                    logger.warning("Could not remove temporary verification image")
 
 
 @app.get("/health")
@@ -70,5 +92,6 @@ async def health():
     return {
         "status": "healthy",
         "service": "ai_verification",
-        "timestamp": datetime.now().isoformat(),
+        "version": "1.1.0",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }

@@ -20,12 +20,16 @@ describe('Suggestion image visibility — D3', () => {
       isMain,
       approved: true,
       moderationStatus: 'approved',
+      aiAnalysisStatus: 'completed',
+      aiSafetyStatus: 'clear',
       ...overrides,
     }) as any;
 
   const makeUser = (id: number, userImages: any[]) => ({
     id,
     nickname: `synthetic-${id}`,
+    status: 'active',
+    isCompleted: true,
     gender: 'female',
     city: 'Synthetic City',
     birth_year: '1370',
@@ -54,14 +58,17 @@ describe('Suggestion image visibility — D3', () => {
       findByIds: jest.fn(async () => users),
     };
     service.relationStatus = {
-      getEffectiveRelationsBatch: jest.fn(async () => new Map()),
+      getEffectiveRelationsBatch: jest.fn(
+        async (_userId: number, candidateIds: number[]) =>
+          new Map(candidateIds.map((id) => [id, { isBlocked: false }])),
+      ),
     };
     service.imageAccess = imageAccess;
 
     return service;
   };
 
-  it('uses only public images approved by both moderation flags for avatars', async () => {
+  it('uses only public images approved by moderation and completed AI safety for avatars', async () => {
     const users = [
       makeUser(2, [
         image(ImageVisibility.PUBLIC, '/public.webp', true),
@@ -74,6 +81,18 @@ describe('Suggestion image visibility — D3', () => {
         }),
         image(ImageVisibility.PUBLIC, '/rejected.webp', false, {
           moderationStatus: 'rejected',
+        }),
+        image(ImageVisibility.PUBLIC, '/ai-pending.webp', false, {
+          aiAnalysisStatus: 'pending',
+          aiSafetyStatus: 'unknown',
+        }),
+        image(ImageVisibility.PUBLIC, '/ai-flagged.webp', false, {
+          approved: false,
+          moderationStatus: 'flagged',
+          aiSafetyStatus: 'flagged',
+        }),
+        image(ImageVisibility.PUBLIC, '/admin-overridden.webp', false, {
+          aiSafetyStatus: 'flagged',
         }),
       ]),
     ];

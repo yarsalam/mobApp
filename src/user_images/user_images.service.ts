@@ -59,27 +59,51 @@ export class UserImageService {
       url: dto.url,
       approved: false,
       moderationStatus: 'pending',
+      aiAnalysisStatus: 'pending',
+      aiSafetyStatus: 'unknown',
       isMain: false,
       visibility: ImageVisibility.PRIVATE,
       user,
     });
 
-    await this.aiImageService.upload({
-      userId: user.id,
-      path: dto.path,
-      filename: dto.filename,
-      url: dto.url,
-    });
+    // Persist the owner-scoped image first so the analysis job can update
+    // this exact record. Until safety analysis and manual moderation complete,
+    // the image remains private, unapproved and non-main.
+    const savedImage = await this.userImageRepository.save(newImage);
+
+    try {
+      await this.aiImageService.upload({
+        userId: user.id,
+        userImageId: savedImage.id,
+        path: dto.path,
+        filename: dto.filename,
+        url: dto.url,
+      });
+    } catch {
+      await this.userImageRepository.update(
+        { id: savedImage.id },
+        {
+          aiAnalysisStatus: 'failed',
+          aiSafetyStatus: 'unavailable',
+          approved: false,
+          isMain: false,
+        },
+      );
+      savedImage.aiAnalysisStatus = 'failed';
+      savedImage.aiSafetyStatus = 'unavailable';
+    }
 
     await this.userEventService.log({
       userId,
       type: EventType.PHOTO_UPLOAD,
       metadata: {
+        imageId: savedImage.id,
         filename: dto.filename,
+        aiAnalysisStatus: savedImage.aiAnalysisStatus,
       },
     });
 
-    return this.userImageRepository.save(newImage);
+    return savedImage;
   }
 
   async countUserImages(userId: number): Promise<number> {
@@ -94,13 +118,6 @@ export class UserImageService {
     viewerId: number,
   ): Promise<boolean> {
     if (
-      image.approved !== true ||
-      image.moderationStatus !== 'approved'
-    ) {
-      return false;
-    }
-
-    if (
       !Number.isSafeInteger(ownerId) ||
       ownerId <= 0 ||
       !Number.isSafeInteger(viewerId) ||
@@ -109,8 +126,26 @@ export class UserImageService {
       return false;
     }
 
+    // The owner can inspect their own pending or flagged upload. Public access
+    // remains gated by moderation and completed AI safety analysis.
     if (ownerId === viewerId) {
       return true;
+    }
+
+    if (
+      image.approved !== true ||
+      image.moderationStatus !== 'approved'
+    ) {
+      return false;
+    }
+
+    // A public image must have a completed AI safety result. A flagged result
+    // is visible only after an audited Admin override approved moderation.
+    if (
+      image.aiAnalysisStatus !== 'completed' ||
+      !['clear', 'flagged'].includes(image.aiSafetyStatus ?? '')
+    ) {
+      return false;
     }
 
     const block = await this.blockRepository.findOne({
@@ -218,6 +253,10 @@ export class UserImageService {
           visibility: image.visibility,
           approved: image.approved,
           moderationStatus: image.moderationStatus,
+          aiAnalysisStatus: image.aiAnalysisStatus,
+          aiSafetyStatus: image.aiSafetyStatus,
+          aiQualityScore: image.aiQualityScore ?? null,
+          aiAnalyzedAt: image.aiAnalyzedAt ?? null,
         });
         continue;
       }
@@ -440,6 +479,8 @@ export class UserImageService {
               user: { id: userId },
               approved: true,
               moderationStatus: 'approved',
+              aiAnalysisStatus: 'completed',
+              aiSafetyStatus: 'clear',
             },
           });
 
@@ -545,6 +586,8 @@ export class UserImageService {
           user: { id: userId },
           approved: true,
           moderationStatus: 'approved',
+          aiAnalysisStatus: 'completed',
+          aiSafetyStatus: 'clear',
         },
       });
 

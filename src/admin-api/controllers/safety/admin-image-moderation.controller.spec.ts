@@ -42,6 +42,7 @@ describe('AdminImageModerationController', () => {
       findImageForPreview: jest.fn(),
       approve: jest.fn(),
       reject: jest.fn(),
+      requeue: jest.fn(),
     } as any;
 
     controller = new AdminImageModerationController(service);
@@ -135,8 +136,21 @@ describe('AdminImageModerationController', () => {
     expect(createReadStream).not.toHaveBeenCalled();
   });
 
+  it('requires a verified admin actor before requeueing', () => {
+    expect(() => controller.requeueImage(10, 20, request())).toThrow(
+      BadRequestException,
+    );
+    expect(service.requeue).not.toHaveBeenCalled();
+  });
+
+  it('requeues using the verified Admin actor ID', async () => {
+    service.requeue.mockResolvedValue({ success: true } as any);
+    await controller.requeueImage(10, 20, request(7));
+    expect(service.requeue).toHaveBeenCalledWith(20, 10, 7);
+  });
+
   it('requires a verified admin actor before approving', () => {
-    expect(() => controller.approveImage(10, 20, request())).toThrow(
+    expect(() => controller.approveImage(10, 20, {}, request())).toThrow(
       BadRequestException,
     );
 
@@ -146,9 +160,9 @@ describe('AdminImageModerationController', () => {
   it('approves with the verified admin actor ID', async () => {
     service.approve.mockResolvedValue({ success: true } as any);
 
-    await controller.approveImage(10, 20, request(7));
+    await controller.approveImage(10, 20, {}, request(7));
 
-    expect(service.approve).toHaveBeenCalledWith(20, 10, 7);
+    expect(service.approve).toHaveBeenCalledWith(20, 10, 7, undefined);
   });
 
   it('requires a verified admin actor before rejecting', () => {

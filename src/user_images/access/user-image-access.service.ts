@@ -24,7 +24,9 @@ export class UserImageAccessService {
     return (
       image?.approved === true &&
       image?.moderationStatus === 'approved' &&
-      image?.visibility === ImageVisibility.PUBLIC
+      image?.visibility === ImageVisibility.PUBLIC &&
+      image?.aiAnalysisStatus === 'completed' &&
+      ['clear', 'flagged'].includes(image?.aiSafetyStatus ?? '')
     );
   }
 
@@ -34,13 +36,6 @@ export class UserImageAccessService {
     viewerId: number,
   ): Promise<boolean> {
     if (
-      image.approved !== true ||
-      image.moderationStatus !== 'approved'
-    ) {
-      return false;
-    }
-
-    if (
       !Number.isSafeInteger(ownerId) ||
       ownerId <= 0 ||
       !Number.isSafeInteger(viewerId) ||
@@ -49,8 +44,26 @@ export class UserImageAccessService {
       return false;
     }
 
+    // The owner can inspect their own pending or flagged upload. Public access
+    // remains gated by moderation and completed AI safety analysis.
     if (ownerId === viewerId) {
       return true;
+    }
+
+    if (
+      image.approved !== true ||
+      image.moderationStatus !== 'approved'
+    ) {
+      return false;
+    }
+
+    // Public access requires completed AI analysis. A flagged result can only
+    // be exposed after the audited Admin override changes moderation to approved.
+    if (
+      image.aiAnalysisStatus !== 'completed' ||
+      !['clear', 'flagged'].includes(image.aiSafetyStatus ?? '')
+    ) {
+      return false;
     }
 
     const blocked = await this.blockRepository.findOne({

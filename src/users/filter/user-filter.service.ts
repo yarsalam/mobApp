@@ -33,11 +33,13 @@ export class UserFilterService {
       .leftJoinAndSelect(
         'user.userImages',
         'mainImage',
-        'mainImage.isMain = :isMain AND mainImage.approved = :approved AND mainImage.moderationStatus = :moderationStatus',
+        'mainImage.isMain = :isMain AND mainImage.approved = :approved AND mainImage.moderationStatus = :moderationStatus AND mainImage.aiAnalysisStatus = :aiAnalysisStatus AND mainImage.aiSafetyStatus IN (:...aiSafetyStatuses)',
         {
           isMain: true,
           approved: true,
           moderationStatus: 'approved',
+          aiAnalysisStatus: 'completed',
+          aiSafetyStatuses: ['clear', 'flagged'],
         },
       )
       .andWhere('user.gender = :oppositeGender', { oppositeGender })
@@ -131,11 +133,13 @@ export class UserFilterService {
       .leftJoinAndSelect(
         'user.userImages',
         'mainImage',
-        'mainImage.isMain = :isMain AND mainImage.approved = :approved AND mainImage.moderationStatus = :moderationStatus',
+        'mainImage.isMain = :isMain AND mainImage.approved = :approved AND mainImage.moderationStatus = :moderationStatus AND mainImage.aiAnalysisStatus = :aiAnalysisStatus AND mainImage.aiSafetyStatus IN (:...aiSafetyStatuses)',
         {
           isMain: true,
           approved: true,
           moderationStatus: 'approved',
+          aiAnalysisStatus: 'completed',
+          aiSafetyStatuses: ['clear', 'flagged'],
         },
       )
       .andWhere('user.gender = :oppositeGender', { oppositeGender })
@@ -199,7 +203,18 @@ export class UserFilterService {
   async findAllUsersExceptMe(myUserId: number): Promise<any[]> {
     const users = await this.userRepo
       .createQueryBuilder('user')
-      .leftJoinAndSelect('user.userImages', 'images')
+      .leftJoinAndSelect(
+        'user.userImages',
+        'images',
+        'images.visibility = :visibility AND images.approved = :approved AND images.moderationStatus = :moderationStatus AND images.aiAnalysisStatus = :aiAnalysisStatus AND images.aiSafetyStatus IN (:...aiSafetyStatuses)',
+        {
+          visibility: 'public',
+          approved: true,
+          moderationStatus: 'approved',
+          aiAnalysisStatus: 'completed',
+          aiSafetyStatuses: ['clear', 'flagged'],
+        },
+      )
       .where('user.id != :myUserId', { myUserId })
       .andWhere('user.status = :status', { status: 'active' })
       .andWhere('user.isCompleted = :completed', { completed: true })

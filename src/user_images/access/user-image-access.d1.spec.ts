@@ -12,6 +12,8 @@ describe('D1 — UserImageAccessService authorization', () => {
     id: 50,
     approved: true,
     moderationStatus: 'approved',
+    aiAnalysisStatus: 'completed',
+    aiSafetyStatus: 'clear',
     visibility,
     ...overrides,
   });
@@ -35,7 +37,7 @@ describe('D1 — UserImageAccessService authorization', () => {
     );
   });
 
-  it('denies images unless both moderation approval fields are valid', async () => {
+  it('denies images unless moderation and AI safety approval fields are valid', async () => {
     await expect(
       service.canViewImage(
         image(ImageVisibility.PUBLIC, { approved: false }) as any,
@@ -51,11 +53,43 @@ describe('D1 — UserImageAccessService authorization', () => {
         20,
       ),
     ).resolves.toBe(false);
+
+    await expect(
+      service.canViewImage(
+        image(ImageVisibility.PUBLIC, {
+          aiAnalysisStatus: 'pending',
+          aiSafetyStatus: 'unknown',
+        }) as any,
+        10,
+        20,
+      ),
+    ).resolves.toBe(false);
+
+    await expect(
+      service.canViewImage(
+        image(ImageVisibility.PUBLIC, {
+          approved: false,
+          moderationStatus: 'flagged',
+          aiSafetyStatus: 'flagged',
+        }) as any,
+        10,
+        20,
+      ),
+    ).resolves.toBe(false);
   });
 
-  it('allows the owner to view their approved private image', async () => {
+  it('allows the owner to view their own pending private upload', async () => {
     await expect(
-      service.canViewImage(image(ImageVisibility.PRIVATE) as any, 10, 10),
+      service.canViewImage(
+        image(ImageVisibility.PRIVATE, {
+          approved: false,
+          moderationStatus: 'pending',
+          aiAnalysisStatus: 'pending',
+          aiSafetyStatus: 'unknown',
+        }) as any,
+        10,
+        10,
+      ),
     ).resolves.toBe(true);
 
     expect(blockRepository.findOne).not.toHaveBeenCalled();

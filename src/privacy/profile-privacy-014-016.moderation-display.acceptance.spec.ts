@@ -22,10 +22,15 @@ function makeQueryBuilder(result: any[] = []) {
 }
 
 describe('PROFILE-PRIVACY-014..016 — moderation and image visibility', () => {
-  it('014 — Filter query joins only images approved by both moderation controls', async () => {
+  it('014 — Filter query joins only images approved by moderation and AI safety', async () => {
     const qb = makeQueryBuilder([]);
     const repo: any = {
-      findOne: jest.fn(async () => ({ id: 10, gender: 'men' })),
+      findOne: jest.fn(async () => ({
+        id: 10,
+        gender: 'men',
+        status: 'active',
+        isCompleted: true,
+      })),
       createQueryBuilder: jest.fn(() => qb),
     };
 
@@ -39,18 +44,54 @@ describe('PROFILE-PRIVACY-014..016 — moderation and image visibility', () => {
       expect.objectContaining({
         approved: true,
         moderationStatus: 'approved',
+        aiAnalysisStatus: 'completed',
+        aiSafetyStatuses: ['clear', 'flagged'],
       }),
     );
     expect(qb.leftJoinAndSelect.mock.calls[0][2]).toContain(
       'mainImage.moderationStatus = :moderationStatus',
     );
+    expect(qb.leftJoinAndSelect.mock.calls[0][2]).toContain(
+      'mainImage.aiAnalysisStatus = :aiAnalysisStatus',
+    );
+    expect(qb.leftJoinAndSelect.mock.calls[0][2]).toContain(
+      'mainImage.aiSafetyStatus IN (:...aiSafetyStatuses)',
+    );
   });
 
-  it('015 — Explore query joins only images approved by both moderation controls', async () => {
+  it('findAllUsersExceptMe only joins public images with completed AI safety', async () => {
     const qb = makeQueryBuilder([]);
     const repo: any = {
       createQueryBuilder: jest.fn(() => qb),
-      findOne: jest.fn(async () => ({ id: 10, gender: 'men' })),
+    };
+
+    const service = new UserFilterService(repo);
+    await service.findAllUsersExceptMe(10);
+
+    expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
+      'user.userImages',
+      'images',
+      expect.stringContaining('images.aiAnalysisStatus = :aiAnalysisStatus'),
+      expect.objectContaining({
+        visibility: 'public',
+        approved: true,
+        moderationStatus: 'approved',
+        aiAnalysisStatus: 'completed',
+        aiSafetyStatuses: ['clear', 'flagged'],
+      }),
+    );
+  });
+
+  it('015 — Explore query joins only images approved by moderation and AI safety', async () => {
+    const qb = makeQueryBuilder([]);
+    const repo: any = {
+      createQueryBuilder: jest.fn(() => qb),
+      findOne: jest.fn(async () => ({
+        id: 10,
+        gender: 'men',
+        status: 'active',
+        isCompleted: true,
+      })),
     };
 
     const service = new UserDiscoveryService(repo);
@@ -63,10 +104,18 @@ describe('PROFILE-PRIVACY-014..016 — moderation and image visibility', () => {
       expect.objectContaining({
         approved: true,
         moderationStatus: 'approved',
+        aiAnalysisStatus: 'completed',
+        aiSafetyStatuses: ['clear', 'flagged'],
       }),
     );
     expect(qb.leftJoinAndSelect.mock.calls[0][2]).toContain(
       'images.moderationStatus = :moderationStatus',
+    );
+    expect(qb.leftJoinAndSelect.mock.calls[0][2]).toContain(
+      'images.aiAnalysisStatus = :aiAnalysisStatus',
+    );
+    expect(qb.leftJoinAndSelect.mock.calls[0][2]).toContain(
+      'images.aiSafetyStatus IN (:...aiSafetyStatuses)',
     );
   });
 
@@ -122,6 +171,8 @@ describe('PROFILE-PRIVACY-014..016 — moderation and image visibility', () => {
           visibility: ImageVisibility.PUBLIC,
           approved: true,
           moderationStatus: 'approved',
+          aiAnalysisStatus: 'completed',
+          aiSafetyStatus: 'clear',
         } as any,
         10,
         20,
@@ -144,6 +195,8 @@ describe('PROFILE-PRIVACY-014..016 — moderation and image visibility', () => {
           visibility: ImageVisibility.PRIVATE,
           approved: true,
           moderationStatus: 'approved',
+          aiAnalysisStatus: 'completed',
+          aiSafetyStatus: 'clear',
         } as any,
         10,
         20,

@@ -79,7 +79,27 @@ export class SafetyUsersController {
 
   @Get(':id/images')
   async getImages(@Param('id') id: number) {
-    return this.imageRepo.find({ where: { user: { id } } });
+    const images = await this.imageRepo.find({
+      where: { user: { id } },
+      order: { created_at: 'DESC' },
+    });
+
+    // Admin receives review metadata, never the private filesystem path or
+    // TypeORM relations.
+    return images.map((image) => ({
+      id: image.id,
+      ownerUserId: id,
+      filename: image.filename,
+      url: image.url,
+      isMain: image.isMain,
+      approved: image.approved,
+      moderationStatus: image.moderationStatus,
+      aiAnalysisStatus: image.aiAnalysisStatus,
+      aiSafetyStatus: image.aiSafetyStatus,
+      aiQualityScore: image.aiQualityScore ?? null,
+      aiAnalyzedAt: image.aiAnalyzedAt ?? null,
+      createdAt: image.created_at,
+    }));
   }
 
   @Get(':id/activity')

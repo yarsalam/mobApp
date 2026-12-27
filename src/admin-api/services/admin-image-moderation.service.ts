@@ -6,7 +6,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { UserImage } from '../../user_images/entities/user_image.entity';
+import { ImageVisibility } from '../../user_images/enums/image-visibility.enum';
 import { UserImageModerationAudit } from '../entities/user-image-moderation-audit.entity';
+import { AiImageService } from 'src/ai-image/ai-image.service';
 
 @Injectable()
 export class AdminImageModerationService {
@@ -14,6 +16,7 @@ export class AdminImageModerationService {
     private readonly dataSource: DataSource,
     @InjectRepository(UserImage)
     private readonly imageRepo: Repository<UserImage>,
+    private readonly aiImageService: AiImageService,
   ) {}
 
   private toSafeDto(image: UserImage) {
@@ -24,6 +27,17 @@ export class AdminImageModerationService {
       visibility: image.visibility,
       approved: image.approved,
       moderationStatus: image.moderationStatus,
+      aiAnalysisStatus: image.aiAnalysisStatus,
+      aiSafetyStatus: image.aiSafetyStatus,
+      aiQualityScore: image.aiQualityScore ?? null,
+      aiAnalyzedAt: image.aiAnalyzedAt ?? null,
+      aiSafetyDetails: image.aiAnalysisResult?.safety
+        ? {
+            confidence: image.aiAnalysisResult.safety.confidence ?? null,
+            threshold: image.aiAnalysisResult.safety.threshold ?? null,
+            matchedClasses: image.aiAnalysisResult.safety.matched_classes ?? [],
+          }
+        : null,
       isMain: image.isMain,
       createdAt: image.created_at,
       updatedAt: image.updated_at,
@@ -64,9 +78,41 @@ export class AdminImageModerationService {
         throw new NotFoundException('Image not found for this user');
       }
 
+      if (action === 'approved') {
+        const cleanAnalysis =
+          image.aiAnalysisStatus === 'completed' &&
+          image.aiSafetyStatus === 'clear';
+        const reviewedFlaggedImage =
+          image.aiAnalysisStatus === 'completed' &&
+          image.aiSafetyStatus === 'flagged' &&
+          typeof reason === 'string' &&
+          reason.trim().length > 0;
+
+        if (!cleanAnalysis && !reviewedFlaggedImage) {
+          throw new BadRequestException(
+            'Image safety analysis must complete cleanly; flagged images require an explicit Admin override reason',
+          );
+        }
+      }
+
+      const targetApproved = action === 'approved';
+      if (
+        image.moderationStatus === action &&
+        image.approved === targetApproved
+      ) {
+        return {
+          success: true,
+          imageId: image.id,
+          ownerUserId,
+          approved: image.approved,
+          moderationStatus: image.moderationStatus,
+          unchanged: true,
+        };
+      }
+
       const previousStatus = image.moderationStatus;
 
-      image.approved = action === 'approved';
+      image.approved = targetApproved;
       image.moderationStatus = action;
 
       await images.save(image);
@@ -117,8 +163,96 @@ export class AdminImageModerationService {
     return images.map((image) => this.toSafeDto(image));
   }
 
-  async approve(imageId: number, ownerUserId: number, adminId: number) {
-    return this.moderate(imageId, ownerUserId, adminId, 'approved', null);
+  async requeue(imageId: number, ownerUserId: number, adminId: number) {
+    if (
+      !Number.isSafeInteger(imageId) ||
+      imageId <= 0 ||
+      !Number.isSafeInteger(ownerUserId) ||
+      ownerUserId <= 0 ||
+      !Number.isSafeInteger(adminId) ||
+      adminId <= 0
+    ) {
+      throw new BadRequestException('Invalid requeue identifiers');
+    }
+
+    const image = await this.dataSource.transaction(async (manager) => {
+      const images = manager.getRepository(UserImage);
+      const audits = manager.getRepository(UserImageModerationAudit);
+      const current = await images.findOne({
+        where: { id: imageId, user: { id: ownerUserId } },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!current) throw new NotFoundException('Image not found for this user');
+
+      const previousStatus = current.moderationStatus;
+      current.aiAnalysisStatus = 'pending';
+      current.aiSafetyStatus = 'unknown';
+      current.aiAnalysisResult = null;
+      current.aiAnalyzedAt = null;
+      current.aiQualityScore = null;
+      current.faceCount = null;
+      current.visibility = ImageVisibility.PRIVATE;
+      current.approved = false;
+      current.moderationStatus = 'pending';
+      current.isMain = false;
+      await images.save(current);
+
+      await audits.save(
+        audits.create({
+          imageId: String(current.id),
+          ownerUserId: String(ownerUserId),
+          adminId: String(adminId),
+          action: 'requeued',
+          previousStatus,
+          newStatus: 'pending',
+          reason: 'Admin requested image safety re-analysis',
+        }),
+      );
+      return current;
+    });
+
+    try {
+      await this.aiImageService.upload({
+        userId: ownerUserId,
+        userImageId: image.id,
+        path: image.path,
+        filename: image.filename,
+        url: image.url,
+      });
+    } catch (error) {
+      await this.imageRepo.update(
+        { id: image.id },
+        {
+          aiAnalysisStatus: 'failed',
+          aiSafetyStatus: 'unavailable',
+          approved: false,
+          isMain: false,
+        },
+      );
+      throw error;
+    }
+
+    return {
+      success: true,
+      imageId: image.id,
+      ownerUserId,
+      aiAnalysisStatus: 'pending',
+    };
+  }
+
+  async approve(
+    imageId: number,
+    ownerUserId: number,
+    adminId: number,
+    reason?: string,
+  ) {
+    return this.moderate(
+      imageId,
+      ownerUserId,
+      adminId,
+      'approved',
+      typeof reason === 'string' && reason.trim() ? reason.trim() : null,
+    );
   }
 
   async reject(

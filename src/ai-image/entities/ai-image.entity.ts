@@ -7,6 +7,7 @@ import {
 } from 'typeorm';
 
 @Entity('ai_image')
+@Index('uq_ai_image_user_image', ['userImageId'], { unique: true })
 export class AiImage {
   @PrimaryGeneratedColumn()
   id: number;
@@ -15,14 +16,17 @@ export class AiImage {
   @Column()
   userId: number;
 
+  @Column({ type: 'int', nullable: true })
+  userImageId?: number;
+
   @Column()
   url: string;
 
   @Column({ nullable: true })
-  path: string; // مسیر فایل روی دیسک — برای Processor
+  path: string;
 
   @Column({ nullable: true })
-  filename: string; // نام فایل اصلی
+  filename: string;
 
   @Column({ nullable: true })
   size: string;

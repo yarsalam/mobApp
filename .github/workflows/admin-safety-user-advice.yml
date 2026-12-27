@@ -1,25 +1,37 @@
-name: Admin Safety User Advice Contract
+name: Backend Safety and Package 7 Contracts
 
 on:
   pull_request:
     branches: [main]
     paths:
-      - "src/admin-api/controllers/safety/safety-users.controller.ts"
-      - "src/admin-api/controllers/safety/safety-users.controller.spec.ts"
-      - "src/admin-api/controllers/safety/safety-user-advice.ts"
+      - "src/admin-api/controllers/safety/**"
+      - "src/admin-api/controllers/verification/**"
+      - "src/admin-api/services/admin-image-moderation.service.*"
+      - "src/ai-image/**"
+      - "src/verification/**"
+      - "src/user_images/**"
+      - "src/user-event/**"
+      - "src/helpers/user-query.helper.ts"
+      - "src/message/message.service.ts"
       - "src/suggestion/retrieval/vector-search.service.ts"
       - "src/suggestion/retrieval/vector-search.service.spec.ts"
+      - "src/suggestion/suggestion.service.ts"
+      - "src/suggestion/suggestion.image-visibility.d3.spec.ts"
+      - "src/privacy/profile-privacy-009-012.http.acceptance.spec.ts"
+      - "src/privacy/profile-privacy-013.moderation.acceptance.spec.ts"
+      - "src/privacy/profile-privacy-017.main-image-moderation.acceptance.spec.ts"
+      - "src/privacy/profile-privacy-014-016.moderation-display.acceptance.spec.ts"
+      - "src/users/filter/user-filter.service.ts"
+      - "src/users/discovery/user-discovery.service.ts"
       - "package.json"
+      - "package-lock.json"
       - ".github/workflows/admin-safety-user-advice.yml"
-
-  push:
-    branches: [fix/admin-safety-ai-advice-errors-v2]
 
 permissions:
   contents: read
 
 jobs:
-  user-advice-contract:
+  backend-safety-contracts:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -27,9 +39,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install backend dependencies
-        run: npm install --legacy-peer-deps --no-package-lock
-      - name: Run admin safety controller contract tests
-        run: npm test -- --runInBand admin-api/controllers/safety/safety-users.controller.spec.ts suggestion/retrieval/vector-search.service.spec.ts
+          cache: npm
+      - name: Install locked backend dependencies
+        run: npm ci
+      - name: Run Backend safety, image and verification contracts
+        run: >-
+          npm test -- --runInBand
+          admin-api/controllers/safety/safety-users.controller.spec.ts
+          suggestion/retrieval/vector-search.service.spec.ts
+          ai-image/ai-image.service.spec.ts
+          ai-image/ai-image.processor.spec.ts
+          verification/verification.controller.spec.ts
+          verification/verification.service.spec.ts
+          user_images/user-image-visibility.c.spec.ts
+          user_images/user-image-access.b1.spec.ts
+          user_images/access/user-image-access.d1.spec.ts
+          suggestion/suggestion.image-visibility.d3.spec.ts
+          privacy/profile-privacy-009-012.http.acceptance.spec.ts
+          privacy/profile-privacy-013.moderation.acceptance.spec.ts
+          privacy/profile-privacy-017.main-image-moderation.acceptance.spec.ts
+          privacy/profile-privacy-014-016.moderation-display.acceptance.spec.ts
+          admin-api/controllers/safety/admin-image-moderation.controller.spec.ts
+          admin-api/services/admin-image-moderation.service.spec.ts
+          admin-api/controllers/verification/admin-api-verification.controller.spec.ts
       - name: Build NestJS backend
         run: npm run build
