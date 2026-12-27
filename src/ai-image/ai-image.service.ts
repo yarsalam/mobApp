@@ -90,6 +90,16 @@ export class AiImageService {
   }
 
   async findByUser(userId: number) {
-    return this.repo.find({ where: { userId }, order: { createdAt: 'DESC' } });
+    // The assistant only needs these analysis fields. Never return private
+    // storage paths or upload metadata from this internal read method.
+    return this.repo.find({
+      where: { userId },
+      order: { createdAt: 'DESC' },
+      select: {
+        id: true,
+        url: true,
+        qualityScore: true,
+      },
+    });
   }
 }
