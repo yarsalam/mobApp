@@ -42,9 +42,12 @@ export class AiQualityController {
       firstValueFrom(this.http.get(`${this.upliftUrl}/model/registry`)),
       firstValueFrom(this.http.get(`${this.mlUrl}/health`)),
     ]);
+    const feedbackRegistry =
+      feedback.status === 'fulfilled' ? feedback.value.data : null;
+    const drift = feedbackRegistry?.drift;
     return {
       feedback: feedback.status === 'fulfilled'
-        ? { dataAvailable: true, registry: feedback.value.data }
+        ? { dataAvailable: true, registry: feedbackRegistry }
         : { dataAvailable: false },
       uplift: uplift.status === 'fulfilled'
         ? { dataAvailable: true, registry: uplift.value.data }
@@ -52,6 +55,16 @@ export class AiQualityController {
       matching: matching.status === 'fulfilled'
         ? { dataAvailable: true, runtime: matching.value.data }
         : { dataAvailable: false },
+      driftAlerts: drift?.detected
+        ? [{
+            service: 'ai_feedback',
+            metric: 'feedback_score',
+            baselineMeanScore: drift.baselineMeanScore,
+            recentMeanScore: drift.recentMeanScore,
+            absoluteDelta: drift.absoluteDelta,
+            threshold: drift.threshold,
+          }]
+        : [],
     };
   }
 
