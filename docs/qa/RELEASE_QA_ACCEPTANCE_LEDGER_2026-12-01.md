@@ -3291,9 +3291,9 @@ AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 rema
 - Mobile FeedbackWidget submits outputId and modelVersion only for personalized model-generated advice.
 
 **CI evidence:**
-- Backend yarsalam/mobApp branch feat/package-8-feedback-model-learning-20261228, head 63513f855e34f226d3b4f5ecfe083f8990b3e251: workflow run 52247289645 succeeded; 2 Jest suites/4 tests, 6 Python lifecycle/API tests, and tsc --noEmit --incremental false -p tsconfig.build.json passed.
+- Backend yarsalam/mobApp branch feat/package-8-feedback-model-learning-20261228, tested code commit 2d30e806f1246164f95b80aa6ed5de09348f01ca (branch HEAD 2bfcc765e215cb341bc6d30a74dcb1acb021c5d9 is docs-only after the tested code): workflow run 52247857056 succeeded; 2 Jest suites/4 tests, 6 Python lifecycle/API tests, and tsc --noEmit --incremental false -p tsconfig.build.json passed.
 - Mobile yarsalam/mobile branch feat/package-8-feedback-model-learning-20261228, head 26ea3fe92e8f16ac370d2a3e63cc322e9a7288ef: workflow run 52247052516 succeeded; npx tsc --noEmit passed.
-- Admin yarsalam/admin-panel branch feat/package-8-feedback-model-learning-20261228, head 6b1de213e1dff7e5b55910f1f958e41a2cb60d14: workflow run 52247120842 succeeded; server build and web typecheck passed.
+- Admin yarsalam/admin-panel branch feat/package-8-feedback-model-learning-20261228, head 2561cdfd671d1a2d00ceb09e777578501463c058: workflow run 52247841979 succeeded; server build and web typecheck passed.
 
 **Not yet proven:**
 - The manual migration database/manual-migrations/20261228_package8_feedback_provenance.sql has not been applied to a live database.
