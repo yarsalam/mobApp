@@ -1,0 +1,39 @@
+name: Package 8 Feedback and Model Learning
+
+on:
+  push:
+    branches:
+      - feat/package-8-feedback-model-learning-20261228
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-feedback-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --runInBand ai-feedback/ai-feedback.processor.spec.ts ai-feedback/ai-feedback.service.spec.ts ai-assistant/ai-assistant.service.spec.ts ai-assistant/llm/openrouter-client.service.spec.ts
+      - run: npx tsc --noEmit --incremental false -p tsconfig.build.json
+
+  python-feedback-and-uplift-lifecycle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install numpy pandas scikit-learn joblib fastapi httpx
+      - run: python -m unittest discover -s python-ai/tests -p "test_ai_*lifecycle.py" -v
+      - run: python -m compileall -q python-ai/services/ai_feedback python-ai/services/ai_uplift python-ai/services/ml_service

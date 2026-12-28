@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   ForbiddenException,
@@ -76,6 +77,7 @@ export class AiAssistantService {
       guidanceMessage: string;
       planActions: string[];
     } | null = null;
+    let generatedModelVersion = 'assistant-advice-baseline-v1';
 
     const prompt = [
       'برای کاربر یارسلام یک مشاوره واقعاً شخصی‌سازی‌شده و کاربردی بنویس.',
@@ -107,11 +109,13 @@ export class AiAssistantService {
     ].join('\n');
 
     try {
-      const raw = await this.openRouter.askStrict({
+      const modelResponse = await this.openRouter.askStrictWithMetadata({
         userMessage: prompt,
         contextString: this.userContextService.toPromptString(context),
         maxTokens: 900,
       });
+      const raw = modelResponse.content;
+      generatedModelVersion = modelResponse.modelVersion;
 
       const normalized = raw
         .trim()
@@ -223,6 +227,10 @@ export class AiAssistantService {
 
     return {
       userId,
+      outputId: randomUUID(),
+      modelVersion: generatedAdvice
+        ? generatedModelVersion
+        : 'assistant-advice-baseline-v1',
       timestamp: new Date().toISOString(),
       generationStatus: generatedAdvice ? 'personalized' : 'unavailable',
       summary: {

@@ -29,6 +29,31 @@ class PredictRequest(BaseModel):
     features: List[List[float]]
 
 
+class ModelVersionRequest(BaseModel):
+    version: str
+
+
+@app.get("/model/registry")
+async def get_model_registry():
+    return model.get_registry()
+
+
+@app.post("/model/promote")
+async def promote_model(req: ModelVersionRequest):
+    try:
+        return model.promote(req.version)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.post("/model/rollback")
+async def rollback_model():
+    try:
+        return model.rollback()
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @app.post("/train")
 async def train(req: TrainRequest):
     if not req.data:
@@ -67,5 +92,6 @@ async def health():
         "status": "healthy",
         "service": "ai_uplift",
         "model_trained": model.trained,
+        "model_version": model.model_version,
         "timestamp": datetime.now().isoformat(),
     }

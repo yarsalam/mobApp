@@ -3274,3 +3274,31 @@ AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 rema
 - **Package 7: COMPLETE / PASS.** This closes Package 7 only; it does not declare Release-1 or Full Acceptance for the entire product.
 - Test counts above are reported by their executed batches and are not represented as a deduplicated unique-test total. Previously completed E2E/worker evidence is explicitly identified as product-owner-confirmed historical evidence, not as a test rerun in this update.
 - No additional acceptance criteria were introduced. Existing historical audit records remain intact for traceability.
+
+
+## Package 8 — Feedback and Model Learning — Implementation checkpoint (2026-12-28; not final acceptance)
+
+**Scope:** AI-007, AI-032, AI-033; packs ai_feedback, ai_uplift, ml_service; Mobile and Admin AI Ops.
+
+**Product decision:** Consent is not required to submit feedback or use these feedback records for training. This supersedes earlier consent-gate wording for AI-007/AI-033. No consent field or consent filter is introduced.
+
+**Implemented on feature branches:**
+- Backend feedback creation derives userId from JWT, stores outputId and the exact selected provider/modelVersion, and uses a unique output/user/feature key so retries update the same record.
+- The AI feedback processor sends single feedback at the top level and sends train_conversion arrays to /feedback/train_batch; image feedback uses the same top-level contract.
+- Python persists direct feedback events to a file-backed stream idempotently, merges them with the NestJS training batch, trains a feedback-label classifier from explicit user ratings, creates immutable candidates, records provenance/evaluation, reports feedback-score drift, and supports explicit promotion/rollback.
+- Python ai_uplift creates versioned candidates and supports promotion/rollback. ml_service reports only configured model/embedding versions.
+- Admin AI Ops exposes registry, drift, promotion and rollback; lifecycle mutations are Superadmin-only.
+- Mobile FeedbackWidget submits outputId and the exact provider/modelVersion only for personalized model-generated advice.
+
+**CI evidence:**
+- Backend yarsalam/mobApp branch feat/package-8-feedback-model-learning-20261228, tested code commit 1712e7c9eeee85a359f20d6f41ce1194a3150e32; subsequent commits on this branch only update QA documentation: workflow run 52248398872 succeeded; 4 Jest suites/27 tests, 6 Python lifecycle/API tests, and tsc --noEmit --incremental false -p tsconfig.build.json passed.
+- Mobile yarsalam/mobile branch feat/package-8-feedback-model-learning-20261228, head 26ea3fe92e8f16ac370d2a3e63cc322e9a7288ef: workflow run 52247052516 succeeded; npx tsc --noEmit passed.
+- Admin yarsalam/admin-panel branch feat/package-8-feedback-model-learning-20261228, head 2561cdfd671d1a2d00ceb09e777578501463c058: workflow run 52247841979 succeeded; server build and web typecheck passed.
+
+**Not yet proven:**
+- The manual migration database/manual-migrations/20261228_package8_feedback_provenance.sql has not been applied to a live database.
+- Live Mobile → NestJS → BullMQ → Python → persistent model artifact execution has not been run against the deployed stack.
+- Persistence of registry/artifact directories across container recreation has not been verified.
+- A deployed Superadmin rollback rehearsal has not been performed.
+
+**Disposition:** AI-007, AI-032 and AI-033 remain PARTIAL. Do not mark Package 8 COMPLETE until the outstanding runtime evidence is collected.

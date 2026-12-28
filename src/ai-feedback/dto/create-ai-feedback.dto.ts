@@ -8,11 +8,20 @@ import {
 import { FeedbackValue, FeedbackContext } from '../entities/ai-feedback.entity';
 
 export class CreateAiFeedbackDto {
+  @IsOptional()
   @IsNumber()
-  userId: number;
+  userId?: number;
 
   @IsString()
   feature: string;
+
+  @IsOptional()
+  @IsString()
+  outputId?: string;
+
+  @IsOptional()
+  @IsString()
+  modelVersion?: string;
 
   @IsOptional()
   @IsNumber()

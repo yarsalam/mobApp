@@ -25,6 +25,7 @@ export interface FeedbackContext {
 }
 
 @Entity('ai_feedback')
+@Index('uq_ai_feedback_output_user_feature', ['outputId', 'userId', 'feature'], { unique: true })
 export class AiFeedback {
   @PrimaryGeneratedColumn()
   id: number;
@@ -39,6 +40,12 @@ export class AiFeedback {
 
   @Column({ type: 'varchar', length: 50 })
   feature: string;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  outputId?: string;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  modelVersion?: string;
 
   @Column({ type: 'smallint', nullable: true })
   phase?: number;

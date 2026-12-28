@@ -149,14 +149,17 @@ export class AiImageProcessor extends WorkerHost {
           await axios.post(
             `${process.env.PYTHON_AI_URL}/feedback/train_incremental`,
             {
-              feedback: {
-                userId: image.userId,
-                feature: 'image',
-                feedbackType: 'implicit',
-                impactScore: data.quality_score,
-                value: { score: data.quality_score },
-                context: { imageId: image.userImageId },
-              },
+              feedbackId: `image-${image.userImageId}`,
+              userId: image.userId,
+              feature: 'image',
+              feedbackType: 'implicit',
+              impactScore: data.quality_score,
+              source: 'ai_image',
+              value: { score: data.quality_score },
+              context: { imageId: image.userImageId },
+              outputId: `image-analysis-${image.userImageId}`,
+              modelVersion: 'image-quality-v1',
+              createdAt: new Date().toISOString(),
             },
             { timeout: 3000 },
           );

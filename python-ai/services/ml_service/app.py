@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from routes.matching import router as matching_router
@@ -24,4 +25,12 @@ app.include_router(matching_router, prefix="/api", tags=["matching"])
 
 @app.get("/health")
 def health():
-    return {"status": "healthy", "service": "ml_matching_v2"}
+    return {
+        "status": "healthy",
+        "service": "ml_matching_v2",
+        "runtime_version": "matching-runtime-v2",
+        # The matching runtime delegates embeddings to embedded_ai. Report only
+        # explicitly configured model versions; never invent an artifact version.
+        "model_version": os.getenv("ML_MATCHING_MODEL_VERSION"),
+        "embedding_model_version": os.getenv("EMBEDDING_MODEL_VERSION"),
+    }

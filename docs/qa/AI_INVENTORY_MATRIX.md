@@ -29,7 +29,7 @@
 | AI-004 | Personality/OCEAN | Matching | Backend + Mobile | رضایت مستقل منابع متن و پرسشنامه و اثر مستقل آن‌ها بر پیشنهادها پیاده‌سازی شده؛ تست زنده Mobile تأیید کرده پس از لغو یک منبع، پیشنهادها فقط از منبعِ دارای رضایت فعال استفاده می‌کنند. بسته ۵ در دامنه محصولی PASS با محدودیت فنی ثبت‌شده است | OPEN — بسته ۵: PASS محدود؛ وضعیت کلی AI-004 همچنان OPEN برای دامنه‌های فنی مستقل | P0 | ریسک‌های خارج از پذیرش بسته ۵: اثبات پاک‌سازی فیزیکی Redis/Qdrant؛ آزمون Race/TOCTOU میان Refresh و Revocation؛ اعتبارسنجی مستقل Tier-C برای BFI-29 (بدون ادعای علمی؛ پذیرش محصولی طبق معیار مصوب مالک محصول)؛ سایر پذیرش‌های کلی AI-004 |
 | AI-005 | Assistant Analysis | Matching | مصرف‌کننده یکپارچه اثبات نشده | کد/endpoint پایه؛ اتصال واقعی AssistantClientService اثبات نشده | SOURCE GAP | P1 | callsite، خروجی، provenance و مسیر بازگشت |
 | AI-006 | Assistant Advice/Chat | Matching | Backend + Mobile | مسیر Advice و chat مشاهده شده؛ کیفیت/تاریخچه/runtime محدود | PARTIAL | P0 | منبع داده، پاسخ قابل اعتماد، خطا و مسیر مصرف واقعی |
-| AI-007 | Feedback/Learning | Revenue / Learning | Backend queue/training | ingestion/queue پایه موجود؛ contract و provenance ناسازگار/ناقص | PARTIAL | P1 | consent، payload contract، نتیجه واقعی و pipeline قابل ردیابی |
+| AI-007 | Feedback/Learning | Revenue / Learning | Backend queue/training | queue contract اصلاح‌شده؛ feedback idempotent و دارای output/model provenance؛ مسیر batch training اضافه شد | PARTIAL | P1 | live Mobile-to-Python runtime evidence، اجرای migration و provenance قابل ردیابی در محیط deployed |
 | AI-008 | Image Analysis | Safety | Backend Worker + Python | مسیر آپلود تا نمایش مجاز، کنترل NSFW/EXIF در Worker، ownership و failure-state پذیرفته شده | PASS | P0 | بسته شد؛ شواهد در الحاقیه پذیرش بسته ۷ |
 | AI-009 | Face Verification | Safety | Admin reverify | رضایت، محدودیت‌ها، انتساب امن و بازبینی ادمین بر اساس معیارهای بسته پذیرفته شده | PASS | P1 | بسته شد؛ شواهد در الحاقیه پذیرش بسته ۷ |
 | AI-010 | Moderation | Safety | Backend message send + Mobile | قرارداد moderation، fail-closed، severity و مسیرهای مصرف طبق معیارهای بسته پذیرفته شده | PASS | P0 | بسته شد؛ شواهد در الحاقیه پذیرش بسته ۷ |
@@ -54,8 +54,8 @@
 | AI-029 | AI Ticket Reply | Support | Admin ticket review + Backend Ticket | تحلیل/پیشنهاد پاسخ در processor به‌عنوان قابلیت قابل ارسال اثبات نشده | OPEN | P1 | پاسخ پیشنهادی فقط draft برای اپراتور؛ تأیید انسانی و audit |
 | AI-030 | Ticket Confidence & Provenance | Support | Backend Ticket + Admin | confidence field در pipeline ذخیره می‌شود؛ calibration/provenance/نمایش قابل تفسیر اثبات نشده | OPEN | P1 | معنای confidence، نسخه مدل، کمبود داده و عدم نمایش confidence کاذب |
 | AI-031 | Ticket Analytics | Support / Audience | Admin Support Analytics | داشبورد end-to-end متصل به داده تیکت و تعریف شاخص‌ها اثبات نشده | OPEN | P1 | شمارش قابل تطبیق، بازه زمانی، دسته/اولویت و حذف داده شخصی غیرضروری |
-| AI-032 | Model Lifecycle / Drift / Rollback | AI Ops | Admin AI Ops + Backend model runtime | کنترل Packها موجود؛ registry، drift و rollback کامل اثبات نشده | OPEN | P2 | نسخه مدل، ارزیابی، انتشار مرحله‌ای، drift alert و rollback قابل ممیزی |
-| AI-033 | Mobile Feedback Widget | Feedback/Learning | Mobile + Backend Feedback | AI-007 ingestion پایه دارد؛ widget و حلقه بازخورد در Mobile اثبات نشده | OPEN | P1 | رضایت، ثبت مفید/نامفید، علت اختیاری و اتصال قابل ردیابی به خروجی مدل |
+| AI-032 | Model Lifecycle / Drift / Rollback | AI Ops | Admin AI Ops + Backend model runtime | Registry، feedback evaluation، held-out uplift evaluation، Superadmin promotion، feedback drift و rollback کدنویسی و CI-tested؛ persistence/deployed rehearsal اثبات نشده | PARTIAL | P2 | runtime persistence، permission/runtime و rollback rehearsal در محیط deployed |
+| AI-033 | Mobile Feedback Widget | Feedback/Learning | Mobile + Backend Feedback | widget موجود به outputId/modelVersion متصل شد؛ mobile typecheck و feedback API contract tests PASS | PARTIAL | P1 | live Mobile-to-Backend submission و ثبت provenance در DB؛ consent gate موردنیاز نیست |
 | AI-034 | Pricing / Conversion Experiments | Revenue | Admin Revenue/Executive + Backend | Revenue analytics موجود؛ آزمایش قیمت/تبدیل مستقل اثبات نشده | OPEN | P2 | گروه کنترل، قیمت/واحد شفاف، عدم دستکاری مالی واقعی و تحلیل conversion واقعی |
 | AI-035 | Recommendation Diversity | Matching | Backend ranking → Mobile Suggestions | MMR ordering در شواهد ID-019 وجود دارد؛ کیفیت تنوع واقعی و کنترل تکرار در چرخه‌های متوالی اثبات نشده است | PARTIAL | P1 | حفظ قیود سخت و relevance؛ سنجش تنوع واقعی نه صرفاً فاصله برداری؛ سنجش تکرار یک کاربر در چرخه‌های متوالی؛ اعمال سیاست تعامل برای موارد ردشده/نامناسب؛ ارزیابی lambda و توازن exploration/exploitation؛ آزمون چندچرخه‌ای روی خروجی مصرف‌کننده؛ 3 suite/12 test در VectorSearch/RevenueScorer/MMR به‌علاوه 1 suite/4 test orchestration، جمعاً 4 suite/16 test PASS؛ همه Unit/Mock یا service orchestration؛ تنوع چندچرخه‌ای و live acceptance باز؛ PARTIAL حفظ شود |
 | AI-036 | Secure AI Service Configuration | AI Ops | Admin AI Pack Control Center + Backend | کنترل runtime/Pack در سورس مشاهده شده؛ تست پذیرش مستقل برای پیکربندی امن و audit ثبت نشده | OPEN | P1 | نقش/مجوز، allowlist، secret isolation، validation، audit و rollback تنظیمات |
@@ -79,7 +79,7 @@
 | Profile Rewriter | AI-023 | زیرقابلیت AI-023؛ متن ورودی/خروجی و حفظ واقعیت assertion مستقل دارد، اما شناسه جدا نمی‌گیرد مگر محصول مستقل شود |
 | Profile Completeness | AI-027 | جریان مستقل با معیار تکمیل و مصرف‌کننده جدا؛ با Analyzer یکی شمرده نمی‌شود |
 | Message Rewrite و Polite Rewrite | AI-028 | یک قابلیت مشترک با دو محل مصرف و دو مجموعه تست مصرف‌کننده؛ دو سرویس/شناسه موازی نسازید |
-| Training Pipeline | AI-007 | زیرساخت/زیرقابلیت Feedback/Learning؛ با AI-007 دوباره شمرده نشود؛ training فقط با consent/provenance و دسترسی محدود |
+| Training Pipeline | AI-007 | زیرساخت/زیرقابلیت Feedback/Learning؛ با AI-007 دوباره شمرده نشود؛ no consent gate per 2026-12-28 product decision؛ provenance و دسترسی محدود حفظ شود |
 | AI-022 Why Recommended | AI-022 | توضیح علت نمایش یک پیشنهاد مشخص؛ به داده و سیگنال همان ranking مستند باشد |
 | Compatibility Explainer | AI-026 | مقایسه شباهت/تفاوت دو پروفایل؛ محصول و معیار پذیرش جدا از Why Recommended |
 | Ticket Reply / Confidence / Analytics | AI-029 / AI-030 / AI-031 | سه خروجی متمایز؛ پیشنهاد پاسخ نیازمند تأیید انسانی است |
@@ -826,3 +826,8 @@ Status reconciliation:
 - **Package 7: COMPLETE / PASS.** This closes Package 7 only; it does not declare Release-1 or Full Acceptance for the entire product.
 - Test counts above are reported by their executed batches and are not represented as a deduplicated unique-test total. Previously completed E2E/worker evidence is explicitly identified as product-owner-confirmed historical evidence, not as a test rerun in this update.
 - No additional acceptance criteria were introduced. Existing historical audit records remain intact for traceability.
+
+
+## Package 8 implementation checkpoint — 2026-12-28
+
+AI-007, AI-032 and AI-033 remain PARTIAL. Backend queue/Python contracts, feedback provenance, idempotency, feedback-model training, candidate registry, drift reporting, promotion and rollback have code-level CI evidence. Mobile widget and Admin AI Ops integration have type/build evidence. The manual schema migration and deployed end-to-end runtime evidence are still outstanding. Product decision: consent is not required for feedback collection or training.
