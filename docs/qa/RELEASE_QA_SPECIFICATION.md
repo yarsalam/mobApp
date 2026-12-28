@@ -2209,3 +2209,16 @@ This record documents completion of the current implementation and CI batch only
 - AI-033 mobile feedback is linked to the exact personalized advice output and model version. Backend derives the submitting user from JWT.
 - Product decision: no consent is required for collecting or using these feedback records for training. Do not introduce a consent gate.
 - Status: PARTIAL until the manual DB migration and deployed end-to-end runtime/persistence/rollback evidence are completed. Branch CI alone is not release acceptance.
+
+
+## Package 8 — bounded operational closure record (2026-12-28)
+
+The Package 8 delivery milestone is closed for the bounded operational scope below; this is not a model-quality approval or release approval.
+
+- Live Mobile feedback reached Backend persistence and the Python training queue. The live batch submitted 16 DB records; 10 records with both `outputId` and `modelVersion` were included in candidate `feedback-20261228174443-487911c1`, while IDs 4–9 were excluded as `excluded_missing_provenance`.
+- The candidate reported `conversionEvaluationStatus=insufficient_evaluation_samples`, `feedbackEvaluationStatus=insufficient_labeled_samples`, and `promotionEligible=false`. The active model was not changed.
+- The deployed Registry retained the prior rollback event (`feedback-20261228145418-f5c0dc53` → `feedback-20261228115300-67752ef0`). The service was rebuilt/recreated with its named model volume preserved and the deployed trainer hash matched the host source.
+- AI-033 is PASS limited to the Mobile feedback widget, traceable submission, Backend persistence and Admin visibility. AI-007 and AI-032 remain PARTIAL pending sufficient evaluation data and remaining lifecycle scope (including Uplift/ml_service). The evaluation threshold currently encoded by the trainer is 50 provenance-complete records with at least 10 holdout samples; only 10 such records are currently available.
+- No promotion is authorized by this evidence. A candidate with insufficient evaluation must remain unpromoted. Consent is not required for this feedback flow per the 2026-12-28 product decision.
+
+This bounded closure records completed delivery work while preserving the explicit unresolved QA statuses; it does not mark AI-007/AI-032 or the overall release as PASS.
