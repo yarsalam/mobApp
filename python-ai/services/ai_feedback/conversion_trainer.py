@@ -134,14 +134,17 @@ class ConversionTrainer:
         }
 
     def merge_training_records(self, submitted: List[Dict]) -> List[Dict]:
-        merged = {
-            str(item.get("feedbackId")): item
-            for item in self.feedback_events
-            if item.get("feedbackId")
-        }
+        """Build a training set exclusively from the submitted authoritative DB batch.
+
+        The append-only event file remains an ingestion/drift source; it is not
+        implicitly merged into training because it may contain legacy or test events.
+        """
+        merged: Dict[str, Dict] = {}
         for item in submitted:
-            if item.get("feedbackId"):
-                merged[str(item["feedbackId"])] = item
+            feedback_id = str(item.get("feedbackId") or "").strip()
+            if not feedback_id:
+                raise ValueError("Every training row must include feedbackId")
+            merged[feedback_id] = {**item, "feedbackId": feedback_id}
         return list(merged.values())
 
     def extract_features(self, feedbacks: List[Dict]) -> np.ndarray:
@@ -199,10 +202,22 @@ class ConversionTrainer:
         conversions: Optional[List] = None,
         revenues: Optional[List] = None,
     ) -> Dict:
+        feedback_ids = [str(item["feedbackId"]) for item in feedbacks]
+        batch_id = f"feedback-batch-{uuid.uuid4().hex[:12]}"
         if len(feedbacks) < MIN_TRAIN_SAMPLES:
             return {
                 "status": "skipped",
+                "batchId": batch_id,
                 "samples": len(feedbacks),
+                "trainingFeedbackIds": feedback_ids,
+                "recordResults": [
+                    {
+                        "feedbackId": feedback_id,
+                        "status": "not_trained_insufficient_samples",
+                        "modelVersion": None,
+                    }
+                    for feedback_id in feedback_ids
+                ],
                 "reason": f"need at least {MIN_TRAIN_SAMPLES} samples",
                 "activeVersion": self.model_version,
             }
@@ -266,11 +281,22 @@ class ConversionTrainer:
         provenance_count = sum(
             1 for item in feedbacks if item.get("outputId") and item.get("modelVersion")
         )
+        record_results = [
+            {
+                "feedbackId": feedback_id,
+                "status": "included_in_candidate",
+                "modelVersion": version,
+            }
+            for feedback_id in feedback_ids
+        ]
         entry = {
             "version": version,
             "status": "candidate",
             "createdAt": datetime.now(timezone.utc).isoformat(),
+            "batchId": batch_id,
             "trainingSamples": len(feedbacks),
+            "trainingFeedbackIds": feedback_ids,
+            "recordResults": record_results,
             "provenanceSamples": provenance_count,
             "conversionEvaluation": round(conversion_score, 4),
             "feedbackEvaluation": round(feedback_score, 4) if feedback_score is not None else None,
@@ -283,8 +309,11 @@ class ConversionTrainer:
         self._write_registry()
         return {
             "status": "candidate_created",
+            "batchId": batch_id,
             "version": version,
             "samples": len(feedbacks),
+            "trainingFeedbackIds": feedback_ids,
+            "recordResults": record_results,
             "provenanceSamples": provenance_count,
             "conversionEvaluation": entry["conversionEvaluation"],
             "feedbackEvaluation": entry["feedbackEvaluation"],
