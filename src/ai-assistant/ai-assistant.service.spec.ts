@@ -69,9 +69,13 @@ function createHarness(llmResponse?: string, llmError?: Error) {
   };
 
   const openRouter = {
-    askStrict: jest.fn(async () => {
+    askStrictWithMetadata: jest.fn(async () => {
       if (llmError) throw llmError;
-      return llmResponse ?? '';
+      return {
+        content: llmResponse ?? '',
+        provider: 'Cloudflare Workers AI',
+        modelVersion: 'Cloudflare Workers AI:@cf/meta/llama-3.1-8b-instruct',
+      };
     }),
   };
 
@@ -126,7 +130,7 @@ describe('AiAssistantService getAdvice', () => {
     expect(result.optimizationPlan.estimatedTimeToNextPhase).toContain(
       'قابل پیش‌بینی نیست',
     );
-    expect(h.openRouter.askStrict).toHaveBeenCalledTimes(1);
+    expect(h.openRouter.askStrictWithMetadata).toHaveBeenCalledTimes(1);
     expect(h.userContextService.toPromptString).toHaveBeenCalled();
   });
 
