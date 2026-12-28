@@ -24,22 +24,63 @@ export class AiFeedbackService {
   ) {}
 
   async create(dto: CreateAiFeedbackDto) {
-    const saved = await this.repo.save(this.repo.create(dto));
+    let saved: AiFeedback | null = null;
+
+    // One rating per authenticated user/output/feature. Repeated submissions
+    // update the same record, making mobile retries idempotent.
+    if (dto.outputId) {
+      saved = await this.repo.findOne({
+        where: {
+          outputId: dto.outputId,
+          userId: dto.userId,
+          feature: dto.feature,
+        },
+      });
+    }
+
+    if (saved) {
+      Object.assign(saved, dto);
+      saved = await this.repo.save(saved);
+    } else {
+      try {
+        saved = await this.repo.save(this.repo.create(dto));
+      } catch (error) {
+        const driverError = (error as { driverError?: { code?: string } })
+          ?.driverError;
+        if (!dto.outputId || driverError?.code !== 'ER_DUP_ENTRY') throw error;
+        saved = await this.repo.findOne({
+          where: {
+            outputId: dto.outputId,
+            userId: dto.userId,
+            feature: dto.feature,
+          },
+        });
+        if (!saved) throw error;
+        Object.assign(saved, dto);
+        saved = await this.repo.save(saved);
+      }
+    }
 
     await Promise.all([
-      this.feedbackQueue.add('new_feedback', saved, { attempts: 3 }),
+      this.feedbackQueue.add('new_feedback', saved, {
+        jobId: `feedback-${saved.id}`,
+        attempts: 3,
+      }),
       this.conversionQueue.add('analyze_conversion', {
         feedbackId: saved.id,
         userId: dto.userId,
-      }),
+      }, { jobId: `conversion-${saved.id}` }),
       this.userEventService.log({
         userId: dto.userId,
         type: EventType.AI_FEEDBACK_SUBMITTED,
+        idempotencyKey: `ai-feedback:${saved.id}`,
         metadata: {
-          feature: dto.feature,
-          phase: dto.phase,
-          score: dto.value?.score,
-          conversionProbability: dto.value?.conversionProbability,
+          feedbackId: saved.id,
+          feature: saved.feature,
+          outputId: saved.outputId ?? null,
+          modelVersion: saved.modelVersion ?? null,
+          phase: saved.phase,
+          score: saved.value?.score,
         },
       }),
     ]);
@@ -69,8 +110,19 @@ export class AiFeedbackService {
     });
 
     const trainingData = feedbacks.map((f) => ({
-      ...f,
-      converted: f.user?.payments?.some(
+      feedbackId: String(f.id),
+      userId: f.userId,
+      feature: f.feature,
+      phase: f.phase,
+      feedbackType: f.feedbackType,
+      impactScore: f.impactScore,
+      source: f.source,
+      value: f.value ?? {},
+      context: f.context ?? {},
+      outputId: f.outputId ?? null,
+      modelVersion: f.modelVersion ?? null,
+      createdAt: f.createdAt.toISOString(),
+      convertedToPurchase: !!f.user?.payments?.some(
         (p) =>
           p.createdAt > f.createdAt &&
           p.createdAt <
