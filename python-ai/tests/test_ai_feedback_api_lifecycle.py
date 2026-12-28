@@ -58,7 +58,7 @@ class FeedbackApiLifecycleTests(unittest.TestCase):
         return rows
 
     def test_mobile_feedback_to_training_candidate_promotion_and_rollback(self):
-        first_rows = self.feedback_rows(0, 20)
+        first_rows = self.feedback_rows(0, 60)
 
         # The same contract used by the NestJS queue worker; no consent field
         # is required to ingest or train this feedback.
@@ -70,7 +70,10 @@ class FeedbackApiLifecycleTests(unittest.TestCase):
         self.assertEqual(batch.status_code, 200, batch.text)
         first_candidate = batch.json()
         self.assertEqual(first_candidate["status"], "candidate_created")
-        self.assertEqual(first_candidate["provenanceSamples"], 20)
+        self.assertEqual(first_candidate["provenanceSamples"], 60)
+        self.assertTrue(first_candidate["promotionEligible"])
+        self.assertEqual(first_candidate["conversionEvaluationStatus"], "passed")
+        self.assertEqual(first_candidate["feedbackEvaluationStatus"], "passed")
         self.assertEqual(first_candidate["trainingFeedbackIds"], [row["feedbackId"] for row in first_rows])
         self.assertEqual(len(first_candidate["recordResults"]), 20)
         self.assertTrue(all(
@@ -85,7 +88,7 @@ class FeedbackApiLifecycleTests(unittest.TestCase):
         )
         self.assertEqual(promoted_first.status_code, 200, promoted_first.text)
 
-        second_rows = self.feedback_rows(20, 20)
+        second_rows = self.feedback_rows(60, 60)
         second_batch = self.client.post("/feedback/train_batch", json=second_rows)
         self.assertEqual(second_batch.status_code, 200, second_batch.text)
         second_candidate = second_batch.json()
