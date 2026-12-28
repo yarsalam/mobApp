@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   ForbiddenException,
@@ -223,6 +224,10 @@ export class AiAssistantService {
 
     return {
       userId,
+      outputId: randomUUID(),
+      modelVersion: generatedAdvice
+        ? 'assistant-advice-v1'
+        : 'assistant-advice-baseline-v1',
       timestamp: new Date().toISOString(),
       generationStatus: generatedAdvice ? 'personalized' : 'unavailable',
       summary: {
