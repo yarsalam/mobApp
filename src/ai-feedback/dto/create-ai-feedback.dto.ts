@@ -15,6 +15,14 @@ export class CreateAiFeedbackDto {
   feature: string;
 
   @IsOptional()
+  @IsString()
+  outputId?: string;
+
+  @IsOptional()
+  @IsString()
+  modelVersion?: string;
+
+  @IsOptional()
   @IsNumber()
   phase?: number;
 
