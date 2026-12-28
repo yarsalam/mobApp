@@ -73,12 +73,14 @@ class FeedbackTrainingLifecycleTests(unittest.TestCase):
             self.trainer.ingest_feedback({
                 "feedbackId": f"positive-{index}",
                 "feature": "assistant",
+                "feedbackType": "user_rating",
                 "value": {"score": 1},
             })
         for index in range(10):
             self.trainer.ingest_feedback({
                 "feedbackId": f"negative-{index}",
                 "feature": "assistant",
+                "feedbackType": "user_rating",
                 "value": {"score": 0},
             })
 
