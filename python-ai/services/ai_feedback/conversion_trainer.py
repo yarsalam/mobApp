@@ -203,7 +203,13 @@ class ConversionTrainer:
         conversions: Optional[List] = None,
         revenues: Optional[List] = None,
     ) -> Dict:
-        submitted_ids = [str(item["feedbackId"]) for item in feedbacks]
+        submitted_rows = list(feedbacks)
+        submitted_ids = [str(item["feedbackId"]) for item in submitted_rows]
+        conversion_labels_by_id = (
+            {feedback_id: int(conversions[index]) for index, feedback_id in enumerate(submitted_ids)}
+            if conversions is not None and len(conversions) == len(submitted_ids)
+            else None
+        )
         batch_id = f"feedback-batch-{uuid.uuid4().hex[:12]}"
         eligible = [
             item for item in feedbacks
@@ -239,8 +245,8 @@ class ConversionTrainer:
         feedbacks = eligible
         feedback_ids = [str(item["feedbackId"]) for item in feedbacks]
         conversion_labels = (
-            np.asarray(conversions, dtype=int)
-            if conversions is not None and len(conversions) == len(submitted_ids)
+            np.asarray([conversion_labels_by_id[feedback_id] for feedback_id in feedback_ids], dtype=int)
+            if conversion_labels_by_id is not None
             else np.asarray([1 if f.get("convertedToPurchase") else 0 for f in feedbacks])
         )
         if len(conversion_labels) != len(feedbacks):
