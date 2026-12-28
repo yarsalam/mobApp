@@ -133,6 +133,17 @@ class ConversionTrainer:
             "drift": self.drift,
         }
 
+    def merge_training_records(self, submitted: List[Dict]) -> List[Dict]:
+        merged = {
+            str(item.get("feedbackId")): item
+            for item in self.feedback_events
+            if item.get("feedbackId")
+        }
+        for item in submitted:
+            if item.get("feedbackId"):
+                merged[str(item["feedbackId"])] = item
+        return list(merged.values())
+
     def extract_features(self, feedbacks: List[Dict]) -> np.ndarray:
         rows = []
         for fb in feedbacks:
