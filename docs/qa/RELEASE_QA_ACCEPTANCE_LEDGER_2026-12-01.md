@@ -3301,4 +3301,6 @@ AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 rema
 - Persistence of registry/artifact directories across container recreation has not been verified.
 - A deployed Superadmin rollback rehearsal has not been performed.
 
-**Disposition:** AI-007, AI-032 and AI-033 remain PARTIAL. Do not mark Package 8 COMPLETE until the outstanding runtime evidence is collected.
+**Live runtime evidence update (2026-12-28):** the provenance migration was applied and the deployed Mobile→NestJS→Python batch path was exercised. The Admin API returned 16 feedback rows: 10 provenance-complete (IDs 10–19) and six legacy rows without output/model lineage (IDs 4–9). The live candidate `feedback-20261228174443-487911c1` records IDs 10–19 as `included_in_candidate` and IDs 4–9 as `excluded_missing_provenance`. The candidate has `promotionEligible=false`; conversion evaluation is `insufficient_evaluation_samples` and feedback evaluation is `insufficient_labeled_samples`. No promotion was attempted. The live registry also retains the previously rehearsed rollback event from candidate `feedback-20261228145418-f5c0dc53` to active `feedback-20261228115300-67752ef0`.
+
+**Disposition:** AI-007, AI-032 and AI-033 remain PARTIAL. Live ingestion, provenance filtering, candidate audit, promotion blocking and rollback evidence are established; a candidate that passes both evaluation gates is not yet evidenced. Do not mark Package 8 COMPLETE until the evaluation requirement is satisfied.
