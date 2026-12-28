@@ -122,6 +122,7 @@ describe('AiAssistantService getAdvice', () => {
     const result = await h.service.getAdvice(7);
 
     expect(result.generationStatus).toBe('personalized');
+    expect(result.modelVersion).toContain('Cloudflare Workers AI:');
     expect(result.topProblems[0].description).toContain('تکمیل اطلاعات');
     expect(result.nextGuidance).not.toBeNull();
     expect(result.nextGuidance?.message).toContain('ابتدا بخش‌های ناقص');
@@ -139,6 +140,7 @@ describe('AiAssistantService getAdvice', () => {
     const result = await h.service.getAdvice(7);
 
     expect(result.generationStatus).toBe('unavailable');
+    expect(result.modelVersion).toBe('assistant-advice-baseline-v1');
     expect(result.topProblems).toEqual(h.problems);
     expect(result.nextGuidance).not.toBeNull();
     expect(result.nextGuidance?.message).toContain(
