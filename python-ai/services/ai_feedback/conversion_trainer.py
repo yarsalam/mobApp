@@ -258,6 +258,7 @@ class ConversionTrainer:
         )
         X = self.extract_features(feedbacks)
         conversion_score = None
+        conversion_evaluation_samples = 0
         conversion_evaluation_status = "insufficient_evaluation_samples"
         if len(feedbacks) >= MIN_EVALUATION_TOTAL_SAMPLES and len(np.unique(conversion_labels)) > 1:
             try:
@@ -268,6 +269,7 @@ class ConversionTrainer:
                 if len(y_test) >= MIN_EVALUATION_HOLDOUT_SAMPLES and len(np.unique(y_test)) > 1:
                     candidate_conversion.fit(X_train, y_train)
                     conversion_score = self._evaluate(candidate_conversion, X_test, y_test)
+                    conversion_evaluation_samples = len(y_test)
                     conversion_evaluation_status = "passed"
                 else:
                     conversion_evaluation_status = "insufficient_holdout_class_coverage"
@@ -283,6 +285,7 @@ class ConversionTrainer:
         ]
         candidate_feedback = self.feedback_model
         feedback_score = None
+        feedback_evaluation_samples = 0
         feedback_evaluation_status = "insufficient_labeled_samples"
         if len(rating_rows) >= MIN_EVALUATION_TOTAL_SAMPLES:
             rating_labels = np.asarray([
@@ -303,6 +306,7 @@ class ConversionTrainer:
                         )
                         candidate_feedback.fit(fx_train, fy_train)
                         feedback_score = self._evaluate(candidate_feedback, fx_test, fy_test)
+                        feedback_evaluation_samples = len(fy_test)
                         feedback_evaluation_status = "passed"
                     else:
                         feedback_evaluation_status = "insufficient_holdout_class_coverage"
@@ -356,8 +360,10 @@ class ConversionTrainer:
             "provenanceSamples": provenance_count,
             "conversionEvaluation": round(conversion_score, 4) if conversion_score is not None else None,
             "conversionEvaluationStatus": conversion_evaluation_status,
+            "conversionEvaluationSamples": conversion_evaluation_samples,
             "feedbackEvaluation": round(feedback_score, 4) if feedback_score is not None else None,
             "feedbackEvaluationStatus": feedback_evaluation_status,
+            "feedbackEvaluationSamples": feedback_evaluation_samples,
             "feedbackLabelSamples": len(rating_rows),
             "promotionEligible": promotion_eligible,
             "promotionBlockedReasons": [
@@ -382,8 +388,10 @@ class ConversionTrainer:
             "provenanceSamples": provenance_count,
             "conversionEvaluation": entry["conversionEvaluation"],
             "conversionEvaluationStatus": conversion_evaluation_status,
+            "conversionEvaluationSamples": conversion_evaluation_samples,
             "feedbackEvaluation": entry["feedbackEvaluation"],
             "feedbackEvaluationStatus": feedback_evaluation_status,
+            "feedbackEvaluationSamples": feedback_evaluation_samples,
             "promotionEligible": promotion_eligible,
             "promotionBlockedReasons": entry["promotionBlockedReasons"],
             "activeVersion": self.model_version,
