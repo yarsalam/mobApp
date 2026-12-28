@@ -177,6 +177,14 @@ Financial integration tests must use an isolated synthetic environment. No real 
 **وضعیت AI-026..AI-036:** 0 PASS جدید؛ 10 OPEN و 1 PARTIAL (AI-035).
 **Audience Intelligence:** AUD-001..AUD-005 همگی OPEN و خارج از شمارش AI-001..AI-036 هستند.
 AI-022 (Why Recommended) مستقل از AI-026 (Compatibility Explainer) است. Profile Rewriter زیرقابلیت AI-023، Training Pipeline زیرقابلیت AI-007 و Message Rewrite با دو consumer test زیر AI-028 ثبت می‌شوند.
+
+## Package 8 live runtime checkpoint — 2026-12-28
+
+- PASS: provenance migration applied; live Admin API returned 16 feedback records, 10 with outputId + modelVersion (IDs 10–19), six legacy records without provenance (IDs 4–9).
+- PASS: live batch candidate `feedback-20261228174443-487911c1` includes IDs 10–19 and explicitly excludes IDs 4–9 for missing provenance.
+- PASS: candidate promotion is blocked when evaluation is insufficient; live registry reports `promotionEligible=false`.
+- PASS: AI Feedback rollback rehearsal remains recorded in the live registry.
+- PARTIAL: this candidate has no valid held-out conversion or feedback evaluation (`insufficient_evaluation_samples`, `insufficient_labeled_samples`). Package 8 remains PARTIAL until both evaluation gates pass.
 جزئیات کامل مصرف‌کننده‌ها و شکاف‌ها در AI_INVENTORY_MATRIX.md است؛ این Inventory به‌تنهایی شواهد PASS ایجاد نمی‌کند.
 
 Health endpoint availability alone does not establish product-level AI acceptance. The 17-service health registry is infrastructure evidence, not proof of the 17 product capabilities.
