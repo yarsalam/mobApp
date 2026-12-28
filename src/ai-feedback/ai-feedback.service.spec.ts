@@ -62,4 +62,58 @@ describe('AiFeedbackService', () => {
       { jobId: 'conversion-91' },
     );
   });
+
+  it('queues a DB-only feedback batch and returns record IDs for audit', async () => {
+    const createdAt = new Date('2026-12-28T10:00:00.000Z');
+    const repo = {
+      find: jest.fn().mockResolvedValue([
+        {
+          id: 101,
+          userId: 7,
+          feature: 'assistant',
+          phase: 2,
+          feedbackType: 'user_rating',
+          impactScore: 1,
+          source: 'in_app',
+          value: { score: 1 },
+          context: {},
+          outputId: 'output-101',
+          modelVersion: 'assistant-v1',
+          createdAt,
+          user: { payments: [] },
+        },
+      ]),
+    };
+    const feedbackQueue = { add: jest.fn().mockResolvedValue({ id: 'feedback-batch-test' }) };
+    const service = new AiFeedbackService(
+      repo as any,
+      { log: jest.fn() } as any,
+      { analyzeConversion: jest.fn() } as any,
+      feedbackQueue as any,
+      { add: jest.fn() } as any,
+    );
+
+    const result = await service.trainConversionModel();
+
+    expect(feedbackQueue.add).toHaveBeenCalledWith(
+      'train_conversion',
+      expect.objectContaining({
+        feedbacks: [
+          expect.objectContaining({
+            feedbackId: '101',
+            userId: 7,
+            outputId: 'output-101',
+            modelVersion: 'assistant-v1',
+          }),
+        ],
+      }),
+      expect.objectContaining({ jobId: expect.stringMatching(/^feedback-batch-/) }),
+    );
+    expect(result).toEqual({
+      status: 'queued',
+      jobId: 'feedback-batch-test',
+      submittedRecords: 1,
+      feedbackIds: ['101'],
+    });
+  });
 });
