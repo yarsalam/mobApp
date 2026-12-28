@@ -3324,3 +3324,8 @@ AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 rema
 
 **Remaining limitation**
 The current trainer requires at least 50 provenance-complete records and 10 holdout samples for evaluation. Only 10 complete records are currently available. Continue collecting real feedback; rerun evaluation only after the threshold is met. Do not promote the current candidate. The verified rollback covers the AI Feedback model only; full Campaign Uplift and ml_service model lifecycle/persistence are not claimed as PASS. The 2026-12-28 product decision remains: no consent gate is required for feedback collection/training.
+
+
+## Package 8 — final disposition (2026-12-28)
+
+**Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
