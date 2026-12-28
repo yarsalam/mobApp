@@ -40,6 +40,8 @@ class UpliftModelLifecycleTests(unittest.TestCase):
         with patch.dict(sys.modules, {"econml": None, "econml.dml": None}):
             first = self.model.train(data, "treatment", "revenue", ["feature_a"])
             self.assertEqual(first["status"], "candidate_created")
+            self.assertEqual(self.model.registry["last_evaluation"]["status"], "evaluated")
+            self.assertEqual(self.model.registry["last_evaluation"]["evaluationSamples"], 2)
             self.assertIsNone(self.model.model_version)
             first_version = first["version"]
             self.model.promote(first_version)
