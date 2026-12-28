@@ -58,10 +58,21 @@ async def train_batch(feedbacks: List[FeedbackRequest]):
     if not feedbacks:
         raise HTTPException(400, "feedbacks cannot be empty")
     try:
-        rows = [
+        submitted_rows = [
             item.model_dump() if hasattr(item, "model_dump") else item.dict()
             for item in feedbacks
         ]
+        # Merge direct feedback events (including image-quality feedback) with
+        # the authoritative NestJS batch. The database row wins on duplicate IDs.
+        merged = {
+            str(item.get("feedbackId")): item
+            for item in trainer.feedback_events
+            if item.get("feedbackId")
+        }
+        for item in submitted_rows:
+            if item.get("feedbackId"):
+                merged[str(item["feedbackId"])] = item
+        rows = list(merged.values())
         conversions = [1 if item.get("convertedToPurchase") else 0 for item in rows]
         result = trainer.train(rows, conversions)
         return result
