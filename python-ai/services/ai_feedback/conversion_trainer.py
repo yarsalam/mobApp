@@ -19,6 +19,7 @@ VERSIONS_DIR = MODEL_PATH.replace(".pkl", "_versions")
 EVENTS_PATH = MODEL_PATH.replace(".pkl", "_feedback_events.json")
 MIN_TRAIN_SAMPLES = 10
 MIN_EVALUATION_HOLDOUT_SAMPLES = 10
+MIN_EVALUATION_TOTAL_SAMPLES = 50
 DRIFT_THRESHOLD = float(os.getenv("FEEDBACK_DRIFT_THRESHOLD", "0.2"))
 
 CONVERSION_FEATURE_NAMES = [
@@ -258,7 +259,7 @@ class ConversionTrainer:
         X = self.extract_features(feedbacks)
         conversion_score = None
         conversion_evaluation_status = "insufficient_evaluation_samples"
-        if len(feedbacks) >= MIN_TRAIN_SAMPLES + MIN_EVALUATION_HOLDOUT_SAMPLES and len(np.unique(conversion_labels)) > 1:
+        if len(feedbacks) >= MIN_EVALUATION_TOTAL_SAMPLES and len(np.unique(conversion_labels)) > 1:
             try:
                 X_train, X_test, y_train, y_test = train_test_split(
                     X, conversion_labels, test_size=0.2, random_state=42,
@@ -283,7 +284,7 @@ class ConversionTrainer:
         candidate_feedback = self.feedback_model
         feedback_score = None
         feedback_evaluation_status = "insufficient_labeled_samples"
-        if len(rating_rows) >= MIN_TRAIN_SAMPLES + MIN_EVALUATION_HOLDOUT_SAMPLES:
+        if len(rating_rows) >= MIN_EVALUATION_TOTAL_SAMPLES:
             rating_labels = np.asarray([
                 1 if float((item.get("value") or {}).get("score", 0)) >= 0.5 else 0
                 for item in rating_rows
