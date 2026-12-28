@@ -166,7 +166,7 @@ Financial integration tests must use an isolated synthetic environment. No real 
 | AI-029 | AI Ticket Reply | پیش‌نویس پاسخ برای اپراتور پشتیبانی؛ اولویت: P1 | تأیید انسانی، audit، عدم ارسال خودکار و رفتار خطا | OPEN |
 | AI-030 | Ticket Confidence & Provenance | confidence قابل تفسیر و منشأ تحلیل تیکت؛ اولویت: P1 | calibration/provenance/version/insufficient data؛ confidence کاذب نمایش داده نشود | OPEN |
 | AI-031 | Ticket Analytics | تحلیل تجمیعی تیکت برای Admin؛ اولویت: P1 | تعریف شاخص، بازه زمانی، تطبیق با Ticket records و حداقل‌سازی داده شخصی | OPEN |
-| AI-032 | Model Lifecycle / Drift / Rollback | مدیریت نسخه، پایش drift و بازگشت مدل؛ اولویت: P2 | Feedback/Uplift candidate registries، evaluation metadata، Superadmin promotion, feedback drift alert and rollback are implemented and CI-tested; Admin server build + web typecheck PASS. Deployed artifact persistence and rollback rehearsal remain unverified. | PARTIAL |
+| AI-032 | Model Lifecycle / Drift / Rollback | مدیریت نسخه، پایش drift و بازگشت مدل؛ اولویت: P2 | Feedback/Uplift candidate registries، held-out uplift evaluation metadata، Superadmin promotion, feedback drift alert and rollback are implemented and CI-tested; Admin server build + web typecheck PASS. Deployed artifact persistence and rollback rehearsal remain unverified. | PARTIAL |
 | AI-033 | Mobile Feedback Widget | ثبت بازخورد کاربر نسبت به خروجی AI؛ اولویت: P1 | Widget sends outputId/modelVersion only for personalized advice; JWT-derived user identity and minimal context; mobile TypeScript PASS. Live app/backend submission and DB persistence remain unverified; consent gate is not required per 2026-12-28 product decision. | PARTIAL |
 | AI-034 | Pricing / Conversion Experiments | آزمایش کنترل‌شده قیمت/تبدیل؛ اولویت: P2 | control/treatment، واحد پول، actual conversion و عدم mutation مالی واقعی | OPEN |
 | AI-035 | Recommendation Diversity | کاهش تکرار و افزایش تنوع پیشنهاد بدون افت قیود سخت؛ اولویت: P1 | MMR ordering در ID-019 شاهد محدود دارد؛ معیار تنوع، تکرار و consumer acceptance مستقل لازم است | PARTIAL |
@@ -1622,4 +1622,4 @@ The Backend PR #47 → feature and PR #48 → main, and Mobile PR #30 → main, 
 
 ## Package 8 implementation checkpoint — 2026-12-28
 
-CI evidence: Backend workflow run 52247289645 (2 Jest suites/4 tests, 6 Python tests, TypeScript build check), Mobile workflow run 52247052516 (TypeScript check), and Admin Panel workflow run 52247120842 (server build and web typecheck) succeeded. These are branch-level code/test results, not deployed E2E or migration evidence. Package 8 remains PARTIAL.
+CI evidence: Backend workflow run 52247857056 (2 Jest suites/4 tests, 6 Python tests, TypeScript build check), Mobile workflow run 52247052516 (TypeScript check), and Admin Panel workflow run 52247841979 (server build and web typecheck) succeeded. These are branch-level code/test results, not deployed E2E or migration evidence. Package 8 remains PARTIAL.
