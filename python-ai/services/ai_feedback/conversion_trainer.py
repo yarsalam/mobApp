@@ -362,7 +362,8 @@ class ConversionTrainer:
         scores = [
             float((item.get("value") or {}).get("score"))
             for item in feedbacks
-            if isinstance((item.get("value") or {}).get("score"), (int, float))
+            if item.get("feedbackType") == "user_rating"
+            and isinstance((item.get("value") or {}).get("score"), (int, float))
         ]
         baseline = self.registry.get("feedback_score_baseline")
         current = float(np.mean(scores[-100:])) if scores else None
