@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
@@ -12,6 +13,7 @@ import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
 import { AdminApiGuard } from '../../guards/api-key.guard';
 import { AiOpsService } from '../../../ai-ops/ai-ops.service';
+import { AiFeedbackService } from '../../../ai-feedback/ai-feedback.service';
 
 @Controller('admin-api/ai-ops')
 @UseGuards(AdminApiGuard)
@@ -22,12 +24,21 @@ export class AiQualityController {
 
   constructor(
     private readonly aiOpsService: AiOpsService,
+    private readonly aiFeedbackService: AiFeedbackService,
     private readonly http: HttpService,
     config: ConfigService,
   ) {
     this.feedbackUrl = config.get('AI_FEEDBACK_URL') || 'http://ai_feedback:8005';
     this.upliftUrl = config.get('AI_UPLIFT_URL') || 'http://ai_uplift:8031';
     this.mlUrl = config.get('ML_SERVICE_URL') || 'http://ml_service:8000';
+  }
+
+  @Get('feedback')
+  async getRecentFeedback(@Query('limit') limit?: string) {
+    const parsedLimit = Number.parseInt(limit ?? '50', 10);
+    return this.aiFeedbackService.findRecentForAdmin(
+      Number.isFinite(parsedLimit) ? parsedLimit : 50,
+    );
   }
 
   @Get('overview')

@@ -135,6 +135,24 @@ export class AiFeedbackService {
     });
   }
 
+  async findRecentForAdmin(limit = 50) {
+    const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit) || 50));
+    const rows = await this.repo.find({
+      take: safeLimit,
+      order: { createdAt: 'DESC' },
+    });
+    return rows.map((feedback) => ({
+      id: feedback.id,
+      feature: feedback.feature,
+      outputId: feedback.outputId ?? null,
+      modelVersion: feedback.modelVersion ?? null,
+      feedbackType: feedback.feedbackType ?? null,
+      source: feedback.source ?? null,
+      score: feedback.value?.score ?? null,
+      createdAt: feedback.createdAt,
+    }));
+  }
+
   async findAll(limit = 100) {
     return this.repo.find({
       take: limit,
