@@ -217,7 +217,8 @@ class ConversionTrainer:
 
         rating_rows = [
             item for item in feedbacks
-            if isinstance((item.get("value") or {}).get("score"), (int, float))
+            if item.get("feedbackType") == "user_rating"
+            and isinstance((item.get("value") or {}).get("score"), (int, float))
         ]
         candidate_feedback = self.feedback_model
         feedback_score = None
