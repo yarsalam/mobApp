@@ -51,6 +51,23 @@ class FeedbackTrainingLifecycleTests(unittest.TestCase):
         self.assertEqual(len(self.trainer.feedback_events), 1)
         self.assertEqual(self.trainer.feedback_events[0]["outputId"], "advice-output-1")
 
+    def test_batch_training_input_includes_directly_ingested_feedback(self):
+        self.trainer.ingest_feedback({
+            "feedbackId": "image-9",
+            "userId": 9,
+            "feature": "image",
+            "feedbackType": "implicit",
+            "value": {"score": 0.8},
+        })
+        rows = self.trainer.merge_training_records([{
+            "feedbackId": "db-10",
+            "userId": 10,
+            "feature": "assistant",
+            "feedbackType": "user_rating",
+            "value": {"score": 1},
+        }])
+        self.assertEqual({row["feedbackId"] for row in rows}, {"image-9", "db-10"})
+
     def test_feedback_score_drift_is_reported(self):
         for index in range(10):
             self.trainer.ingest_feedback({
