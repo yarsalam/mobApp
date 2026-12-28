@@ -84,6 +84,7 @@ PLANNING_HELP   = گفتگو درباره برنامه‌ها، هدف‌ها و
 
 interface ProviderConfig {
   name: string;
+  modelVersion: string;
   available: () => boolean;
   supportsJsonSchema?: boolean;
   chat: (
@@ -159,6 +160,13 @@ export class OpenRouterClientService {
    * substitutes a rule-based response when structured model output is needed.
    */
   async askStrict(req: LLMRequest): Promise<string> {
+    const result = await this.askStrictWithMetadata(req);
+    return result.content;
+  }
+
+  async askStrictWithMetadata(
+    req: LLMRequest,
+  ): Promise<{ content: string; provider: string; modelVersion: string }> {
     const availableProviders = this.getStrictProviders();
     const providers = req.responseFormat
       ? availableProviders.filter(
@@ -191,11 +199,16 @@ export class OpenRouterClientService {
 
     for (const provider of providers) {
       try {
-        return await provider.chat(
+        const content = await provider.chat(
           messages,
           req.maxTokens ?? 900,
           req.responseFormat,
         );
+        return {
+          content,
+          provider: provider.name,
+          modelVersion: `${provider.name}:${provider.modelVersion}`,
+        };
       } catch (err) {
         const details = this.getSafeProviderErrorDetails(err);
         this.logger.error(
@@ -289,6 +302,7 @@ export class OpenRouterClientService {
 
     return {
       name: 'Gemini',
+      modelVersion: model,
       available: () => !!apiKey,
 
       chat: async (messages, maxTokens) => {
@@ -399,6 +413,7 @@ export class OpenRouterClientService {
 
     return {
       name: 'Groq',
+      modelVersion: model,
       available: () => !!apiKey,
 
       chat: async (messages, maxTokens) => {
@@ -453,6 +468,7 @@ export class OpenRouterClientService {
 
     return {
       name: 'OpenRouter',
+      modelVersion: model,
       available: () => !!apiKey,
 
       chat: async (messages, maxTokens) => {
@@ -639,6 +655,7 @@ export class OpenRouterClientService {
 
     return {
       name: 'Cloudflare Workers AI',
+      modelVersion: model,
       available: () => !!accountId && !!apiToken,
       supportsJsonSchema: true,
       chat: (messages, maxTokens, responseFormat) =>
