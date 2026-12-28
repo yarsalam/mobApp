@@ -193,7 +193,7 @@ class FeedbackTrainingLifecycleTests(unittest.TestCase):
         self.assertEqual(first["feedbackEvaluationStatus"], "passed")
         self.assertGreaterEqual(first["conversionEvaluationSamples"], 10)
         self.assertGreaterEqual(first["feedbackEvaluationSamples"], 10)
-        self.assertEqual(first["trainingFeedbackIds"], [f"fb-{index}" for index in range(30)])
+        self.assertEqual(first["trainingFeedbackIds"], [f"fb-{index}" for index in range(60)])
         self.assertEqual(len(first["recordResults"]), 60)
         self.assertTrue(all(item["status"] == "included_in_candidate" for item in first["recordResults"]))
         self.assertTrue(all(item["modelVersion"] == first["version"] for item in first["recordResults"]))
