@@ -1152,3 +1152,7 @@ The Acceptance Ledger is the detailed evidence source. The Coverage Matrix and A
 ## Package 8 — bounded operational closure (2026-12-28)
 
 The Package 8 implementation/delivery milestone is closed for the bounded scope demonstrated in the live environment. AI-033 is PASS limited to the feedback widget and traceable ingestion flow. AI-007 and AI-032 remain PARTIAL because the live candidate has only 10 provenance-complete samples and both evaluation statuses are insufficient; promotion is correctly blocked. The next data-dependent action is to accumulate at least 50 provenance-complete records and rerun evaluation. Do not promote the current candidate. Uplift and ml_service lifecycle claims remain outside the verified PASS boundary.
+
+## Package 8 — final disposition (2026-12-28)
+
+**Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
