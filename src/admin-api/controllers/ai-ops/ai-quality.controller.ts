@@ -33,6 +33,11 @@ export class AiQualityController {
     this.mlUrl = config.get('ML_SERVICE_URL') || 'http://ml_service:8000';
   }
 
+  @Post('feedback/train')
+  async trainFeedbackBatch() {
+    return this.aiFeedbackService.trainConversionModel();
+  }
+
   @Get('feedback')
   async getRecentFeedback(@Query('limit') limit?: string) {
     const parsedLimit = Number.parseInt(limit ?? '50', 10);
