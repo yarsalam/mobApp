@@ -1634,3 +1634,7 @@ CI evidence: Backend workflow run 52248398872 (2 Jest suites/4 tests, 6 Python t
 - Live DB batch `feedback-batch-1798479883412`: 16 submitted, 10 provenance-complete included in candidate `feedback-20261228174443-487911c1`, 6 missing-provenance records excluded. Registry recorded `promotionEligible=false` and explicit insufficient evaluation statuses. No promotion performed.
 - Rollback rehearsal was performed through Admin; Registry records rollback from `feedback-20261228145418-f5c0dc53` to `feedback-20261228115300-67752ef0` at `2026-12-28T15:15:15.213655+00:00`.
 - Package 8 delivery milestone closed for the bounded operational scope. AI-007 and AI-032 remain PARTIAL; AI-033 is PASS limited to feedback widget and traceable ingestion. Do not mark model quality, full AI-007/AI-032, or overall release PASS. Evaluation requires at least 50 provenance-complete records; currently 10 are available.
+
+## Package 8 — final disposition (2026-12-28)
+
+**Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
