@@ -8,6 +8,7 @@ from typing import Dict, List
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.model_selection import train_test_split
 
 logger = logging.getLogger(__name__)
 
@@ -112,9 +113,33 @@ class UpliftModel:
         if not (treatment == 1).any() or not (treatment == 0).any():
             raise ValueError("Both treatment and control observations are required")
 
-        treated_mean = float(outcome[treatment == 1].mean())
-        control_mean = float(outcome[treatment == 0].mean())
+        train_indices, validation_indices = train_test_split(
+            np.arange(len(df)),
+            test_size=0.25,
+            random_state=42,
+            stratify=treatment,
+        )
+        treatment_train = treatment[train_indices]
+        outcome_train = outcome[train_indices]
+        X_train = X[train_indices]
+        treatment_validation = treatment[validation_indices]
+        outcome_validation = outcome[validation_indices]
+        X_validation = X[validation_indices]
+        if (
+            not (treatment_train == 1).any()
+            or not (treatment_train == 0).any()
+            or not (treatment_validation == 1).any()
+            or not (treatment_validation == 0).any()
+        ):
+            raise ValueError("Train and validation splits must each contain treatment and control")
+
+        treated_mean = float(outcome_train[treatment_train == 1].mean())
+        control_mean = float(outcome_train[treatment_train == 0].mean())
         avg_uplift = treated_mean - control_mean
+        validation_uplift = float(
+            outcome_validation[treatment_validation == 1].mean()
+            - outcome_validation[treatment_validation == 0].mean()
+        )
 
         candidate_model = None
         use_fallback = False
@@ -128,10 +153,14 @@ class UpliftModel:
                 discrete_treatment=True,
                 cv=2,
             )
-            candidate_model.fit(outcome, treatment, X=X)
+            candidate_model.fit(outcome_train, treatment_train, X=X_train)
+            predicted_validation_uplift = float(
+                np.mean(candidate_model.effect(X_validation))
+            )
         except ImportError:
             logger.warning("econml not available; candidate uses mean-difference fallback")
             use_fallback = True
+            predicted_validation_uplift = avg_uplift
 
         version = f"uplift-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:8]}"
         bundle = {
@@ -148,6 +177,10 @@ class UpliftModel:
             "createdAt": datetime.now(timezone.utc).isoformat(),
             "trainingSamples": int(len(df)),
             "avgUplift": round(avg_uplift, 4),
+            "validationUplift": round(validation_uplift, 4),
+            "predictedValidationUplift": round(predicted_validation_uplift, 4),
+            "evaluationDelta": round(abs(predicted_validation_uplift - validation_uplift), 4),
+            "evaluationSamples": int(len(validation_indices)),
             "modelType": "mean_difference_fallback" if use_fallback else "linear_dml",
         }
         self.registry.setdefault("versions", []).append(entry)
@@ -155,9 +188,14 @@ class UpliftModel:
         self.registry["last_evaluation"] = {
             "status": "evaluated",
             "samples": int(len(df)),
-            "treatedSamples": int((treatment == 1).sum()),
-            "controlSamples": int((treatment == 0).sum()),
+            "trainingSamples": int(len(train_indices)),
+            "evaluationSamples": int(len(validation_indices)),
+            "treatedSamples": int((treatment_train == 1).sum()),
+            "controlSamples": int((treatment_train == 0).sum()),
             "avgUplift": round(avg_uplift, 4),
+            "validationUplift": round(validation_uplift, 4),
+            "predictedValidationUplift": round(predicted_validation_uplift, 4),
+            "evaluationDelta": round(abs(predicted_validation_uplift - validation_uplift), 4),
         }
         self._write_registry()
         return {
