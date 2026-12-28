@@ -22,7 +22,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test -- --runInBand ai-feedback/ai-feedback.processor.spec.ts ai-feedback/ai-feedback.service.spec.ts ai-assistant/ai-assistant.service.spec.ts
+      - run: npm test -- --runInBand ai-feedback/ai-feedback.processor.spec.ts ai-feedback/ai-feedback.service.spec.ts ai-assistant/ai-assistant.service.spec.ts ai-assistant/llm/openrouter-client.service.spec.ts
       - run: npx tsc --noEmit --incremental false -p tsconfig.build.json
 
   python-feedback-and-uplift-lifecycle:
