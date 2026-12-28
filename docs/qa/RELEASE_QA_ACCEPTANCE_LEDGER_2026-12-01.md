@@ -3285,7 +3285,7 @@ AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 rema
 **Implemented on feature branches:**
 - Backend feedback creation derives userId from JWT, stores outputId and modelVersion, and uses a unique output/user/feature key so retries update the same record.
 - The AI feedback processor sends single feedback at the top level and sends train_conversion arrays to /feedback/train_batch; image feedback uses the same top-level contract.
-- Python persists direct feedback events idempotently, merges them with the NestJS training batch, trains a feedback-label classifier from explicit user ratings, creates immutable candidates, records provenance/evaluation, reports feedback-score drift, and supports explicit promotion/rollback.
+- Python persists direct feedback events to a file-backed stream idempotently, merges them with the NestJS training batch, trains a feedback-label classifier from explicit user ratings, creates immutable candidates, records provenance/evaluation, reports feedback-score drift, and supports explicit promotion/rollback.
 - Python ai_uplift creates versioned candidates and supports promotion/rollback. ml_service reports only configured model/embedding versions.
 - Admin AI Ops exposes registry, drift, promotion and rollback; lifecycle mutations are Superadmin-only.
 - Mobile FeedbackWidget submits outputId and modelVersion only for personalized model-generated advice.
