@@ -23,6 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test -- --runInBand ai-feedback/ai-feedback.processor.spec.ts
+      - run: npx tsc --noEmit --incremental false -p tsconfig.build.json
 
   python-feedback-and-uplift-lifecycle:
     runs-on: ubuntu-latest
