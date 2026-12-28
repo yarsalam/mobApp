@@ -3302,3 +3302,25 @@ AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 rema
 - A deployed Superadmin rollback rehearsal has not been performed.
 
 **Disposition:** AI-007, AI-032 and AI-033 remain PARTIAL. Do not mark Package 8 COMPLETE until the outstanding runtime evidence is collected.
+
+
+## Package 8 — Feedback and Model Learning — bounded live closure (2026-12-28)
+
+**Disposition:** Package 8 delivery milestone CLOSED for the bounded operational scope demonstrated below. This entry does not grant model-quality approval or overall release approval. AI-033 is PASS limited to the Mobile feedback widget and traceable ingestion flow; AI-007 and AI-032 remain PARTIAL because evaluation data is insufficient and remaining lifecycle scope is not fully proven.
+
+**CI evidence**
+- Backend run `52325350539`: `backend-feedback-contract` and `python-feedback-and-uplift-lifecycle` SUCCESS.
+- Mobile run `52247052516`: `mobile-typecheck` SUCCESS.
+- Admin run `52298212900`: `admin-server-build` SUCCESS; Admin web typecheck had also passed locally.
+
+**Live deployment and data evidence**
+- Applied migration `20261228_package8_feedback_provenance.sql`; schema includes nullable `outputId`, `modelVersion`, and unique index `uq_ai_feedback_output_user_feature`.
+- Before rebuilding `ai_feedback`, backed up named volume `backend_feedback_models` to `.qa-backups/package8-live-deploy-14051007-201957/feedback-models-before-deploy.tar.gz`; SHA-256 `8172919e029a3a34cc06e35a476ba37b425a8bfbf843f07451c58f8d508bc7e0`.
+- Rebuilt/recreated only `ai_feedback` with `--no-deps`; health returned HTTP 200. Host and running-container `conversion_trainer.py` SHA-256 both equaled `dba1db92806503d6a5d79f8b7ca3ec8c3053fc6bb11d85b85935b175f266cfb1`. Runtime thresholds: minimum training samples 10, minimum evaluation total 50, minimum holdout 10. Active model remained `feedback-20261228115300-67752ef0`.
+- Live admin query returned 16 rows: 10 with both `outputId` and `modelVersion`, 6 legacy rows without complete provenance.
+- Live training request returned HTTP 201, job `feedback-batch-1798479883412`, submitted 16 records (IDs 4–19). Backend audit: IDs 10–19 `included_in_candidate`; IDs 4–9 `excluded_missing_provenance`.
+- Candidate `feedback-20261228174443-487911c1`: `trainingSamples=10`, `provenanceSamples=10`, `submittedSamples=16`, `conversionEvaluationStatus=insufficient_evaluation_samples`, `feedbackEvaluationStatus=insufficient_labeled_samples`, `promotionEligible=false`. Active model was not changed and candidate was not promoted.
+- Registry retains deployed rollback event from `feedback-20261228145418-f5c0dc53` to `feedback-20261228115300-67752ef0` at `2026-12-28T15:15:15.213655+00:00`.
+
+**Remaining limitation**
+The current trainer requires at least 50 provenance-complete records and 10 holdout samples for evaluation. Only 10 complete records are currently available. Continue collecting real feedback; rerun evaluation only after the threshold is met. Do not promote the current candidate. The verified rollback covers the AI Feedback model only; full Campaign Uplift and ml_service model lifecycle/persistence are not claimed as PASS. The 2026-12-28 product decision remains: no consent gate is required for feedback collection/training.
