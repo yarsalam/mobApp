@@ -18,6 +18,7 @@ REGISTRY_PATH = MODEL_PATH.replace(".pkl", "_registry.json")
 VERSIONS_DIR = MODEL_PATH.replace(".pkl", "_versions")
 EVENTS_PATH = MODEL_PATH.replace(".pkl", "_feedback_events.json")
 MIN_TRAIN_SAMPLES = 10
+MIN_EVALUATION_HOLDOUT_SAMPLES = 10
 DRIFT_THRESHOLD = float(os.getenv("FEEDBACK_DRIFT_THRESHOLD", "0.2"))
 
 CONVERSION_FEATURE_NAMES = [
@@ -202,44 +203,71 @@ class ConversionTrainer:
         conversions: Optional[List] = None,
         revenues: Optional[List] = None,
     ) -> Dict:
-        feedback_ids = [str(item["feedbackId"]) for item in feedbacks]
+        submitted_ids = [str(item["feedbackId"]) for item in feedbacks]
         batch_id = f"feedback-batch-{uuid.uuid4().hex[:12]}"
-        if len(feedbacks) < MIN_TRAIN_SAMPLES:
+        eligible = [
+            item for item in feedbacks
+            if isinstance(item.get("outputId"), str) and item["outputId"].strip()
+            and isinstance(item.get("modelVersion"), str) and item["modelVersion"].strip()
+        ]
+        eligible_ids = {str(item["feedbackId"]) for item in eligible}
+        record_results = [
+            {
+                "feedbackId": str(item["feedbackId"]),
+                "status": (
+                    "pending_minimum_provenance_samples"
+                    if str(item["feedbackId"]) in eligible_ids
+                    else "excluded_missing_provenance"
+                ),
+                "modelVersion": None,
+            }
+            for item in feedbacks
+        ]
+        if len(eligible) < MIN_TRAIN_SAMPLES:
             return {
                 "status": "skipped",
                 "batchId": batch_id,
-                "samples": len(feedbacks),
-                "trainingFeedbackIds": feedback_ids,
-                "recordResults": [
-                    {
-                        "feedbackId": feedback_id,
-                        "status": "not_trained_insufficient_samples",
-                        "modelVersion": None,
-                    }
-                    for feedback_id in feedback_ids
-                ],
-                "reason": f"need at least {MIN_TRAIN_SAMPLES} samples",
+                "samples": len(eligible),
+                "submittedSamples": len(feedbacks),
+                "provenanceSamples": len(eligible),
+                "trainingFeedbackIds": [str(item["feedbackId"]) for item in eligible],
+                "recordResults": record_results,
+                "reason": f"need at least {MIN_TRAIN_SAMPLES} provenance-complete samples",
                 "activeVersion": self.model_version,
             }
 
+        feedbacks = eligible
+        feedback_ids = [str(item["feedbackId"]) for item in feedbacks]
         conversion_labels = (
             np.asarray(conversions, dtype=int)
-            if conversions is not None
+            if conversions is not None and len(conversions) == len(submitted_ids)
             else np.asarray([1 if f.get("convertedToPurchase") else 0 for f in feedbacks])
         )
         if len(conversion_labels) != len(feedbacks):
-            raise ValueError("conversion labels must match feedback count")
+            raise ValueError("conversion labels must match provenance-complete feedback count")
 
         candidate_conversion = RandomForestClassifier(
             n_estimators=200, max_depth=10, random_state=42, class_weight="balanced"
         )
         X = self.extract_features(feedbacks)
-        stratify = conversion_labels if len(np.unique(conversion_labels)) > 1 else None
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, conversion_labels, test_size=0.2, random_state=42, stratify=stratify
-        )
-        candidate_conversion.fit(X_train, y_train)
-        conversion_score = self._evaluate(candidate_conversion, X_test, y_test)
+        conversion_score = None
+        conversion_evaluation_status = "insufficient_evaluation_samples"
+        if len(feedbacks) >= MIN_TRAIN_SAMPLES + MIN_EVALUATION_HOLDOUT_SAMPLES and len(np.unique(conversion_labels)) > 1:
+            try:
+                X_train, X_test, y_train, y_test = train_test_split(
+                    X, conversion_labels, test_size=0.2, random_state=42,
+                    stratify=conversion_labels,
+                )
+                if len(y_test) >= MIN_EVALUATION_HOLDOUT_SAMPLES and len(np.unique(y_test)) > 1:
+                    candidate_conversion.fit(X_train, y_train)
+                    conversion_score = self._evaluate(candidate_conversion, X_test, y_test)
+                    conversion_evaluation_status = "passed"
+                else:
+                    conversion_evaluation_status = "insufficient_holdout_class_coverage"
+            except ValueError:
+                conversion_evaluation_status = "insufficient_class_distribution"
+        else:
+            candidate_conversion.fit(X, conversion_labels)
 
         rating_rows = [
             item for item in feedbacks
@@ -248,24 +276,38 @@ class ConversionTrainer:
         ]
         candidate_feedback = self.feedback_model
         feedback_score = None
-        if len(rating_rows) >= MIN_TRAIN_SAMPLES:
+        feedback_evaluation_status = "insufficient_labeled_samples"
+        if len(rating_rows) >= MIN_TRAIN_SAMPLES + MIN_EVALUATION_HOLDOUT_SAMPLES:
             rating_labels = np.asarray([
                 1 if float((item.get("value") or {}).get("score", 0)) >= 0.5 else 0
                 for item in rating_rows
             ], dtype=int)
             if len(np.unique(rating_labels)) > 1:
                 feedback_X = self.extract_feedback_features(rating_rows)
-                fx_train, fx_test, fy_train, fy_test = train_test_split(
-                    feedback_X, rating_labels, test_size=0.2, random_state=42,
-                    stratify=rating_labels,
-                )
-                candidate_feedback = RandomForestClassifier(
-                    n_estimators=160, max_depth=8, random_state=43,
-                    class_weight="balanced",
-                )
-                candidate_feedback.fit(fx_train, fy_train)
-                feedback_score = self._evaluate(candidate_feedback, fx_test, fy_test)
+                try:
+                    fx_train, fx_test, fy_train, fy_test = train_test_split(
+                        feedback_X, rating_labels, test_size=0.2, random_state=43,
+                        stratify=rating_labels,
+                    )
+                    if len(fy_test) >= MIN_EVALUATION_HOLDOUT_SAMPLES and len(np.unique(fy_test)) > 1:
+                        candidate_feedback = RandomForestClassifier(
+                            n_estimators=160, max_depth=8, random_state=43,
+                            class_weight="balanced",
+                        )
+                        candidate_feedback.fit(fx_train, fy_train)
+                        feedback_score = self._evaluate(candidate_feedback, fx_test, fy_test)
+                        feedback_evaluation_status = "passed"
+                    else:
+                        feedback_evaluation_status = "insufficient_holdout_class_coverage"
+                except ValueError:
+                    feedback_evaluation_status = "insufficient_class_distribution"
+            else:
+                feedback_evaluation_status = "single_class_labels"
 
+        promotion_eligible = (
+            conversion_evaluation_status == "passed"
+            and feedback_evaluation_status == "passed"
+        )
         self.phase = 1 if len(feedbacks) < 5000 else (2 if len(feedbacks) < 20000 else 3)
         version = f"feedback-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:8]}"
         os.makedirs(VERSIONS_DIR, exist_ok=True)
@@ -278,16 +320,22 @@ class ConversionTrainer:
         }
         joblib.dump(bundle, artifact_path)
 
-        provenance_count = sum(
-            1 for item in feedbacks if item.get("outputId") and item.get("modelVersion")
-        )
+        provenance_count = len(feedbacks)
         record_results = [
             {
-                "feedbackId": feedback_id,
+                "feedbackId": str(item["feedbackId"]),
                 "status": "included_in_candidate",
                 "modelVersion": version,
             }
-            for feedback_id in feedback_ids
+            for item in feedbacks
+        ] + [
+            {
+                "feedbackId": str(item["feedbackId"]),
+                "status": "excluded_missing_provenance",
+                "modelVersion": None,
+            }
+            for item in submitted_rows
+            if str(item["feedbackId"]) not in eligible_ids
         ]
         entry = {
             "version": version,
@@ -295,12 +343,22 @@ class ConversionTrainer:
             "createdAt": datetime.now(timezone.utc).isoformat(),
             "batchId": batch_id,
             "trainingSamples": len(feedbacks),
+            "submittedSamples": len(submitted_ids),
             "trainingFeedbackIds": feedback_ids,
             "recordResults": record_results,
             "provenanceSamples": provenance_count,
-            "conversionEvaluation": round(conversion_score, 4),
+            "conversionEvaluation": round(conversion_score, 4) if conversion_score is not None else None,
+            "conversionEvaluationStatus": conversion_evaluation_status,
             "feedbackEvaluation": round(feedback_score, 4) if feedback_score is not None else None,
+            "feedbackEvaluationStatus": feedback_evaluation_status,
             "feedbackLabelSamples": len(rating_rows),
+            "promotionEligible": promotion_eligible,
+            "promotionBlockedReasons": [
+                reason for reason, passed in [
+                    (f"conversion evaluation: {conversion_evaluation_status}", conversion_evaluation_status == "passed"),
+                    (f"feedback evaluation: {feedback_evaluation_status}", feedback_evaluation_status == "passed"),
+                ] if not passed
+            ],
             "source": "ai_feedback",
         }
         self.registry.setdefault("versions", []).append(entry)
@@ -316,15 +374,22 @@ class ConversionTrainer:
             "recordResults": record_results,
             "provenanceSamples": provenance_count,
             "conversionEvaluation": entry["conversionEvaluation"],
+            "conversionEvaluationStatus": conversion_evaluation_status,
             "feedbackEvaluation": entry["feedbackEvaluation"],
+            "feedbackEvaluationStatus": feedback_evaluation_status,
+            "promotionEligible": promotion_eligible,
+            "promotionBlockedReasons": entry["promotionBlockedReasons"],
             "activeVersion": self.model_version,
-            "promotionRequired": True,
+            "promotionRequired": promotion_eligible,
         }
 
     def promote(self, version: str) -> Dict:
         entry = next((v for v in self.registry.get("versions", []) if v.get("version") == version), None)
         if not entry or entry.get("status") != "candidate":
             raise ValueError("Candidate model version not found")
+        if not entry.get("promotionEligible"):
+            reasons = ", ".join(entry.get("promotionBlockedReasons") or ["evaluation incomplete"])
+            raise ValueError(f"Candidate promotion blocked: {reasons}")
         artifact = os.path.join(VERSIONS_DIR, f"{version}.pkl")
         bundle = joblib.load(artifact)
         previous = self.model_version
