@@ -88,6 +88,30 @@ export class FeedbackController {
     }
   }
 
+  @Get('model/registry')
+  async getModelRegistry() {
+    const { data } = await firstValueFrom(
+      this.http.get(`${this.aiFeedbackUrl}/feedback/model/registry`),
+    );
+    return data;
+  }
+
+  @Post('model/promote')
+  async promoteModel(@Body() body: { version: string }) {
+    const { data } = await firstValueFrom(
+      this.http.post(`${this.aiFeedbackUrl}/feedback/model/promote`, body),
+    );
+    return data;
+  }
+
+  @Post('model/rollback')
+  async rollbackModel() {
+    const { data } = await firstValueFrom(
+      this.http.post(`${this.aiFeedbackUrl}/feedback/model/rollback`, {}),
+    );
+    return data;
+  }
+
   @Get('list')
   async list(@Query('limit') limit = 100) {
     // فرض وجود endpoint بازخوردها در بک‌اند اصلی
