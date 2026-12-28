@@ -3283,15 +3283,15 @@ AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 rema
 **Product decision:** Consent is not required to submit feedback or use these feedback records for training. This supersedes earlier consent-gate wording for AI-007/AI-033. No consent field or consent filter is introduced.
 
 **Implemented on feature branches:**
-- Backend feedback creation derives userId from JWT, stores outputId and modelVersion, and uses a unique output/user/feature key so retries update the same record.
+- Backend feedback creation derives userId from JWT, stores outputId and the exact selected provider/modelVersion, and uses a unique output/user/feature key so retries update the same record.
 - The AI feedback processor sends single feedback at the top level and sends train_conversion arrays to /feedback/train_batch; image feedback uses the same top-level contract.
 - Python persists direct feedback events to a file-backed stream idempotently, merges them with the NestJS training batch, trains a feedback-label classifier from explicit user ratings, creates immutable candidates, records provenance/evaluation, reports feedback-score drift, and supports explicit promotion/rollback.
 - Python ai_uplift creates versioned candidates and supports promotion/rollback. ml_service reports only configured model/embedding versions.
 - Admin AI Ops exposes registry, drift, promotion and rollback; lifecycle mutations are Superadmin-only.
-- Mobile FeedbackWidget submits outputId and modelVersion only for personalized model-generated advice.
+- Mobile FeedbackWidget submits outputId and the exact provider/modelVersion only for personalized model-generated advice.
 
 **CI evidence:**
-- Backend yarsalam/mobApp branch feat/package-8-feedback-model-learning-20261228, tested code commit 2d30e806f1246164f95b80aa6ed5de09348f01ca; subsequent commits on this branch only update QA documentation: workflow run 52247857056 succeeded; 2 Jest suites/4 tests, 6 Python lifecycle/API tests, and tsc --noEmit --incremental false -p tsconfig.build.json passed.
+- Backend yarsalam/mobApp branch feat/package-8-feedback-model-learning-20261228, tested code commit 1712e7c9eeee85a359f20d6f41ce1194a3150e32; subsequent commits on this branch only update QA documentation: workflow run 52248398872 succeeded; 4 Jest suites/27 tests, 6 Python lifecycle/API tests, and tsc --noEmit --incremental false -p tsconfig.build.json passed.
 - Mobile yarsalam/mobile branch feat/package-8-feedback-model-learning-20261228, head 26ea3fe92e8f16ac370d2a3e63cc322e9a7288ef: workflow run 52247052516 succeeded; npx tsc --noEmit passed.
 - Admin yarsalam/admin-panel branch feat/package-8-feedback-model-learning-20261228, head 2561cdfd671d1a2d00ceb09e777578501463c058: workflow run 52247841979 succeeded; server build and web typecheck passed.
 
