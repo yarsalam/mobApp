@@ -62,8 +62,8 @@ async def train_batch(feedbacks: List[FeedbackRequest]):
             item.model_dump() if hasattr(item, "model_dump") else item.dict()
             for item in feedbacks
         ]
-        # Include direct feedback events (including image-quality feedback);
-        # the database row wins on duplicate IDs.
+        # Train only on the authoritative rows submitted by NestJS from MySQL.
+        # The append-only event stream is intentionally excluded from this batch.
         rows = trainer.merge_training_records(submitted_rows)
         conversions = [1 if item.get("convertedToPurchase") else 0 for item in rows]
         result = trainer.train(rows, conversions)
