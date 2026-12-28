@@ -71,6 +71,13 @@ class FeedbackApiLifecycleTests(unittest.TestCase):
         first_candidate = batch.json()
         self.assertEqual(first_candidate["status"], "candidate_created")
         self.assertEqual(first_candidate["provenanceSamples"], 20)
+        self.assertEqual(first_candidate["trainingFeedbackIds"], [row["feedbackId"] for row in first_rows])
+        self.assertEqual(len(first_candidate["recordResults"]), 20)
+        self.assertTrue(all(
+            item["status"] == "included_in_candidate"
+            and item["modelVersion"] == first_candidate["version"]
+            for item in first_candidate["recordResults"]
+        ))
 
         promoted_first = self.client.post(
             "/feedback/model/promote",
