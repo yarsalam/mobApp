@@ -24,23 +24,20 @@ export class AiFeedbackService {
   ) {}
 
   async create(dto: CreateAiFeedbackDto) {
-    let saved: AiFeedback | null = null;
+    let saved: AiFeedback;
+    const existing = dto.outputId
+      ? await this.repo.findOne({
+          where: {
+            outputId: dto.outputId,
+            userId: dto.userId,
+            feature: dto.feature,
+          },
+        })
+      : null;
 
-    // One rating per authenticated user/output/feature. Repeated submissions
-    // update the same record, making mobile retries idempotent.
-    if (dto.outputId) {
-      saved = await this.repo.findOne({
-        where: {
-          outputId: dto.outputId,
-          userId: dto.userId,
-          feature: dto.feature,
-        },
-      });
-    }
-
-    if (saved) {
-      Object.assign(saved, dto);
-      saved = await this.repo.save(saved);
+    if (existing) {
+      Object.assign(existing, dto);
+      saved = await this.repo.save(existing);
     } else {
       try {
         saved = await this.repo.save(this.repo.create(dto));
@@ -48,16 +45,16 @@ export class AiFeedbackService {
         const driverError = (error as { driverError?: { code?: string } })
           ?.driverError;
         if (!dto.outputId || driverError?.code !== 'ER_DUP_ENTRY') throw error;
-        saved = await this.repo.findOne({
+        const raced = await this.repo.findOne({
           where: {
             outputId: dto.outputId,
             userId: dto.userId,
             feature: dto.feature,
           },
         });
-        if (!saved) throw error;
-        Object.assign(saved, dto);
-        saved = await this.repo.save(saved);
+        if (!raced) throw error;
+        Object.assign(raced, dto);
+        saved = await this.repo.save(raced);
       }
     }
 
@@ -66,10 +63,11 @@ export class AiFeedbackService {
         jobId: `feedback-${saved.id}`,
         attempts: 3,
       }),
-      this.conversionQueue.add('analyze_conversion', {
-        feedbackId: saved.id,
-        userId: dto.userId,
-      }, { jobId: `conversion-${saved.id}` }),
+      this.conversionQueue.add(
+        'analyze_conversion',
+        { feedbackId: saved.id, userId: dto.userId },
+        { jobId: `conversion-${saved.id}` },
+      ),
       this.userEventService.log({
         userId: dto.userId,
         type: EventType.AI_FEEDBACK_SUBMITTED,
