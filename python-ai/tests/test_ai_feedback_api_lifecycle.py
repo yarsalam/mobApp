@@ -74,6 +74,8 @@ class FeedbackApiLifecycleTests(unittest.TestCase):
         self.assertTrue(first_candidate["promotionEligible"])
         self.assertEqual(first_candidate["conversionEvaluationStatus"], "passed")
         self.assertEqual(first_candidate["feedbackEvaluationStatus"], "passed")
+        self.assertGreaterEqual(first_candidate["conversionEvaluationSamples"], 10)
+        self.assertGreaterEqual(first_candidate["feedbackEvaluationSamples"], 10)
         self.assertEqual(first_candidate["trainingFeedbackIds"], [row["feedbackId"] for row in first_rows])
         self.assertEqual(len(first_candidate["recordResults"]), 60)
         self.assertTrue(all(
