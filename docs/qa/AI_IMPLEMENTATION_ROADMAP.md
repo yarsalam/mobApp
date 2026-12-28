@@ -1142,7 +1142,7 @@ The Acceptance Ledger is the detailed evidence source. The Coverage Matrix and A
 
 ## Package 8 implementation checkpoint — 2026-12-28
 
-- AI-007: NestJS queue contracts distinguish single feedback from train_conversion batches; feedback is idempotently stored with output/model provenance and sent into a durable Python feedback stream and batch learner. Explicit ratings train a feedback-label model as well as being available to the conversion learner.
+- AI-007: NestJS queue contracts distinguish single feedback from train_conversion batches; feedback is idempotently stored with output/model provenance and sent into a file-backed Python feedback event stream and batch learner. Explicit ratings train a feedback-label model as well as being available to the conversion learner.
 - AI-032: AI Feedback and Campaign Uplift models create immutable versioned candidates, expose registry/evaluation metadata, require explicit Superadmin promotion, and support rollback. Feedback-score drift is surfaced through AI Ops. ml_service reports only configured model/embedding version metadata.
 - AI-033: the mobile advice widget submits ratings only for personalized model-generated advice and includes outputId and modelVersion; Backend derives user identity from JWT.
 - Product decision: no consent is required to submit or use these feedback records for training. No consent gate or consent field was added.
