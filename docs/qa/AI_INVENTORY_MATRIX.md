@@ -836,3 +836,7 @@ AI-007, AI-032 and AI-033 remain PARTIAL. Backend queue/Python contracts, feedba
 ## Package 8 — bounded operational closure (2026-12-28)
 
 Package 8 delivery work is closed for the verified operational scope. Live evidence: 16 DB feedback rows submitted to training; 10 records with both outputId and modelVersion were included in candidate `feedback-20261228174443-487911c1`; 6 legacy rows (IDs 4–9) were explicitly excluded for missing provenance. Candidate evaluation reported `insufficient_evaluation_samples` and `insufficient_labeled_samples`, `promotionEligible=false`; active model remained `feedback-20261228115300-67752ef0`. Deployed rollback event from `feedback-20261228145418-f5c0dc53` to the active version is present in registry. The 50-provenance-sample evaluation threshold is not met; no model-quality PASS or promotion is claimed. AI-007 and AI-032 remain PARTIAL; AI-033 is PASS limited to the feedback widget and traceable ingestion flow.
+
+## Package 8 — final disposition (2026-12-28)
+
+**Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
