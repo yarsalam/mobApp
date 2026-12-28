@@ -8,8 +8,11 @@ export class AiFeedbackProcessor extends WorkerHost {
   private readonly logger = new Logger(AiFeedbackProcessor.name);
 
   async process(job: Job<any, any, string>): Promise<any> {
-    const baseUrl = process.env.PYTHON_AI_URL?.replace(/\/$/, '');
-    if (!baseUrl) throw new Error('PYTHON_AI_URL is not configured');
+    const baseUrl = (process.env.AI_FEEDBACK_URL ?? process.env.PYTHON_AI_URL)
+      ?.replace(/\/$/, '');
+    if (!baseUrl) {
+      throw new Error('AI_FEEDBACK_URL (or legacy PYTHON_AI_URL) is not configured');
+    }
 
     try {
       if (job.name === 'train_conversion') {
@@ -23,8 +26,13 @@ export class AiFeedbackProcessor extends WorkerHost {
           { timeout: 30000 },
         );
         this.logger.log(
-          `Submitted ${feedbacks.length} feedback records for batch training: ${res.status}`,
+          `Submitted ${feedbacks.length} authoritative DB feedback records for batch training: ${res.status}`,
         );
+        if (Array.isArray(res.data?.recordResults)) {
+          this.logger.log(
+            `Feedback batch record audit: ${JSON.stringify(res.data.recordResults)}`,
+          );
+        }
         return res.data;
       }
 
