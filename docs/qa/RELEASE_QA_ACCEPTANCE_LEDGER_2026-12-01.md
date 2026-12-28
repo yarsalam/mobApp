@@ -3291,7 +3291,7 @@ AI-001 remains OPEN; AI-004 remains OPEN; AI-035 remains PARTIAL. Package 1 rema
 - Mobile FeedbackWidget submits outputId and modelVersion only for personalized model-generated advice.
 
 **CI evidence:**
-- Backend yarsalam/mobApp branch feat/package-8-feedback-model-learning-20261228, tested code commit 2d30e806f1246164f95b80aa6ed5de09348f01ca (latest branch HEAD c730dba60e42db288d90790d2c1791f4478c7d4d contains documentation-only commits after the tested code): workflow run 52247857056 succeeded; 2 Jest suites/4 tests, 6 Python lifecycle/API tests, and tsc --noEmit --incremental false -p tsconfig.build.json passed.
+- Backend yarsalam/mobApp branch feat/package-8-feedback-model-learning-20261228, tested code commit 2d30e806f1246164f95b80aa6ed5de09348f01ca; subsequent commits on this branch only update QA documentation: workflow run 52247857056 succeeded; 2 Jest suites/4 tests, 6 Python lifecycle/API tests, and tsc --noEmit --incremental false -p tsconfig.build.json passed.
 - Mobile yarsalam/mobile branch feat/package-8-feedback-model-learning-20261228, head 26ea3fe92e8f16ac370d2a3e63cc322e9a7288ef: workflow run 52247052516 succeeded; npx tsc --noEmit passed.
 - Admin yarsalam/admin-panel branch feat/package-8-feedback-model-learning-20261228, head 2561cdfd671d1a2d00ceb09e777578501463c058: workflow run 52247841979 succeeded; server build and web typecheck passed.
 
