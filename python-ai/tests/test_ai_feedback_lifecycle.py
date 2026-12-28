@@ -86,7 +86,8 @@ class FeedbackTrainingLifecycleTests(unittest.TestCase):
 
         rows = [
             {"feedbackId": f"small-{index}", "userId": index + 1,
-             "feature": "assistant", "value": {"score": index % 2}}
+             "feature": "assistant", "value": {"score": index % 2},
+             "outputId": f"output-{index}", "modelVersion": "assistant-v1"}
             for index in range(3)
         ]
         result = self.trainer.train(rows)
@@ -94,8 +95,9 @@ class FeedbackTrainingLifecycleTests(unittest.TestCase):
         self.assertEqual(result["trainingFeedbackIds"], ["small-0", "small-1", "small-2"])
         self.assertEqual(
             [item["status"] for item in result["recordResults"]],
-            ["not_trained_insufficient_samples"] * 3,
+            ["pending_minimum_provenance_samples"] * 3,
         )
+
 
     def test_feedback_score_drift_is_reported(self):
         for index in range(10):
@@ -116,9 +118,57 @@ class FeedbackTrainingLifecycleTests(unittest.TestCase):
         self.assertTrue(self.trainer.drift["available"])
         self.assertTrue(self.trainer.drift["detected"])
 
+
+    def test_incomplete_provenance_is_excluded_and_reported_per_record(self):
+        rows = []
+        for index in range(12):
+            row = {
+                "feedbackId": f"provenance-{index}",
+                "userId": index + 1,
+                "feature": "assistant",
+                "feedbackType": "user_rating",
+                "value": {"score": index % 2},
+                "convertedToPurchase": index % 2 == 1,
+            }
+            if index < 4:
+                row.update({"outputId": f"output-{index}", "modelVersion": "assistant-v1"})
+            rows.append(row)
+
+        result = self.trainer.train(rows)
+        self.assertEqual(result["status"], "skipped")
+        self.assertEqual(result["provenanceSamples"], 4)
+        self.assertEqual(result["trainingFeedbackIds"], [f"provenance-{i}" for i in range(4)])
+        self.assertEqual(
+            [row["status"] for row in result["recordResults"]],
+            ["pending_minimum_provenance_samples"] * 4
+            + ["excluded_missing_provenance"] * 8,
+        )
+
+    def test_candidate_with_unreliable_holdout_cannot_be_promoted(self):
+        rows = []
+        for index in range(20):
+            rows.append({
+                "feedbackId": f"small-eval-{index}",
+                "userId": index + 1,
+                "feature": "assistant",
+                "feedbackType": "user_rating",
+                "value": {"score": index % 2},
+                "outputId": f"output-small-{index}",
+                "modelVersion": "assistant-v1",
+                "convertedToPurchase": index % 2 == 1,
+                "createdAt": "2026-12-28T10:00:00+00:00",
+            })
+        candidate = self.trainer.train(rows)
+        self.assertEqual(candidate["status"], "candidate_created")
+        self.assertFalse(candidate["promotionEligible"])
+        self.assertIsNone(candidate["conversionEvaluation"])
+        self.assertEqual(candidate["conversionEvaluationStatus"], "insufficient_evaluation_samples")
+        with self.assertRaisesRegex(ValueError, "promotion blocked"):
+            self.trainer.promote(candidate["version"])
+
     def test_feedback_batch_creates_candidate_then_promote_and_rollback(self):
         rows = []
-        for index in range(30):
+        for index in range(60):
             rows.append({
                 "feedbackId": f"fb-{index}",
                 "userId": index + 1,
@@ -137,9 +187,12 @@ class FeedbackTrainingLifecycleTests(unittest.TestCase):
 
         first = self.trainer.train(rows)
         self.assertEqual(first["status"], "candidate_created")
-        self.assertEqual(first["provenanceSamples"], 30)
+        self.assertEqual(first["provenanceSamples"], 60)
+        self.assertTrue(first["promotionEligible"])
+        self.assertEqual(first["conversionEvaluationStatus"], "passed")
+        self.assertEqual(first["feedbackEvaluationStatus"], "passed")
         self.assertEqual(first["trainingFeedbackIds"], [f"fb-{index}" for index in range(30)])
-        self.assertEqual(len(first["recordResults"]), 30)
+        self.assertEqual(len(first["recordResults"]), 60)
         self.assertTrue(all(item["status"] == "included_in_candidate" for item in first["recordResults"]))
         self.assertTrue(all(item["modelVersion"] == first["version"] for item in first["recordResults"]))
         self.assertTrue(first["promotionRequired"])
