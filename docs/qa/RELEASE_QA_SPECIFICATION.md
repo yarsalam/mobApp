@@ -2208,4 +2208,13 @@ This record documents completion of the current implementation and CI batch only
 - AI-032 Feedback/Uplift candidate version registries, evaluation metadata, explicit Superadmin promotion, feedback-score drift reporting, and rollback endpoints are implemented; Admin AI Ops displays registry and drift state.
 - AI-033 mobile feedback is linked to the exact personalized advice output and model version. Backend derives the submitting user from JWT.
 - Product decision: no consent is required for collecting or using these feedback records for training. Do not introduce a consent gate.
+
+## Package 8 live runtime checkpoint — 2026-12-28
+
+- The provenance migration is applied in the live database.
+- Live Admin API returned 16 records: 10 provenance-complete records (IDs 10–19) and six legacy records without provenance (IDs 4–9).
+- Live training batch candidate `feedback-20261228174443-487911c1` audited each record: IDs 10–19 `included_in_candidate`; IDs 4–9 `excluded_missing_provenance`.
+- The candidate is not promotion-eligible: conversion evaluation is `insufficient_evaluation_samples`, feedback evaluation is `insufficient_labeled_samples`. No promotion was attempted.
+- A live AI Feedback rollback rehearsal is recorded in the registry.
+- Disposition: PARTIAL pending a candidate that passes both evaluation gates. Ingestion, record-level provenance handling, promotion blocking and rollback are evidenced; a valid model evaluation is not.
 - Status: PARTIAL until the manual DB migration and deployed end-to-end runtime/persistence/rollback evidence are completed. Branch CI alone is not release acceptance.
