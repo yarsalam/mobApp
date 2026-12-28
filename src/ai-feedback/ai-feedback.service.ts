@@ -23,7 +23,7 @@ export class AiFeedbackService {
     @InjectQueue('conversion-analysis') private conversionQueue: Queue,
   ) {}
 
-  async create(dto: CreateAiFeedbackDto) {
+  async create(dto: CreateAiFeedbackDto & { userId: number }) {
     let saved: AiFeedback;
     const existing = dto.outputId
       ? await this.repo.findOne({
