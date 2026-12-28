@@ -2222,3 +2222,7 @@ The Package 8 delivery milestone is closed for the bounded operational scope bel
 - No promotion is authorized by this evidence. A candidate with insufficient evaluation must remain unpromoted. Consent is not required for this feedback flow per the 2026-12-28 product decision.
 
 This bounded closure records completed delivery work while preserving the explicit unresolved QA statuses; it does not mark AI-007/AI-032 or the overall release as PASS.
+
+## Package 8 — final disposition (2026-12-28)
+
+**Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
