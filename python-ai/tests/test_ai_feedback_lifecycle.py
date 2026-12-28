@@ -51,22 +51,51 @@ class FeedbackTrainingLifecycleTests(unittest.TestCase):
         self.assertEqual(len(self.trainer.feedback_events), 1)
         self.assertEqual(self.trainer.feedback_events[0]["outputId"], "advice-output-1")
 
-    def test_batch_training_input_includes_directly_ingested_feedback(self):
+    def test_batch_training_uses_only_submitted_database_rows(self):
         self.trainer.ingest_feedback({
-            "feedbackId": "image-9",
-            "userId": 9,
-            "feature": "image",
-            "feedbackType": "implicit",
+            "feedbackId": "synthetic-test-event",
+            "userId": 99999999,
+            "feature": "package8_live_test",
+            "feedbackType": "user_rating",
+            "source": "package8_live_test",
             "value": {"score": 0.8},
         })
-        rows = self.trainer.merge_training_records([{
-            "feedbackId": "db-10",
-            "userId": 10,
-            "feature": "assistant",
-            "feedbackType": "user_rating",
-            "value": {"score": 1},
-        }])
-        self.assertEqual({row["feedbackId"] for row in rows}, {"image-9", "db-10"})
+        rows = self.trainer.merge_training_records([
+            {
+                "feedbackId": "db-10",
+                "userId": 10,
+                "feature": "assistant",
+                "feedbackType": "user_rating",
+                "value": {"score": 1},
+            },
+            {
+                "feedbackId": "db-10",
+                "userId": 10,
+                "feature": "assistant",
+                "feedbackType": "user_rating",
+                "value": {"score": 0},
+            },
+        ])
+        self.assertEqual([row["feedbackId"] for row in rows], ["db-10"])
+        self.assertEqual(rows[0]["value"]["score"], 0)
+        self.assertEqual(len(self.trainer.feedback_events), 1)
+
+    def test_batch_requires_feedback_ids_and_reports_insufficient_rows_per_record(self):
+        with self.assertRaisesRegex(ValueError, "feedbackId"):
+            self.trainer.merge_training_records([{"userId": 1, "feature": "assistant"}])
+
+        rows = [
+            {"feedbackId": f"small-{index}", "userId": index + 1,
+             "feature": "assistant", "value": {"score": index % 2}}
+            for index in range(3)
+        ]
+        result = self.trainer.train(rows)
+        self.assertEqual(result["status"], "skipped")
+        self.assertEqual(result["trainingFeedbackIds"], ["small-0", "small-1", "small-2"])
+        self.assertEqual(
+            [item["status"] for item in result["recordResults"]],
+            ["not_trained_insufficient_samples"] * 3,
+        )
 
     def test_feedback_score_drift_is_reported(self):
         for index in range(10):
@@ -109,6 +138,10 @@ class FeedbackTrainingLifecycleTests(unittest.TestCase):
         first = self.trainer.train(rows)
         self.assertEqual(first["status"], "candidate_created")
         self.assertEqual(first["provenanceSamples"], 30)
+        self.assertEqual(first["trainingFeedbackIds"], [f"fb-{index}" for index in range(30)])
+        self.assertEqual(len(first["recordResults"]), 30)
+        self.assertTrue(all(item["status"] == "included_in_candidate" for item in first["recordResults"]))
+        self.assertTrue(all(item["modelVersion"] == first["version"] for item in first["recordResults"]))
         self.assertTrue(first["promotionRequired"])
         first_version = first["version"]
         self.assertIsNone(self.trainer.model_version)
