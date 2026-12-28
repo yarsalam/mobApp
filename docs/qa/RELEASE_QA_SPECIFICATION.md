@@ -2200,3 +2200,12 @@ This record documents completion of the current implementation and CI batch only
 - **Package 7: COMPLETE / PASS.** This closes Package 7 only; it does not declare Release-1 or Full Acceptance for the entire product.
 - Test counts above are reported by their executed batches and are not represented as a deduplicated unique-test total. Previously completed E2E/worker evidence is explicitly identified as product-owner-confirmed historical evidence, not as a test rerun in this update.
 - No additional acceptance criteria were introduced. Existing historical audit records remain intact for traceability.
+
+
+## Package 8 — Feedback and Model Learning implementation checkpoint (2026-12-28)
+
+- AI-007 feedback ingestion, queue contract and batch-training paths are implemented with output/model provenance, idempotent storage, and a Python feedback-label training model. The scheduled batch includes durable directly-ingested feedback events.
+- AI-032 Feedback/Uplift candidate version registries, evaluation metadata, explicit Superadmin promotion, feedback-score drift reporting, and rollback endpoints are implemented; Admin AI Ops displays registry and drift state.
+- AI-033 mobile feedback is linked to the exact personalized advice output and model version. Backend derives the submitting user from JWT.
+- Product decision: no consent is required for collecting or using these feedback records for training. Do not introduce a consent gate.
+- Status: PARTIAL until the manual DB migration and deployed end-to-end runtime/persistence/rollback evidence are completed. Branch CI alone is not release acceptance.
