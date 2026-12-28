@@ -129,10 +129,26 @@ export class AiFeedbackService {
       revenue: f.user?.payments?.reduce((sum, p) => sum + p.amount, 0) || 0,
     }));
 
-    await this.feedbackQueue.add('train_conversion', {
-      feedbacks: trainingData,
-      timestamp: new Date(),
-    });
+    if (trainingData.length === 0) {
+      return { status: 'skipped', submittedRecords: 0, reason: 'no feedback in the last 30 days' };
+    }
+
+    const jobId = `feedback-batch-${Date.now()}`;
+    const job = await this.feedbackQueue.add(
+      'train_conversion',
+      {
+        feedbacks: trainingData,
+        timestamp: new Date(),
+      },
+      { jobId },
+    );
+
+    return {
+      status: 'queued',
+      jobId: String(job.id ?? jobId),
+      submittedRecords: trainingData.length,
+      feedbackIds: trainingData.map((item) => item.feedbackId),
+    };
   }
 
   async findRecentForAdmin(limit = 50) {
