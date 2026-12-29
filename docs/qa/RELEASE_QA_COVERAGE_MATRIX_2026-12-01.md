@@ -1638,3 +1638,11 @@ CI evidence: Backend workflow run 52248398872 (2 Jest suites/4 tests, 6 Python t
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+
+## Package 10 — AI ticket support coverage
+- [ ] Safe technical/account LLM response is delivered and persisted as an AI ticket message.
+- [ ] Billing/payment and report/complaint cases are escalated to human review.
+- [ ] Provider outage or missing credentials never triggers a canned AI reply.
+- [ ] Human-assigned tickets are not overwritten; AI does not resolve tickets.
+- Status: OPEN pending CI and live app verification.
