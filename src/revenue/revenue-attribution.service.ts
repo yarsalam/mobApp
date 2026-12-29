@@ -64,8 +64,6 @@ export class RevenueAttributionService {
     @InjectRepository(Payment)
     private readonly paymentRepo: Repository<Payment>,
 
-    @InjectRepository(SEOActivity)
-    private readonly seoActivityRepo: Repository<SEOActivity>,
 
     @InjectRepository(PartitionedEvent)
     private readonly eventRepo: Repository<PartitionedEvent>,
@@ -175,58 +173,6 @@ export class RevenueAttributionService {
     return result;
   }
 
-  private async getCACForSource(source: string, days: number): Promise<number> {
-    const platformBySource: Partial<Record<string, ActivityPlatform>> = {
-      instagram: ActivityPlatform.INSTAGRAM,
-      telegram: ActivityPlatform.TELEGRAM,
-      google: ActivityPlatform.GOOGLE_ADS,
-      google_ads: ActivityPlatform.GOOGLE_ADS,
-      linkedin: ActivityPlatform.LINKEDIN,
-      medium: ActivityPlatform.MEDIUM,
-      quora: ActivityPlatform.QUORA,
-    };
-
-    const platform = platformBySource[source];
-
-    // برای منابعی که نگاشت مشخص ندارند، CAC ساختگی تولید نکن.
-    if (!platform) {
-      return 0;
-    }
-
-    const now = new Date();
-    const since = new Date(now.getTime() - days * 86_400_000);
-
-    const [activities, userCount] = await Promise.all([
-      this.seoActivityRepo.find({
-        where: {
-          performedAt: Between(since, now),
-          platform,
-        },
-      }),
-
-      this.userRepo
-        .createQueryBuilder('user')
-        .where('user.createdAt >= :since', { since })
-        .andWhere('user.createdAt <= :now', { now })
-        .andWhere(
-          `(
-          user.acquisitionSource = :source
-          OR JSON_UNQUOTE(
-            JSON_EXTRACT(user.metadata, '$.acquisitionSource')
-          ) = :source
-        )`,
-          { source },
-        )
-        .getCount(),
-    ]);
-
-    const totalCost = activities.reduce(
-      (sum, activity) => sum + Number(activity.cost || 0),
-      0,
-    );
-
-    return userCount > 0 ? totalCost / userCount : 0;
-  }
 
   async adjustSourceWeight(source: string, reward: number): Promise<void> {
     if (!Number.isFinite(reward)) {
