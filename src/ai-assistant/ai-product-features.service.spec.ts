@@ -273,3 +273,23 @@ describe('AiProductFeaturesService — AI-023 self profile analysis', () => {
     await expect(h.service.analyzeOwnProfile(1)).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });
+describe('AiProductFeaturesService — AI-027 profile completeness guidance', () => {
+  it('returns optional guidance using only non-sensitive profile sections', async () => {
+    const h = createHarness({
+      profiles: { 1: { id: 1, status: 'active', aboutme: 'معرفی من', hobbies_self: [], values_self: ['صداقت'], partner_about: '' } },
+    });
+    const result = await h.service.getProfileCompletenessGuidance(1);
+    expect(result.status).toBe('optional_gaps');
+    expect(result.completedSections).toEqual(['معرفی کوتاه', 'ارزش‌ها']);
+    expect(result.optionalSuggestions.map((item: any) => item.field)).toEqual(['hobbies_self', 'partner_about']);
+    expect(result.note).toContain('هیچ بخش خصوصی یا حساس');
+    expect(h.openRouter.askStrict).not.toHaveBeenCalled();
+  });
+
+  it('does not penalize empty private or sensitive fields because they are outside the rubric', async () => {
+    const h = createHarness({ profiles: { 1: { id: 1, status: 'active', aboutme: 'معرفی', hobbies_self: ['کتاب'], values_self: ['صداقت'], partner_about: 'رابطه محترمانه' } } });
+    const result = await h.service.getProfileCompletenessGuidance(1);
+    expect(result.status).toBe('complete');
+    expect(result.optionalSuggestions).toEqual([]);
+  });
+});

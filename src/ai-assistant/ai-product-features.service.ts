@@ -66,6 +66,30 @@ export class AiProductFeaturesService {
     };
   }
 
+  async getProfileCompletenessGuidance(userId: number) {
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      throw new BadRequestException('Invalid authenticated user');
+    }
+    const user = await this.users.findOne({
+      where: { id: userId, status: 'active' },
+      select: ['id', 'aboutme', 'hobbies_self', 'values_self', 'partner_about'],
+    });
+    if (!user) throw new NotFoundException('Profile not found');
+    const sections = [
+      { field: 'aboutme', label: 'معرفی کوتاه', filled: typeof user.aboutme === 'string' && user.aboutme.trim().length > 0, suggestion: 'یک معرفی کوتاه و واقعی درباره علایق یا سبک زندگی دلخواهتان بنویسید.' },
+      { field: 'hobbies_self', label: 'علایق', filled: Array.isArray(user.hobbies_self) && user.hobbies_self.length > 0, suggestion: 'چند علاقه یا فعالیتی را اضافه کنید که دوست دارید درباره‌شان گفتگو کنید.' },
+      { field: 'values_self', label: 'ارزش‌ها', filled: Array.isArray(user.values_self) && user.values_self.length > 0, suggestion: 'در صورت تمایل، ارزش‌هایی را که برایتان مهم‌اند مشخص کنید.' },
+      { field: 'partner_about', label: 'انتظارات از رابطه', filled: typeof user.partner_about === 'string' && user.partner_about.trim().length > 0, suggestion: 'در صورت تمایل، انتظارات کلی و محترمانه‌تان از رابطه را توضیح دهید.' },
+    ];
+    const completed = sections.filter((section) => section.filled).map((section) => section.label);
+    const suggestions = sections.filter((section) => !section.filled).map(({ field, label, suggestion }) => ({ field, label, suggestion }));
+    return {
+      status: suggestions.length ? 'optional_gaps' : 'complete',
+      completedSections: completed,
+      optionalSuggestions: suggestions,
+      note: 'این راهنما اختیاری است؛ هیچ بخش خصوصی یا حساس در معیار تکمیل وارد نمی‌شود و خالی گذاشتن آن‌ها امتیاز یا جریمه‌ای ندارد.',
+    };
+  }
   async analyzeOwnProfile(userId: number) {
     if (!Number.isSafeInteger(userId) || userId <= 0) {
       throw new BadRequestException('Invalid authenticated user');

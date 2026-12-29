@@ -31,6 +31,11 @@ export class AiAssistantController {
   ) {}
 
 
+  /** AI-027: optional completeness guidance based only on non-sensitive profile fields. */
+  @Get('profile-completeness-guidance')
+  getProfileCompletenessGuidance(@GetUser('id') userId: number) {
+    return this.productFeatures.getProfileCompletenessGuidance(userId);
+  }
   /** AI-023: analyze only the authenticated user's own visible profile fields. */
   @Post('self-profile-analysis')
   async analyzeOwnProfile(
