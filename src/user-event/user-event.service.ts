@@ -244,30 +244,6 @@ export class UserEventService {
     );
   }
 
-  async getUserStats(userId: number): Promise<{
-    totalEvents: number;
-    activeDays: number;
-    breakdown: Array<{
-      type: EventType;
-      count: number;
-    }>;
-    avgLTV: number;
-    purchaseRate: number;
-    responseRate: number;
-    matchRate: number;
-  }> {
-    // این متد فعلاً برای backward compatibility نگه داشته شده.
-    // منطق canonical در UserMetricsService قرار دارد.
-    return {
-      totalEvents: 0,
-      activeDays: 0,
-      breakdown: [],
-      avgLTV: 0,
-      purchaseRate: 0,
-      responseRate: 0,
-      matchRate: 0,
-    };
-  }
 
   async getUserEvents(
     userId: number,
