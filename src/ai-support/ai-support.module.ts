@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bullmq';
-import { HttpModule } from '@nestjs/axios';
 import { ScheduleModule } from '@nestjs/schedule';
 
 import { SupportTicket } from './entities/ticket.entity';
@@ -22,7 +21,6 @@ import { QueuesModule } from 'src/queues/queues.module';
       TicketFeedback,
       TicketEvent,
     ]),
-    HttpModule.register({ timeout: 60_000, maxRedirects: 3 }),
     UserEventModule,
     QueuesModule,
   ],
