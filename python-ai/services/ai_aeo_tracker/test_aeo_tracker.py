@@ -1,4 +1,9 @@
+import asyncio
 import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
+import app as aeo_app
 
 from core.aeo_tracker import AEOVisibilityTracker
 
@@ -84,6 +89,27 @@ class AEOHistoryAvailabilityTests(unittest.TestCase):
             provider=FailingProvider(), redis_client=FakeRedis("not-json")
         )
         self.assertIsNone(tracker.get_history("Yarsalam"))
+
+
+class FakeHistoryTracker:
+    def __init__(self, history):
+        self.history = history
+
+    def get_history(self, _brand):
+        return self.history
+
+
+class AEOHistoryRouteTests(unittest.TestCase):
+    def test_empty_history_is_http_success_with_empty_array(self):
+        with patch.object(aeo_app, "tracker", FakeHistoryTracker([])):
+            result = asyncio.run(aeo_app.get_history("Yarsalam"))
+        self.assertEqual(result["history"], [])
+
+    def test_history_storage_failure_is_http_503(self):
+        with patch.object(aeo_app, "tracker", FakeHistoryTracker(None)):
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(aeo_app.get_history("Yarsalam"))
+        self.assertEqual(raised.exception.status_code, 503)
 
 
 if __name__ == "__main__":
