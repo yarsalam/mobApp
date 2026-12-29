@@ -4,7 +4,7 @@ import httpx
 from typing import List
 
 from core.link_graph import TrustFlowCalculator
-from core.topic_relevance import TopicRelevance, EMBEDDING_SERVICE_URL
+from core.topic_relevance import TopicRelevance, EMBEDDING_SERVICE_URL, EMBEDDING_INTERNAL_HEADERS
 
 app = FastAPI(title="Backlink Quality Analyzer")
 tf_calc = TrustFlowCalculator()
@@ -47,7 +47,7 @@ async def topic_similarity(req: TopicalRequest):
 async def health():
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
-            response = await client.get(f"{EMBEDDING_SERVICE_URL}/health")
+            response = await client.get(f"{EMBEDDING_SERVICE_URL}/health", headers=EMBEDDING_INTERNAL_HEADERS)
             response.raise_for_status()
         return {"status": "healthy", "embedding_dependency": "healthy"}
     except Exception:
