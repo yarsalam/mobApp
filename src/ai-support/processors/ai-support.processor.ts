@@ -9,9 +9,10 @@ import {
   SupportTicket,
   TicketCategory,
   TicketPriority,
+  TicketStatus,
 } from '../entities/ticket.entity';
-import { TicketMessage, MessageType } from '../entities/ticket-message.entity';
 import { TicketEvent, TicketEventType } from '../entities/ticket-event.entity';
+import { TicketMessage, MessageType } from '../entities/ticket-message.entity';
 
 @Processor('ai-support')
 @Injectable()
@@ -23,10 +24,10 @@ export class AiSupportProcessor extends WorkerHost {
   constructor(
     @InjectRepository(SupportTicket)
     private ticketRepo: Repository<SupportTicket>,
-    @InjectRepository(TicketMessage)
-    private messageRepo: Repository<TicketMessage>,
     @InjectRepository(TicketEvent)
     private eventRepo: Repository<TicketEvent>,
+    @InjectRepository(TicketMessage)
+    private messageRepo: Repository<TicketMessage>,
     private http: HttpService,
   ) {
     super();
@@ -41,7 +42,7 @@ export class AiSupportProcessor extends WorkerHost {
   // ── analyze ────────────────────────────────────────────────────────────────
 
   private async analyzeTicket(job: Job) {
-    const { ticketId, content, userId, isUpdate } = job.data;
+    const { ticketId, content, userId } = job.data;
     this.logger.log(`[Queue] analyze-ticket #${ticketId}`);
 
     try {
@@ -54,7 +55,7 @@ export class AiSupportProcessor extends WorkerHost {
           totalPurchases: job.data.totalPurchases ?? 0,
         }),
       );
-      await this.applyAnalysis(ticketId, data.analysis, isUpdate);
+      await this.applyAnalysis(ticketId, data.analysis);
     } catch (err) {
       this.logger.error(`analyze-ticket #${ticketId} failed: ${err}`);
     }
@@ -63,7 +64,6 @@ export class AiSupportProcessor extends WorkerHost {
   private async applyAnalysis(
     ticketId: number,
     analysis: Record<string, any>,
-    isUpdate: boolean,
   ) {
     const ticket = await this.ticketRepo.findOne({ where: { id: ticketId } });
     if (!ticket) return;
@@ -87,17 +87,27 @@ export class AiSupportProcessor extends WorkerHost {
     ticket.priority = priMap[analysis.suggested_priority] ?? ticket.priority;
     ticket.aiConfidenceScore = analysis.confidence_score;
     ticket.keywords = analysis.keywords ?? [];
+    if (analysis.reply_mode === 'human' && !ticket.assignedToId) {
+      ticket.status = TicketStatus.ESCALATED;
+    }
     ticket.aiSuggestions = {
       suggestedCategory: analysis.suggested_category,
       suggestedPriority: analysis.suggested_priority,
       similarTickets: analysis.similar_tickets ?? [],
       estimatedResolutionTime: analysis.estimated_resolution_hours,
-      autoResponse: analysis.auto_response,
+      autoResponse: analysis.auto_response ?? null,
+      replyMode: analysis.reply_mode ?? 'human',
+      replyProvider: analysis.reply_provider ?? null,
+      replyModelVersion: analysis.reply_model_version ?? null,
+      replyReason: analysis.reply_reason ?? 'not_available',
+      confidenceMethod: analysis.confidence_method ?? 'unknown',
     };
     ticket.sentimentAnalysis = {
       score: analysis.sentiment?.score ?? 0,
       label: analysis.sentiment?.label ?? 'neutral',
       emotions: analysis.sentiment?.emotions ?? [],
+      confidence: analysis.sentiment?.confidence ?? null,
+      method: analysis.sentiment?.method ?? 'unknown',
       urgencyScore: analysis.urgency_score ?? 0,
     };
 
@@ -110,21 +120,28 @@ export class AiSupportProcessor extends WorkerHost {
 
     await this.ticketRepo.save(ticket);
 
-    // Post auto-response on first creation
-    if (!isUpdate && analysis.auto_response) {
-      const msg = this.messageRepo.create({
-        ticket,
-        type: MessageType.AI,
-        content: analysis.auto_response,
-        isAIGenerated: true,
-        aiConfidence: analysis.confidence_score,
+    if (analysis.reply_mode === 'auto' && typeof analysis.auto_response === 'string') {
+      const latestAiMessage = await this.messageRepo.findOne({
+        where: { ticket: { id: ticketId }, type: MessageType.AI },
+        order: { createdAt: 'DESC' },
       });
-      await this.messageRepo.save(msg);
-
-      // Record first response time
-      if (!ticket.firstResponseAt) {
-        await this.ticketRepo.update(ticketId, { firstResponseAt: new Date() });
+      if (latestAiMessage?.content !== analysis.auto_response) {
+        await this.messageRepo.save(this.messageRepo.create({
+          ticket: { id: ticketId } as any,
+          type: MessageType.AI,
+          content: analysis.auto_response,
+          isAIGenerated: true,
+        }));
+        await this.logEvent(ticketId, TicketEventType.AI_REPLIED, {
+          provider: analysis.reply_provider ?? 'unknown',
+          modelVersion: analysis.reply_model_version ?? 'unknown',
+          reason: analysis.reply_reason ?? 'low_risk_supported_topic',
+        });
       }
+    } else if (analysis.reply_mode === 'human') {
+      await this.logEvent(ticketId, TicketEventType.ESCALATED, {
+        reason: analysis.reply_reason ?? 'human_review_required',
+      });
     }
 
     await this.logEvent(ticketId, TicketEventType.AI_ANALYZED, {
