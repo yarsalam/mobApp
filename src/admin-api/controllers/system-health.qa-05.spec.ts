@@ -99,3 +99,28 @@ describe('QA-05 ADM-008 Backend health data availability', () => {
     });
   });
 });
+
+
+describe('QA-05 ADM-008 Backend service health registry', () => {
+  it('uses the deployed Compose service names and internal ports for AI services', async () => {
+    const http = {
+      get: jest.fn(() => of({ data: { status: 'ok' } })),
+    };
+    const controller = new SystemHealthController(http as unknown as HttpService);
+
+    await controller.getServicesStatus();
+
+    const expectedUrls = [
+      process.env.AEO_TRACKER_URL ?? 'http://aeo_tracker:8030',
+      process.env.AI_BACKLINK_QUALITY_URL ?? 'http://ai_backlink_quality:8032',
+      process.env.AI_SUPPORT_URL ?? 'http://ai_support:8016',
+    ];
+
+    for (const url of expectedUrls) {
+      expect(http.get).toHaveBeenCalledWith(
+        `${url}/health`,
+        { timeout: 3000 },
+      );
+    }
+  });
+});
