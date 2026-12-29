@@ -37,141 +37,79 @@ export class ExternalSEOToolsService {
   //        امضای جدید: getSearchConsoleData(siteUrl?, days?)
   //        کنترلر از این صدا می‌زد: getSearchConsoleData(domain, 30)
   // ══════════════════════════════════════════════════════════════════
-  async getSearchConsoleData(siteUrl?: string, days = 28): Promise<any> {
-    const site =
-      siteUrl ??
-      process.env.GOOGLE_SEARCH_CONSOLE_SITE ??
-      'https://yarsalam.top/';
-    const cacheKey = `gsc:${site}:${days}`;
+  async getSearchConsoleData(siteUrl?: string, days = 28): Promise<any | null> {
+    const site = siteUrl ?? this.defaultSite;
+    if (!site) return null;
+    const normalizedSite = site.startsWith('http')
+      ? (site.endsWith('/') ? site : site + '/')
+      : 'https://' + (site.endsWith('/') ? site : site + '/');
+    const cacheKey = `gsc:v2:${normalizedSite}:${days}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
-    const normalizedSite = site.startsWith('http')
-      ? site.endsWith('/')
-        ? site
-        : `${site}/`
-      : `https://${site.endsWith('/') ? site : site + '/'}`;
-    const token = await this._getGoogleToken([
-      'https://www.googleapis.com/auth/webmasters.readonly',
-    ]);
+    const token = await this._getGoogleToken(['https://www.googleapis.com/auth/webmasters.readonly']);
     if (!token) {
-      this.logger.warn('GSC: No service account — using mock');
-      return this._mockSearchConsole();
+      this.logger.warn('GSC unavailable: Google service account is not configured');
+      return null;
     }
-
     try {
       const endDate = new Date().toISOString().split('T')[0];
-      const startDate = new Date(Date.now() - days * 86_400_000)
-        .toISOString()
-        .split('T')[0];
-
-      const { data } = await firstValueFrom(
-        this.httpService.post(
-          `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(normalizedSite)}/searchAnalytics/query`,
-          {
-            startDate,
-            endDate,
-            dimensions: ['query', 'page'],
-            rowLimit: 100,
-            dataState: 'all',
-          },
-          { headers: { Authorization: `Bearer ${token}` }, timeout: 15_000 },
-        ),
-      );
-
-      const rows: any[] = data.rows ?? [];
-
-      // FIX 3: درست‌شده — (rows ?? []) به‌جای rows?.reduce + ?? 0 آخر
-      const totalClicks = rows.reduce((s, r) => s + (r.clicks ?? 0), 0);
-      const totalImpressions = rows.reduce(
-        (s, r) => s + (r.impressions ?? 0),
-        0,
-      );
-      const avgCTR = rows.length
-        ? rows.reduce((s, r) => s + (r.ctr ?? 0), 0) / rows.length
-        : 0;
-      const avgPosition = rows.length
-        ? rows.reduce((s, r) => s + (r.position ?? 0), 0) / rows.length
-        : 0;
-
+      const startDate = new Date(Date.now() - days * 86_400_000).toISOString().split('T')[0];
+      const { data } = await firstValueFrom(this.httpService.post(
+        `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(normalizedSite)}/searchAnalytics/query`,
+        { startDate, endDate, dimensions: ['query', 'page'], rowLimit: 100, dataState: 'all' },
+        { headers: { Authorization: `Bearer ${token}` }, timeout: 15_000 },
+      ));
+      const rows: any[] = Array.isArray(data.rows) ? data.rows : [];
       const result = {
         rows,
-        totalClicks,
-        totalImpressions,
-        avgCTR,
-        avgPosition,
-        topQueries: rows
-          .slice(0, 10)
-          .map((r: any) => r.keys?.[0])
-          .filter(Boolean),
-        // FIX 2: اضافه‌کردن فیلدهایی که کنترلر انتظار دارد
-        crawlErrors: 0, // GSC URL Inspection API جداگانه است — placeholder
-        brokenLinks: 0, // placeholder
-        mobileScore: 0, // از PSI می‌آید — اینجا placeholder
+        totalClicks: rows.reduce((sum, row) => sum + Number(row.clicks ?? 0), 0),
+        totalImpressions: rows.reduce((sum, row) => sum + Number(row.impressions ?? 0), 0),
+        avgCTR: rows.length ? rows.reduce((sum, row) => sum + Number(row.ctr ?? 0), 0) / rows.length : null,
+        avgPosition: rows.length ? rows.reduce((sum, row) => sum + Number(row.position ?? 0), 0) / rows.length : null,
+        topQueries: rows.slice(0, 10).map((row) => row.keys?.[0]).filter(Boolean),
+        crawlErrors: null,
+        brokenLinks: null,
+        source: 'google_search_console',
+        dataAvailable: true,
       };
-
-      await this.redis.set(
-        cacheKey,
-        JSON.stringify(result),
-        'EX',
-        TTL.SEARCH_CONSOLE,
-      );
+      await this.redis.set(cacheKey, JSON.stringify(result), 'EX', TTL.SEARCH_CONSOLE);
       return result;
-    } catch (err: any) {
-      this.logger.error('GSC API failed', (err as Error).message);
-      return this._mockSearchConsole();
+    } catch (err: unknown) {
+      this.logger.error('GSC API failed', err instanceof Error ? err.message : String(err));
+      return null;
     }
   }
 
   // ══════════════════════════════════════════════════════════════════
   // ANALYTICS 4
   // ══════════════════════════════════════════════════════════════════
-  async getAnalyticsData(propertyId?: string, days = 28): Promise<any> {
+  async getAnalyticsData(propertyId?: string, days = 28): Promise<any | null> {
     const prop = propertyId || this.ga4Property;
-    if (!prop) return this._mockAnalytics();
-
-    const cacheKey = `ga4:${prop}:${days}`;
+    if (!prop) return null;
+    const cacheKey = `ga4:v2:${prop}:${days}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
-
-    const token = await this._getGoogleToken([
-      'https://www.googleapis.com/auth/analytics.readonly',
-    ]);
+    const token = await this._getGoogleToken(['https://www.googleapis.com/auth/analytics.readonly']);
     if (!token) {
-      this.logger.warn('GA4: No service account — using mock');
-      return this._mockAnalytics();
+      this.logger.warn('GA4 unavailable: Google service account is not configured');
+      return null;
     }
-
     try {
-      const { data } = await firstValueFrom(
-        this.httpService.post(
-          `https://analyticsdata.googleapis.com/v1beta/properties/${prop}:runReport`,
-          {
-            dateRanges: [{ startDate: `${days}daysAgo`, endDate: 'today' }],
-            metrics: [
-              { name: 'activeUsers' },
-              { name: 'newUsers' },
-              { name: 'sessions' },
-              { name: 'averageSessionDuration' },
-              { name: 'bounceRate' },
-              { name: 'screenPageViews' },
-            ],
-            dimensions: [{ name: 'sessionSource' }],
-          },
-          { headers: { Authorization: `Bearer ${token}` }, timeout: 15_000 },
-        ),
-      );
-
-      const result = { rows: data.rows ?? [], metadata: data.metadata };
-      await this.redis.set(
-        cacheKey,
-        JSON.stringify(result),
-        'EX',
-        TTL.ANALYTICS,
-      );
+      const { data } = await firstValueFrom(this.httpService.post(
+        `https://analyticsdata.googleapis.com/v1beta/properties/${prop}:runReport`,
+        {
+          dateRanges: [{ startDate: `${days}daysAgo`, endDate: 'today' }],
+          metrics: [{ name: 'activeUsers' }, { name: 'newUsers' }, { name: 'sessions' }, { name: 'averageSessionDuration' }, { name: 'bounceRate' }, { name: 'screenPageViews' }],
+          dimensions: [{ name: 'sessionSource' }],
+        },
+        { headers: { Authorization: `Bearer ${token}` }, timeout: 15_000 },
+      ));
+      const result = { rows: Array.isArray(data.rows) ? data.rows : [], metadata: data.metadata ?? null, source: 'google_analytics_4', dataAvailable: true };
+      await this.redis.set(cacheKey, JSON.stringify(result), 'EX', TTL.ANALYTICS);
       return result;
     } catch (err: unknown) {
-      this.logger.error('GA4 API failed', (err as Error).message);
-      return this._mockAnalytics();
+      this.logger.error('GA4 API failed', err instanceof Error ? err.message : String(err));
+      return null;
     }
   }
 
@@ -179,122 +117,57 @@ export class ExternalSEOToolsService {
   // PAGESPEED INSIGHTS — رایگان، ۲۵,۰۰۰ کوئری روزانه
   // FIX 2: فیلدهای از دست رفته (mobileScore, crawlErrors, brokenLinks) اضافه شد
   // ══════════════════════════════════════════════════════════════════
-  async getPageSpeedMetrics(
-    url?: string,
-    strategy: 'mobile' | 'desktop' = 'mobile',
-  ): Promise<any> {
-    const target = url ?? this.defaultSite ?? process.env.APP_URL ?? '';
+  async getPageSpeedMetrics(url?: string, strategy: 'mobile' | 'desktop' = 'mobile'): Promise<any | null> {
+    const target = url || this.defaultSite || process.env.APP_URL || '';
+    if (!target) return null;
     const apiKey = process.env.GOOGLE_API_KEY ?? '';
-    const cacheKey = `psi:${strategy}:${encodeURIComponent(target)}`;
+    const cacheKey = `psi:v2:${strategy}:${encodeURIComponent(target)}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
-
     try {
       const params: Record<string, string> = { url: target, strategy };
       if (apiKey) params.key = apiKey;
-
-      const { data } = await firstValueFrom(
-        this.httpService.get(
-          'https://www.googleapis.com/pagespeedonline/v5/runPagespeed',
-          { params, timeout: 30_000 },
-        ),
-      );
-
+      const { data } = await firstValueFrom(this.httpService.get(
+        'https://www.googleapis.com/pagespeedonline/v5/runPagespeed',
+        { params, timeout: 30_000 },
+      ));
       const audits = data.lighthouseResult?.audits ?? {};
-      const le = data.loadingExperience?.metrics ?? {};
-      const perfScore =
-        data.lighthouseResult?.categories?.performance?.score ?? 0;
-
-      const result = {
-        // Lab metrics
-        lcp: (audits['largest-contentful-paint']?.numericValue ?? 0) / 1000,
-        fid: audits['max-potential-fid']?.numericValue ?? 0,
-        cls: audits['cumulative-layout-shift']?.numericValue ?? 0,
-        ttfb: audits['server-response-time']?.numericValue ?? 0,
-        fcp: (audits['first-contentful-paint']?.numericValue ?? 0) / 1000,
-
-        // Scores (0–100)
-        performanceScore: Math.round(perfScore * 100),
-        seoScore: Math.round(
-          (data.lighthouseResult?.categories?.seo?.score ?? 0) * 100,
-        ),
-        accessibilityScore: Math.round(
-          (data.lighthouseResult?.categories?.accessibility?.score ?? 0) * 100,
-        ),
-
-        // FIX 2: فیلدهایی که admin-api-seo.controller انتظار دارد
-        mobileScore: strategy === 'mobile' ? Math.round(perfScore * 100) : 0,
-        crawlErrors: 0, // placeholder — از GSC URL Inspection جداگانه می‌آید
-        brokenLinks: 0, // placeholder
-
-        // Field data (CrUX که Google داخل PSI جاسازی می‌کند)
-        fieldData: {
-          lcp: le.LARGEST_CONTENTFUL_PAINT_MS
-            ? {
-                value: le.LARGEST_CONTENTFUL_PAINT_MS.percentile / 1000,
-                category: le.LARGEST_CONTENTFUL_PAINT_MS.category,
-              }
-            : null,
-          cls: le.CUMULATIVE_LAYOUT_SHIFT_SCORE
-            ? {
-                value: le.CUMULATIVE_LAYOUT_SHIFT_SCORE.percentile / 100,
-                category: le.CUMULATIVE_LAYOUT_SHIFT_SCORE.category,
-              }
-            : null,
-          inp: le.INTERACTION_TO_NEXT_PAINT
-            ? {
-                value: le.INTERACTION_TO_NEXT_PAINT.percentile,
-                category: le.INTERACTION_TO_NEXT_PAINT.category,
-              }
-            : null,
-        },
-
-        opportunities: Object.entries(audits)
-          .filter(
-            ([, v]: any) =>
-              v.score !== null &&
-              v.score < 0.9 &&
-              v.details?.type === 'opportunity',
-          )
-          .map(([key, v]: any) => ({
-            key,
-            title: v.title,
-            savingsMs: v.details?.overallSavingsMs ?? 0,
-          }))
-          .sort((a: any, b: any) => b.savingsMs - a.savingsMs)
-          .slice(0, 5),
-
-        strategy,
-        url: target,
-        measuredAt: new Date().toISOString(),
+      const categories = data.lighthouseResult?.categories ?? {};
+      const loading = data.loadingExperience?.metrics ?? {};
+      const readNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null;
+      const performanceScore = readNumber(categories.performance?.score) === null ? null : Math.round(categories.performance.score * 100);
+      const seoScore = readNumber(categories.seo?.score) === null ? null : Math.round(categories.seo.score * 100);
+      const accessibilityScore = readNumber(categories.accessibility?.score) === null ? null : Math.round(categories.accessibility.score * 100);
+      const readAudit = (key: string, divisor = 1) => {
+        const value = readNumber(audits[key]?.numericValue);
+        return value === null ? null : value / divisor;
       };
-
-      await this.redis.set(
-        cacheKey,
-        JSON.stringify(result),
-        'EX',
-        TTL.PAGESPEED,
-      );
+      const hasMeasuredData = [performanceScore, seoScore, accessibilityScore, readAudit('largest-contentful-paint'), readAudit('cumulative-layout-shift')].some((value) => value !== null);
+      if (!hasMeasuredData) return null;
+      const result = {
+        lcp: readAudit('largest-contentful-paint', 1000),
+        fid: readAudit('max-potential-fid'),
+        cls: readAudit('cumulative-layout-shift'),
+        ttfb: readAudit('server-response-time'),
+        fcp: readAudit('first-contentful-paint', 1000),
+        performanceScore, seoScore, accessibilityScore,
+        mobileScore: strategy === 'mobile' ? performanceScore : null,
+        crawlErrors: null, brokenLinks: null,
+        fieldData: Object.keys(loading).length ? {
+          lcp: loading.LARGEST_CONTENTFUL_PAINT_MS ? { value: loading.LARGEST_CONTENTFUL_PAINT_MS.percentile / 1000, category: loading.LARGEST_CONTENTFUL_PAINT_MS.category } : null,
+          cls: loading.CUMULATIVE_LAYOUT_SHIFT_SCORE ? { value: loading.CUMULATIVE_LAYOUT_SHIFT_SCORE.percentile / 100, category: loading.CUMULATIVE_LAYOUT_SHIFT_SCORE.category } : null,
+          inp: loading.INTERACTION_TO_NEXT_PAINT ? { value: loading.INTERACTION_TO_NEXT_PAINT.percentile, category: loading.INTERACTION_TO_NEXT_PAINT.category } : null,
+        } : null,
+        opportunities: Object.entries(audits).filter(([, value]: any) => value.score !== null && value.score < 0.9 && value.details?.type === 'opportunity')
+          .map(([key, value]: any) => ({ key, title: value.title, savingsMs: readNumber(value.details?.overallSavingsMs) }))
+          .sort((a: any, b: any) => (b.savingsMs ?? 0) - (a.savingsMs ?? 0)).slice(0, 5),
+        strategy, url: target, source: 'pagespeed_insights', measuredAt: new Date().toISOString(),
+      };
+      await this.redis.set(cacheKey, JSON.stringify(result), 'EX', TTL.PAGESPEED);
       return result;
     } catch (err: unknown) {
-      this.logger.error('PSI failed', (err as Error).message);
-      return {
-        lcp: 2.5,
-        fid: 100,
-        cls: 0.1,
-        ttfb: 200,
-        fcp: 1.5,
-        performanceScore: 0,
-        seoScore: 0,
-        accessibilityScore: 0,
-        mobileScore: 0,
-        crawlErrors: 0,
-        brokenLinks: 0,
-        fieldData: null,
-        opportunities: [],
-        strategy,
-        url: target,
-      };
+      this.logger.error('PSI failed', err instanceof Error ? err.message : String(err));
+      return null;
     }
   }
 
@@ -362,50 +235,35 @@ export class ExternalSEOToolsService {
   // SERP — Serper.dev (جایگزین SerpAPI)
   //        ۲,۵۰۰ کوئری رایگان، بعد $1/1K
   // ══════════════════════════════════════════════════════════════════
-  async getLiveSerpRanking(keyword: string, domain: string): Promise<any> {
-    const cacheKey = `serp:${keyword}:${domain}`;
+  async getLiveSerpRanking(keyword: string, domain: string): Promise<any | null> {
+    const cacheKey = `serp:v2:${keyword}:${domain}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
-
     const apiKey = process.env.SERPER_API_KEY;
     if (!apiKey) {
-      this.logger.warn('SERPER_API_KEY not set — using mock');
-      return this._mockSerpData();
+      this.logger.warn('SERP unavailable: SERPER_API_KEY is not configured');
+      return null;
     }
-
     try {
-      const { data } = await firstValueFrom(
-        this.httpService.post(
-          'https://google.serper.dev/search',
-          { q: keyword, gl: 'ir', hl: 'fa', num: 20, autocorrect: false },
-          {
-            headers: {
-              'X-API-KEY': apiKey,
-              'Content-Type': 'application/json',
-            },
-            timeout: 10_000,
-          },
-        ),
-      );
-
-      const organic: any[] = data.organic ?? [];
-      const pos = organic.findIndex((r) => r.link?.includes(domain));
-
+      const { data } = await firstValueFrom(this.httpService.post(
+        'https://google.serper.dev/search',
+        { q: keyword, gl: 'ir', hl: 'fa', num: 20, autocorrect: false },
+        { headers: { 'X-API-KEY': apiKey, 'Content-Type': 'application/json' }, timeout: 10_000 },
+      ));
+      const organic: any[] = Array.isArray(data.organic) ? data.organic : [];
+      const position = organic.findIndex((row) => row.link?.includes(domain));
       const result = {
-        position: pos !== -1 ? pos + 1 : null,
-        totalResults: data.searchInformation?.totalResults ?? 0,
-        topDomains: organic.slice(0, 5).map((r) => r.link),
-        peopleAlsoAsk: (data.peopleAlsoAsk ?? [])
-          .slice(0, 5)
-          .map((q: any) => q.question),
+        position: position !== -1 ? position + 1 : null,
+        totalResults: readSearchTotal(data.searchInformation?.totalResults),
+        topDomains: organic.slice(0, 5).map((row) => row.link).filter(Boolean),
+        peopleAlsoAsk: (data.peopleAlsoAsk ?? []).slice(0, 5).map((row: any) => row.question),
         source: 'serper',
       };
-
       await this.redis.set(cacheKey, JSON.stringify(result), 'EX', TTL.SERP);
       return result;
     } catch (err: unknown) {
-      this.logger.error('Serper failed', (err as Error).message);
-      return this._mockSerpData();
+      this.logger.error('Serper failed', err instanceof Error ? err.message : String(err));
+      return null;
     }
   }
 
@@ -458,50 +316,37 @@ export class ExternalSEOToolsService {
   // ══════════════════════════════════════════════════════════════════
   // DataForSEO — pay-as-you-go, $5 رایگان
   // ══════════════════════════════════════════════════════════════════
-  async getBacklinkData(domain: string): Promise<any> {
-    const cacheKey = `bl:${domain}`;
+  async getBacklinkData(domain: string): Promise<any | null> {
+    const cacheKey = `bl:v2:${domain}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
-
     const login = process.env.DATAFORSEO_LOGIN;
     const password = process.env.DATAFORSEO_PASSWORD;
     if (!login || !password) {
-      this.logger.warn('DataForSEO creds not set');
-      return this._mockBacklinkData();
+      this.logger.warn('Backlink data unavailable: DataForSEO credentials are not configured');
+      return null;
     }
-
     try {
       const auth = Buffer.from(`${login}:${password}`).toString('base64');
-      const { data } = await firstValueFrom(
-        this.httpService.post(
-          'https://api.dataforseo.com/v3/backlinks/summary/live',
-          [{ target: domain, include_subdomains: true }],
-          { headers: { Authorization: `Basic ${auth}` }, timeout: 20_000 },
-        ),
-      );
-
-      const item = data.tasks?.[0]?.result?.[0] ?? {};
+      const { data } = await firstValueFrom(this.httpService.post(
+        'https://api.dataforseo.com/v3/backlinks/summary/live',
+        [{ target: domain, include_subdomains: true }],
+        { headers: { Authorization: `Basic ${auth}` }, timeout: 20_000 },
+      ));
+      const item = data.tasks?.[0]?.result?.[0];
+      if (!item) return null;
       const result = {
-        totalBacklinks: item.total_count ?? 0,
-        referringDomains: item.referring_domains ?? 0,
-        dofollow: item.total_count ?? 0,
-        nofollow: 0,
-        topDomains: [],
-        domainRank: item.rank ?? 0,
-        spamScore: item.backlinks_spam_score ?? 0,
+        totalBacklinks: item.total_count ?? null,
+        referringDomains: item.referring_domains ?? null,
+        dofollow: null, nofollow: null, topDomains: null,
+        domainRank: item.rank ?? null, spamScore: item.backlinks_spam_score ?? null,
         source: 'dataforseo',
       };
-
-      await this.redis.set(
-        cacheKey,
-        JSON.stringify(result),
-        'EX',
-        TTL.BACKLINK,
-      );
+      await this.redis.set(cacheKey, JSON.stringify(result), 'EX', TTL.BACKLINK);
       return result;
     } catch (err: unknown) {
-      this.logger.error('DataForSEO backlink failed', (err as Error).message);
-      return this._mockBacklinkData();
+      this.logger.error('DataForSEO backlink failed', err instanceof Error ? err.message : String(err));
+      return null;
     }
   }
 
@@ -645,43 +490,6 @@ export class ExternalSEOToolsService {
   }
 
   // ══════════════════════════════════════════════════════════════════
-  // Mock data
-  // ══════════════════════════════════════════════════════════════════
-  private _mockSearchConsole() {
-    return {
-      rows: [],
-      totalClicks: 0,
-      totalImpressions: 0,
-      avgCTR: 0,
-      avgPosition: 0,
-      topQueries: ['همسریابی', 'دوستیابی', 'ازدواج آسان'],
-      crawlErrors: 0,
-      brokenLinks: 0,
-      mobileScore: 0,
-      source: 'mock',
-    };
-  }
-
-  private _mockAnalytics() {
-    return { rows: [], metadata: null, source: 'mock' };
-  }
-
-  private _mockSerpData() {
-    return { position: null, totalResults: 0, topDomains: [], source: 'mock' };
-  }
-
-  private _mockBacklinkData() {
-    return {
-      totalBacklinks: 0,
-      referringDomains: 0,
-      dofollow: 0,
-      nofollow: 0,
-      topDomains: [],
-      source: 'mock',
-    };
-  }
-
-  // ══════════════════════════════════════════════════════════════════
   // متدهای deprecated — حفظ سازگاری با کدهای قدیمی
   // ══════════════════════════════════════════════════════════════════
   async getMozData(_domain: string) {
@@ -705,4 +513,9 @@ export class ExternalSEOToolsService {
   async analyzeContent(_url: string) {
     return null;
   }
+}
+
+function readSearchTotal(value: unknown): number | null {
+  const parsed = Number(value);
+  return value !== null && value !== undefined && Number.isFinite(parsed) ? parsed : null;
 }
