@@ -125,7 +125,9 @@ No synthetic Search Console, analytics, keyword, AEO, competitor, or backlink da
 - [x] Ensure Search Console provider failure is not returned as a successful empty array; Admin must show an unavailable state separately from a successful no-data response.
 - [x] Add a dedicated GitHub Actions workflow for Package 9 NestJS contracts, Backend type-check, and AEO Python contracts (`.github/workflows/package9-seo-acceptance.yml`).
 - [x] Dedicated Package 9 CI passed on code-equivalent commit `2576b5b`: 3 NestJS suites / 18 tests passed, AEO Python 9 tests passed, and Backend TypeScript type-check passed. Subsequent commits only updated QA documentation.
-- [ ] Confirm the Backend runtime image build and Trivy scan on the final PR head; an earlier image build succeeded but its vulnerability scan failed.
+- [x] Diagnose the Backend Trivy failure: 12 HIGH findings (6 duplicated across ImageMagick common/core packages) were from Debian `deb12u16`, with `deb12u17` listed as fixed. The runner-stage apt layer was cached, so the existing `apt-get upgrade` did not refresh it.
+- [x] Invalidate the runner-stage Debian package layer per CI run via `DEBIAN_SECURITY_REFRESH` build arg and refresh apt packages.
+- [ ] Re-run the final Backend runtime image build and Trivy scan after cache invalidation; do not publish/deploy an image until the scan passes.
 - [ ] Run Admin targeted Jest, web typecheck, and server build on the exact branch head. The previous local server build was blocked by root-owned `dist` permissions; do not use broad ownership/deletion commands as a workaround.
 - [ ] Run one live endpoint at a time and record HTTP status, provider state, commit SHA, and sanitized evidence.
 - [ ] Update the Coverage Matrix and Acceptance Ledger only with tests actually executed; do not promote any AI ID or Package 9 to PASS without all applicable acceptance evidence.
