@@ -73,7 +73,7 @@ No synthetic Search Console, analytics, keyword, AEO, competitor, or backlink da
 - AEO checks return per-prompt provider status; failed checks are excluded from mention-rate calculation.
 - All-failed provider responses are represented as unavailable rather than a zero mention rate.
 - History is read from persisted snapshots and displayed in Admin; broad dashboard refresh does not initiate generic external prompts.
-- Python history now distinguishes a successful empty history (HTTP 200 with an empty list) from Redis/history storage failure (HTTP 503); focused tests were added but still require execution on the exact branch head.
+- Python history now distinguishes a successful empty history (HTTP 200 with an empty list) from Redis/history storage failure (HTTP 503); all 9 AEO Python contract tests passed in GitHub Actions on the current PR head.
 - The current Python provider implementation depends on OpenAI. The API key is not configured in the current environment; do not add a key or switch providers without a separate product decision.
 
 ### Remaining work
@@ -124,9 +124,8 @@ No synthetic Search Console, analytics, keyword, AEO, competitor, or backlink da
 - [x] Make competitor and SERP provider states explicit in the Package 9 Backend branch.
 - [x] Ensure Search Console provider failure is not returned as a successful empty array; Admin must show an unavailable state separately from a successful no-data response.
 - [x] Add a dedicated GitHub Actions workflow for Package 9 NestJS contracts, Backend type-check, and AEO Python contracts (`.github/workflows/package9-seo-acceptance.yml`).
-- [ ] Run the dedicated Package 9 contract tests on the exact branch head; the workflow is in the PR branch and requires a subsequent push/eligible event to execute.
-- [x] Backend runtime image build passed on commit `4630ead98938ac1298feb8159337d0bc9939d64c`; the Trivy image scan was still running at the last check.
-- [ ] Confirm the dedicated tests and exact-head type-check on the final branch head.
+- [x] Dedicated Package 9 CI passed on the current PR head: 3 NestJS suites / 18 tests passed, AEO Python 9 tests passed, and Backend TypeScript type-check passed.
+- [ ] Confirm the Backend runtime image build and Trivy scan on the final PR head; an earlier image build succeeded but its vulnerability scan failed.
 - [ ] Run Admin targeted Jest, web typecheck, and server build on the exact branch head. The previous local server build was blocked by root-owned `dist` permissions; do not use broad ownership/deletion commands as a workaround.
 - [ ] Run one live endpoint at a time and record HTTP status, provider state, commit SHA, and sanitized evidence.
 - [ ] Update the Coverage Matrix and Acceptance Ledger only with tests actually executed; do not promote any AI ID or Package 9 to PASS without all applicable acceptance evidence.
