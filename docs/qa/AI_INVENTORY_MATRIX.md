@@ -843,6 +843,7 @@ Package 8 delivery work is closed for the verified operational scope. Live evide
 
 
 ## Package 10 — AI ticket support
-- Ticket response mode is hybrid: safe low-risk technical/account requests may receive a Persian LLM answer; billing/payment, reports/complaints, security, low evidence, and provider failures require a human.
-- AI messages are persisted with AI provenance. No automatic ticket resolution and no fabricated transaction state.
+- Ticket understanding is LLM-led, not limited to keyword/category rules: the model classifies free-form requests into the reporting taxonomy (including `other`) and may answer previously unseen, low-risk topics.
+- Billing/payment/refund, reports/complaints, security-sensitive requests, model-declared uncertainty, invalid structured output, low evidence, and provider failures are escalated to a human. The model must not claim account/payment state or actions it cannot verify.
+- The current implementation returns a structured category/priority/safety decision and Persian reply from the configured provider chain; confidence provenance distinguishes the mixed LLM-category/rule-evidence score. AI messages are persisted with provenance; no automatic ticket resolution.
 - QA state remains OPEN pending automated and live end-to-end verification.
