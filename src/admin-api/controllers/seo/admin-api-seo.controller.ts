@@ -101,7 +101,7 @@ export class AdminApiSeoController {
     };
     const profileCompletion = registered === 0
       ? { status: 'no_data', registered: null, completed: null, rate: null }
-      : registered < minimumCohortSize
+      : registered < minimumCohortSize || completed < minimumCohortSize
         ? { status: 'suppressed', registered: null, completed: null, rate: null }
       : { status: 'available', registered, completed, rate: registered > 0 ? Math.round((completed / registered) * 1000) / 1000 : null };
     const paidPurchasesByCurrency = paymentRows.map((row) => {

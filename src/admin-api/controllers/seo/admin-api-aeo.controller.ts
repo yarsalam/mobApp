@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Post, Body, UseGuards, Get, Query } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Get, Query } from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
 import { ConfigService } from '@nestjs/config';
 import { AEOTrackerService } from '../../../seo/services/intelligence/aeo-tracker.service';
