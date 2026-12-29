@@ -3426,3 +3426,14 @@ The current trainer requires at least 50 provenance-complete records and 10 hold
 - `src/revenue/revenue-intelligence.service.spec.ts`
 
 These additions remain implementation evidence only; no local TypeScript/Jest/Python run or CI check is recorded.
+
+
+### Final source-boundary corrections — 2026-12-29
+- AEO history transport failures now remain unavailable rather than being presented as an empty successful history; the collector records a separate `aeo_history_unavailable` reason.
+- SERP feature detection no longer creates a Featured Snippet recommendation when the provider is unavailable; unreturned SERP feature fields remain null. Default `default keyword` and hardcoded domain fallbacks were removed.
+- Backlink embedding failures and PageRank non-convergence now raise provider errors rather than returning similarity `0` or uniform synthetic TrustFlow scores. Backlink health checks the embedding dependency and old zero-score cache entries are bypassed.
+- Organic funnel counts now use only the explicit `organic` acquisition source; ambiguous `google` referrers are not classified as organic. Paid buyers are counted from successful payments, and revenue remains separated by currency and stored units.
+- Revenue forecast now requires at least 14 daily observations and a positive baseline; insufficient history returns an empty forecast and null growth instead of zero growth.
+- The unused private CAC calculation and unused source-weight lookup in LTV reporting were removed; CAC/payback remain unavailable until currency-aware cost evidence exists.
+
+Additional tests authored (not executed): `src/seo/services/serp-feature-hunter.service.spec.ts` and `python-ai/services/ai_backlink_quality/test_backlink_quality.py`.

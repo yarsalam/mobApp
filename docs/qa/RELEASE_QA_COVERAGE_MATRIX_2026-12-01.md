@@ -1671,3 +1671,13 @@ CI evidence: Backend workflow run 52248398872 (2 Jest suites/4 tests, 6 Python t
 | Competitor SEO | Static competitors and snapshots without provenance disabled | GAP / SOURCE REQUIRED |
 | Legacy SEO dashboards | Removed fixed growth/seasonal forecast, fixed server load, and hardcoded learning/impact claims | IMPLEMENTED / TEST PENDING |
 | Revenue forecast | Insufficient history returns null growth; heuristic range explicitly marked non-calibrated | PARTIAL |
+
+
+## Additional acceptance boundaries — 2026-12-29
+
+- SERP features: provider unavailable is distinct from a real empty result; no default keyword/domain and no inferred Featured Snippet/video carousel.
+- Backlink quality: embedding failures/PageRank non-convergence are explicit unavailable states, not zero or uniform scores. No verified backlink graph source exists, so AI-015 remains open.
+- Revenue funnel: organic acquisition requires explicit `organic` provenance; payment totals are per currency and stored unit; ambiguous Google referrers are not organic.
+- Revenue forecast: minimum 14 daily observations and positive baseline; heuristic range is explicitly non-calibrated.
+- AEO history provider failure is distinct from no persisted snapshot.
+- All newly authored tests remain pending local execution; no package status is promoted to PASS.
