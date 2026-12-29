@@ -29,6 +29,23 @@ class TicketAnalyzerConfidenceTests(unittest.TestCase):
         self.assertGreaterEqual(result["confidence_score"], 0.0)
         self.assertLessEqual(result["confidence_score"], 1.0)
 
+    def test_sensitive_payment_ticket_is_always_escalated(self):
+        result = self.engine.analyze_ticket(
+            {"content": "پرداخت ناموفق بوده و پول از حسابم کسر شده"}
+        )
+        self.assertEqual(result["reply_mode"], "human")
+        self.assertIsNone(result["auto_response"])
+        self.assertEqual(result["reply_reason"], "sensitive_or_human_review")
+
+    def test_missing_llm_provider_does_not_send_a_template_as_an_ai_reply(self):
+        with patch.dict("os.environ", {}, clear=True):
+            result = self.engine.analyze_ticket(
+                {"content": "برنامه هنگام باز شدن کرش می‌کند و خطا می‌دهد"}
+            )
+        self.assertEqual(result["reply_mode"], "human")
+        self.assertIsNone(result["auto_response"])
+        self.assertEqual(result["reply_reason"], "no_llm_provider_available")
+
     def test_transformer_confidence_uses_model_score(self):
         with patch("core.ticket_analyzer._get_sentiment_model") as get_model:
             get_model.return_value = lambda _text: [{"label": "positive", "score": 0.91}]
