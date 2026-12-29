@@ -1159,7 +1159,8 @@ The Package 8 implementation/delivery milestone is closed for the bounded scope 
 
 
 ## Package 10 — AI ticket support (2026-12-29)
-- Hybrid support replies: LLM auto-replies are limited to low-risk technical/account questions with sufficient evidence.
-- Payment, complaints/reports, security-sensitive requests, uncertainty, or unavailable LLM providers are escalated for human handling.
-- AI replies are persisted as AI ticket messages; they do not close or resolve tickets and must not invent payment/refund/transaction status.
-- Acceptance status: OPEN; provider integration, backend/mobile/admin end-to-end checks remain pending.
+- Ticket understanding is LLM-led for free-form content, including topics absent from the keyword taxonomy; the model returns a validated reporting category (`technical`, `billing`, `account`, `feature_request`, `report`, or `other`), priority, safety decision, and Persian reply.
+- Previously unseen low-risk topics may receive a grounded answer when the model explicitly permits it; answer eligibility is not restricted to the fixed keyword categories.
+- Billing/payment/refund, reports/complaints, security-sensitive requests, model-declared uncertainty, invalid structured output, insufficient evidence, and provider failures escalate to human review.
+- AI replies are persisted as AI ticket messages; they do not close or resolve tickets and must not invent payment/refund/transaction/account state. Confidence provenance is LLM category plus rule-derived evidence, not calibrated probability.
+- Acceptance status: OPEN; automated regression and backend/mobile/admin live end-to-end checks remain pending.
