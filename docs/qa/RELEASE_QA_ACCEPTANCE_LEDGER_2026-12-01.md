@@ -3437,3 +3437,16 @@ These additions remain implementation evidence only; no local TypeScript/Jest/Py
 - The unused private CAC calculation and unused source-weight lookup in LTV reporting were removed; CAC/payback remain unavailable until currency-aware cost evidence exists.
 
 Additional tests authored (not executed): `src/seo/services/serp-feature-hunter.service.spec.ts` and `python-ai/services/ai_backlink_quality/test_backlink_quality.py`.
+
+
+## Package 9 — Search Console and provider-state checkpoint (2026-12-29)
+
+- Live authenticated request to `GET /admin-api/seo/keywords-ranking` returned HTTP 200 with an empty array while Backend logs recorded Google Search Console HTTP 403. This was a false-success contract: provider failure was indistinguishable from a successful empty result.
+- The product owner confirmed the website had been removed from the previous server and DNS transferred. This environmental context is recorded; it does not prove that historical Search Console data was deleted or that DNS movement alone caused the 403.
+- Backend correction on `fix/package9-seo-backend-contract-20261229`: a null/invalid Search Console provider response now raises ServiceUnavailableException (HTTP 503); only a successful response with zero rows returns an empty list.
+- Admin correction on `fix/package9-seo-admin-consolidation-20261229`: keyword-ranking query failures render as Provider unavailable, while a successful empty response renders as No data; affected KPI values are not represented as measured zeros.
+- Additional SEO Studio provider failures no longer become empty successful arrays; request validation and focused tests were added.
+- **Verification boundary:** the Admin BFF suite previously passed 5/5 locally. The new Backend tests and latest Admin typecheck/build have not yet been confirmed on the exact latest branch heads. The GitHub Actions jobs observed for earlier heads are not evidence for the latest commits.
+- **Disposition:** Package 9 remains IN PROGRESS. No AI-011/012/013/015 PASS is implied by these code changes or this checkpoint.
+
+Execution plan: `docs/qa/PACKAGE_9_EXECUTION_PLAN_2026-12-29.md`.
