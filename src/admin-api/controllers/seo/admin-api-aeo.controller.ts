@@ -1,5 +1,6 @@
 import { BadRequestException, Controller, Post, Body, UseGuards, Get, Query } from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
+import { ConfigService } from '@nestjs/config';
 import { AEOTrackerService } from '../../../seo/services/intelligence/aeo-tracker.service';
 import { SeoRecommenderService } from 'src/seo/services/seo-recommender.service';
 import { BacklinkQualityService } from 'src/seo/services/backlink-quality.service';
@@ -15,6 +16,7 @@ export class AdminApiAeoController {
     private readonly backlinkQualityService: BacklinkQualityService,
     private readonly seoScoreEngine: SEOScoreEngine,
     private readonly seoCollectorService: SEOCollectorService,
+    private readonly config: ConfigService,
   ) {}
 
   /**
@@ -39,17 +41,13 @@ export class AdminApiAeoController {
     }
   }
   @Get('history')
-  getHistory(@Query('brand') brand: string) {
-    const normalizedBrand = typeof brand === 'string' ? brand.trim() : '';
-    if (!normalizedBrand || normalizedBrand.length > 120) {
-      throw new BadRequestException('A valid brand is required');
+  getHistory() {
+    const brand = this.config.get<string>('BRAND_NAME')?.trim();
+    if (!brand) {
+      return { status: 'unavailable', reason: 'brand_not_configured', data: [] };
     }
-    const history = this.aeoTracker.getHistory(normalizedBrand);
-    return {
-      status: history.length > 0 ? 'available' : 'no_data',
-      brand: normalizedBrand,
-      data: history,
-    };
+    const history = this.aeoTracker.getHistory(brand);
+    return { status: history.length > 0 ? 'available' : 'no_data', brand, data: history };
   }
 
   // backend/src/admin-api/controllers/seo/admin-api-seo.controller.ts
