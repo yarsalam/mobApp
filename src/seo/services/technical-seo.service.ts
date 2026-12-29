@@ -26,7 +26,7 @@ export class TechnicalSEOService {
         typeof value === 'number' && Number.isFinite(value) ? value : null;
       const seoScore = readNumber(psiMobile?.seoScore);
       const performanceScore = readNumber(psiMobile?.performanceScore);
-      const score = seoScore ?? performanceScore;
+      const score = seoScore;
       const hasMeasuredData = [
         psiMobile?.lcp, psiMobile?.performanceScore, psiMobile?.seoScore,
         psiDesktop?.lcp, psiDesktop?.performanceScore, crux?.lcp?.p75,

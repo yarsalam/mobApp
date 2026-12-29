@@ -129,8 +129,11 @@ export class ExternalSEOToolsService {
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
     try {
-      const params: Record<string, string> = { url: target, strategy };
-      if (apiKey) params.key = apiKey;
+      const params = new URLSearchParams({ url: target, strategy });
+      params.append('category', 'performance');
+      params.append('category', 'seo');
+      params.append('category', 'accessibility');
+      if (apiKey) params.append('key', apiKey);
       const { data } = await firstValueFrom(this.httpService.get(
         'https://www.googleapis.com/pagespeedonline/v5/runPagespeed',
         { params, timeout: 30_000 },
