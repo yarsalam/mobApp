@@ -87,6 +87,7 @@ export class SupportTicket {
     similarTickets: number[];
     estimatedResolutionTime: number;
     autoResponse?: string;
+    confidenceMethod?: string;
   };
 
   @Column({ type: 'json', nullable: true })
@@ -94,6 +95,8 @@ export class SupportTicket {
     score: number;
     label: 'positive' | 'negative' | 'neutral';
     emotions: string[];
+    confidence?: number | null;
+    method?: string;
     urgencyScore: number;
   };
 
