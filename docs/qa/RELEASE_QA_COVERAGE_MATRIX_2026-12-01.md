@@ -1685,7 +1685,7 @@ CI evidence: Backend workflow run 52248398872 (2 Jest suites/4 tests, 6 Python t
 
 ## Package 9 — current execution boundary (2026-12-29)
 
-- Search Console provider failure is now distinct from a successful empty query at the Backend route; Admin has separate provider-error and no-data rendering. Backend CI on code-equivalent commit `2576b5b` passed 18 NestJS tests, 9 AEO Python tests, and TypeScript type-check; subsequent commits only updated QA documentation. Latest Admin runtime build/stack checks remain pending.
+- Search Console provider failure is now distinct from a successful empty query at the Backend route; Admin has separate provider-error and no-data rendering. Backend CI on code-equivalent commit `2576b5b` passed 18 NestJS tests, 9 AEO Python tests, and TypeScript type-check; subsequent commits only updated QA documentation. Latest Admin runtime-image validation passed server/web build, typecheck, runtime login, and image security scan; isolated production-stack smoke remains open because the Admin backend container did not become healthy.
 - AI-011 remains PARTIAL: a registration series is only a labelled proxy and cannot be accepted as organic-search traffic; source-aligned forecast and backtest evidence remain required.
 - AI-012 remains PARTIAL / NOT READY: no provenance-backed SEO-content interaction dataset, verified training trigger/status, or persistent model lifecycle is established.
 - AI-013 remains PARTIAL: provider unavailable; persisted history, Redis lifecycle, and repeatable operator-triggered checks still require verification.
