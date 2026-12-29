@@ -1,5 +1,5 @@
 // backend/src/admin-api/controllers/growth/campaigns.controller.ts
-import { Controller, Get, Post, Body, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Body, UseGuards, ServiceUnavailableException } from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
 import { CampaignSEOService } from '../../../seo/services/campaign-seo.service';
 import { HttpService } from '@nestjs/axios';
@@ -54,16 +54,46 @@ export class CampaignsController {
 
   @Post('forecast')
   async forecast(@Body() body: { historicalData: any[]; days?: number }) {
+    if (
+      !Array.isArray(body?.historicalData) ||
+      body.historicalData.length < 14 ||
+      body.historicalData.some((row) =>
+        !row || typeof row.date !== 'string' ||
+        !Number.isFinite(Number(row.traffic)),
+      )
+    ) {
+      throw new BadRequestException(
+        'At least 14 daily registration-proxy observations are required',
+      );
+    }
+    const days = Number(body.days ?? 90);
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      throw new BadRequestException('days must be an integer from 1 to 365');
+    }
     try {
       const { data } = await firstValueFrom(
         this.http.post(`${this.aiSeoUrl}/predict/traffic`, {
           historical_data: body.historicalData,
-          days: body.days || 90,
-        }),
+          days,
+        }, { timeout: 30000 }),
       );
-      return data;
+      if (!data || !Array.isArray(data.forecast)) {
+        throw new Error('Invalid AI SEO forecast response');
+      }
+      return {
+        ...data,
+        provenance: {
+          source: 'daily_registration_count_proxy',
+          sourceLabel: 'Daily registrations (proxy; not Search Console organic visits)',
+          model: 'Prophet',
+          generatedAt: new Date().toISOString(),
+          observations: body.historicalData.length,
+        },
+      };
     } catch {
-      return null;
+      throw new ServiceUnavailableException(
+        'SEO forecast is temporarily unavailable; no forecast was generated',
+      );
     }
   }
 

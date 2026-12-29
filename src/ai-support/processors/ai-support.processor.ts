@@ -10,7 +10,6 @@ import {
   TicketCategory,
   TicketPriority,
 } from '../entities/ticket.entity';
-import { TicketMessage, MessageType } from '../entities/ticket-message.entity';
 import { TicketEvent, TicketEventType } from '../entities/ticket-event.entity';
 
 @Processor('ai-support')
@@ -23,8 +22,6 @@ export class AiSupportProcessor extends WorkerHost {
   constructor(
     @InjectRepository(SupportTicket)
     private ticketRepo: Repository<SupportTicket>,
-    @InjectRepository(TicketMessage)
-    private messageRepo: Repository<TicketMessage>,
     @InjectRepository(TicketEvent)
     private eventRepo: Repository<TicketEvent>,
     private http: HttpService,
@@ -54,7 +51,7 @@ export class AiSupportProcessor extends WorkerHost {
           totalPurchases: job.data.totalPurchases ?? 0,
         }),
       );
-      await this.applyAnalysis(ticketId, data.analysis, isUpdate);
+      await this.applyAnalysis(ticketId, data.analysis);
     } catch (err) {
       this.logger.error(`analyze-ticket #${ticketId} failed: ${err}`);
     }
@@ -63,7 +60,6 @@ export class AiSupportProcessor extends WorkerHost {
   private async applyAnalysis(
     ticketId: number,
     analysis: Record<string, any>,
-    isUpdate: boolean,
   ) {
     const ticket = await this.ticketRepo.findOne({ where: { id: ticketId } });
     if (!ticket) return;
@@ -110,22 +106,9 @@ export class AiSupportProcessor extends WorkerHost {
 
     await this.ticketRepo.save(ticket);
 
-    // Post auto-response on first creation
-    if (!isUpdate && analysis.auto_response) {
-      const msg = this.messageRepo.create({
-        ticket,
-        type: MessageType.AI,
-        content: analysis.auto_response,
-        isAIGenerated: true,
-        aiConfidence: analysis.confidence_score,
-      });
-      await this.messageRepo.save(msg);
+    // Keep the generated response as a draft in aiSuggestions.autoResponse.
+    // It is never posted as a ticket message or counted as a human response.
 
-      // Record first response time
-      if (!ticket.firstResponseAt) {
-        await this.ticketRepo.update(ticketId, { firstResponseAt: new Date() });
-      }
-    }
 
     await this.logEvent(ticketId, TicketEventType.AI_ANALYZED, {
       category: analysis.suggested_category,

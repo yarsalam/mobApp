@@ -118,7 +118,7 @@ export class RevenueAttributionService {
       const source =
         user.acquisitionSource?.trim() ||
         user.metadata?.acquisitionSource?.trim() ||
-        'organic';
+        'unknown';
 
       if (!sources[source]) {
         sources[source] = {
@@ -149,10 +149,6 @@ export class RevenueAttributionService {
     const result: LTVResult[] = [];
 
     for (const [source, data] of Object.entries(sources)) {
-      const weight = await this.getSourceWeight(source);
-
-      void weight;
-
       for (const [currency, revenue] of Object.entries(
         data.revenueByCurrency,
       ) as [PaymentCurrency, number][]) {

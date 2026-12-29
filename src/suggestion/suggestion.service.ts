@@ -20,6 +20,15 @@ import {
   calculateTrustMultiplier,
 } from '../moderation/moderation.utils';
 
+export interface PublicSuggestionReasonComponents {
+  mutualPreferenceIncluded: boolean;
+  profileIncluded: boolean;
+  personalityIncluded: boolean;
+  personalitySignalType: 'tier_c' | 'text_estimate_uncalibrated' | 'combined' | null;
+  behaviorIncluded: boolean;
+  geoIncluded: boolean;
+}
+
 export interface EnrichedSuggestion extends SuggestionEntity {
   /** امتیاز درآمدی؛ برای تحلیل و یادگیری، نه رتبه‌بندی اصلی */
   rawRevenue: number;
@@ -36,7 +45,7 @@ export interface EnrichedSuggestion extends SuggestionEntity {
   trustScore: number;
   trustMultiplier: number;
   freshnessBoost: number;
-  scoreComponents: RevenueScore['components'];
+  scoreComponents: PublicSuggestionReasonComponents;
   isOnline?: boolean;
   relation?: unknown;
 }
@@ -374,7 +383,16 @@ export class SuggestionService {
         trustScore,
         trustMultiplier,
         freshnessBoost,
-        scoreComponents: score.components,
+        scoreComponents: {
+          mutualPreferenceIncluded: score.components.mutualPreferenceFit !== null,
+          profileIncluded: score.components.profileFit !== null,
+          personalityIncluded: score.components.personalityFit !== null,
+          personalitySignalType: score.components.personalityFit === null
+            ? null
+            : score.components.personalitySignalType,
+          behaviorIncluded: score.components.behaviorFit !== null,
+          geoIncluded: score.components.geoFit !== null,
+        },
         isOnline:
           user.devices?.some((device: { isOnline?: boolean }) =>
             Boolean(device.isOnline),
