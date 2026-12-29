@@ -6,6 +6,7 @@ import {
   Logger,
   Post,
   Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
@@ -154,7 +155,7 @@ export class AdminApiSeoController {
       return score.recommendations;
     } catch (error: unknown) {
       this.logger.error('SEO recommendations failed', error);
-      return [];
+      throw new ServiceUnavailableException('SEO recommendations are temporarily unavailable');
     }
   }
 
