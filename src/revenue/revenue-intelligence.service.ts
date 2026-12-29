@@ -11,13 +11,17 @@ import { PartitionedEvent } from '../user-event/entities/partitioned-event.entit
 export interface RevenueForecastPoint {
   date: string;
   revenue: number;
+  /** Heuristic range only; not a calibrated statistical confidence interval. */
   confidence: [number, number];
 }
 
 export interface RevenueForecastResult {
   currency: PaymentCurrency;
+  status: 'available' | 'insufficient_data' | 'error';
+  method: 'bounded_recent_average_trend_v1' | null;
+  confidenceMethod: 'heuristic_range_not_calibrated' | null;
   forecast: RevenueForecastPoint[];
-  growthRate: number;
+  growthRate: number | null;
   peakDays: string[];
   alerts: {
     type: string;
@@ -88,10 +92,11 @@ export class RevenueIntelligenceService {
     const channels = new Map<string, { revenue: number; users: number }>();
 
     for (const user of users) {
+      if (!user.payments?.length) continue;
       const source = (
         user.acquisitionSource?.trim() ||
         user.metadata?.acquisitionSource?.trim() ||
-        'organic'
+        'unknown'
       ).toLowerCase();
 
       if (!channels.has(source)) {
@@ -144,8 +149,11 @@ export class RevenueIntelligenceService {
       if (!historical.length) {
         return {
           currency,
+          status: 'insufficient_data',
+          method: null,
+          confidenceMethod: null,
           forecast: [],
-          growthRate: 0,
+          growthRate: null,
           peakDays: [],
           alerts: [
             {
@@ -232,6 +240,9 @@ export class RevenueIntelligenceService {
 
       return {
         currency,
+        status: 'available',
+        method: 'bounded_recent_average_trend_v1',
+        confidenceMethod: 'heuristic_range_not_calibrated',
         forecast,
         growthRate: this.round(growthRate),
         peakDays,
@@ -245,8 +256,11 @@ export class RevenueIntelligenceService {
 
       return {
         currency,
+        status: 'error',
+        method: null,
+        confidenceMethod: null,
         forecast: [],
-        growthRate: 0,
+        growthRate: null,
         peakDays: [],
         alerts: [
           {

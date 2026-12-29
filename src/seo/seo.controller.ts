@@ -16,9 +16,6 @@ import { SEORetentionService } from './services/analytics/seo-retention.service'
 import { SEOService } from './services/seo.service';
 import { ContentOpportunityService } from './services/intelligence/content-opportunity.service';
 import { RevenueIntelligenceService } from 'src/revenue/revenue-intelligence.service';
-import { ConfigService } from '@nestjs/config';
-import { HttpService } from '@nestjs/axios';
-import { firstValueFrom } from 'rxjs';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SEORecommendation } from './entities/seo-recommendation.entity';
@@ -41,8 +38,6 @@ export class SEOController {
     private readonly contentOpportunity: ContentOpportunityService,
     private readonly revenueIntelligence: RevenueIntelligenceService,
     private readonly revenueAttribution: RevenueAttributionService,
-    private readonly configService: ConfigService,
-    private readonly httpService: HttpService,
     private readonly autoExecutor: AutoExecutorService,
     private readonly seoScoreEngine: SEOScoreEngine,
   ) {}
@@ -70,16 +65,7 @@ export class SEOController {
     const averageLTV = attribution.length
       ? attribution.reduce((sum, item) => sum + Number(item.ltv), 0) / attribution.length
       : null;
-    let forecast = null;
-    const aiUrl = this.configService.get<string>('AI_SEO_URL');
-    if (aiUrl) {
-      try {
-        const response = await firstValueFrom(this.httpService.get(`${aiUrl}/api/forecast`, { timeout: 15000 }));
-        forecast = response.data ?? null;
-      } catch {
-        forecast = null;
-      }
-    }
+    const forecast = null;
     return {
       success: true,
       data: {
