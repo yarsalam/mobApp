@@ -83,7 +83,7 @@ class TicketAnalyzerConfidenceTests(unittest.TestCase):
             )
 
         self.assertEqual(result["suggested_category"], "other")
-        self.assertEqual(result["confidence_method"], "llm_ticket_analysis_v1")
+        self.assertEqual(result["confidence_method"], "llm_category_rule_evidence_v1")
         self.assertEqual(result["reply_mode"], "auto")
         self.assertEqual(result["auto_response"], llm_result["reply"])
 
@@ -94,7 +94,7 @@ class TicketAnalyzerConfidenceTests(unittest.TestCase):
             "can_auto_reply": False,
             "reply": "",
         }
-        response = unittest.mock.MagicMock()
+        response = MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps(
             {"result": {"response": json.dumps(llm_result, ensure_ascii=False)}}
         ).encode("utf-8")
