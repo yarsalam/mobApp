@@ -53,4 +53,50 @@ describe('AiSupportProcessor AI reply lifecycle', () => {
     expect(ticketRepo.update).not.toHaveBeenCalled();
     expect(eventRepo.save).toHaveBeenCalled();
   });
+  it('escalates tickets when AI requires a human', async () => {
+    const ticket = {
+      id: 13,
+      assignedToId: null,
+      status: 'open',
+      aiSuggestions: null,
+      sentimentAnalysis: null,
+      firstResponseAt: null,
+      slaDeadline: null,
+    };
+    const ticketRepo = {
+      findOne: jest.fn().mockResolvedValue(ticket),
+      save: jest.fn().mockImplementation(async (value) => value),
+    };
+    const eventRepo = {
+      create: jest.fn((value) => value),
+      save: jest.fn().mockResolvedValue({}),
+    };
+    const messageRepo = {
+      findOne: jest.fn().mockResolvedValue(null),
+      create: jest.fn((value) => value),
+      save: jest.fn().mockImplementation(async (value) => value),
+    };
+    const processor = new AiSupportProcessor(
+      ticketRepo as any, eventRepo as any, messageRepo as any, {} as any,
+    );
+
+    await (processor as any).applyAnalysis(13, {
+      suggested_category: 'billing',
+      suggested_priority: 'high',
+      confidence_score: 0.7,
+      confidence_method: 'weighted_rule_evidence_v1',
+      auto_response: null,
+      reply_mode: 'human',
+      reply_reason: 'sensitive_or_human_review',
+      sentiment: { label: 'negative', score: 0.8, confidence: 0.35, method: 'keyword_heuristic' },
+    });
+
+    expect(ticketRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'escalated',
+      aiSuggestions: expect.objectContaining({ replyMode: 'human' }),
+    }));
+    expect(messageRepo.save).not.toHaveBeenCalled();
+    expect(eventRepo.save).toHaveBeenCalled();
+  });
+
 });
