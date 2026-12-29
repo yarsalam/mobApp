@@ -118,6 +118,8 @@ No synthetic Search Console, analytics, keyword, AEO, competitor, or backlink da
 - [x] Consolidate SEO navigation to one Admin entry and redirect the legacy duplicate page.
 - [x] Route content ideas and high-intent content to distinct Backend operations.
 - [x] Remove fabricated content-idea traffic estimates and static keyword fixtures.
+- [x] Group paid acquisition content insights by currency; preserve stored minor-unit amounts and stop presenting them as USD LTV.
+- [x] Update Admin high-intent content UI to display currency and stored units separately.
 - [x] Add focused Admin BFF route tests (5/5 passed locally on 2026-12-29).
 - [x] Make competitor and SERP provider states explicit in the Package 9 Backend branch.
 - [x] Ensure Search Console provider failure is not returned as a successful empty array; Admin must show an unavailable state separately from a successful no-data response.
