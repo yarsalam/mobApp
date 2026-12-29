@@ -74,6 +74,7 @@ export class AiSupportProcessor extends WorkerHost {
       account: TicketCategory.ACCOUNT,
       feature_request: TicketCategory.FEATURE_REQUEST,
       report: TicketCategory.REPORT,
+      other: TicketCategory.OTHER,
     };
     const priMap: Record<string, TicketPriority> = {
       urgent: TicketPriority.URGENT,
