@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime
 from typing import Dict, Optional
@@ -42,13 +43,14 @@ class TicketFeedbackRequest(BaseModel):
 @app.post("/api/analyze")
 async def analyze_ticket(request: TicketAnalysisRequest):
     try:
-        result = engine.analyze_ticket(
+        result = await asyncio.to_thread(
+            engine.analyze_ticket,
             {
                 "content": request.content,
                 "userId": request.userId,
                 "userTier": request.userTier,
                 "totalPurchases": request.totalPurchases,
-            }
+            },
         )
         # Cache the result so GET /api/tickets/:id/analysis can serve it
         _analysis_cache[request.ticketId] = result
