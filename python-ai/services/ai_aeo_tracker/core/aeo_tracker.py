@@ -110,6 +110,7 @@ class AEOVisibilityTracker:
                     "prompt": original_prompt,
                     "engine": self.provider.name,
                     "mentioned": mentioned,
+                    "status": "ok",
                     "sentiment": await self._analyze_sentiment(text, brand),
                     "response_preview": text[:200],
                     "checked_at": datetime.now(timezone.utc).isoformat(),
@@ -124,7 +125,8 @@ class AEOVisibilityTracker:
         return {
             "prompt": original_prompt,
             "engine": self.provider.name,
-            "mentioned": False,
+            "mentioned": None,
+            "status": "error",
             "sentiment": "unknown",
             "error": str(last_error),
             "checked_at": datetime.now(timezone.utc).isoformat(),
@@ -159,11 +161,30 @@ class AEOVisibilityTracker:
         digest = hashlib.sha256(f"{brand}:{rendered_prompt}".encode()).hexdigest()[:16]
         return f"aeo:cache:{self.provider.name}:{digest}"
 
+    @staticmethod
+    def summarize_results(results: List[Dict]) -> Dict:
+        valid_results = [result for result in results if result.get("status") != "error"]
+        failed_count = len(results) - len(valid_results)
+        return {
+            "data_available": bool(valid_results),
+            "checked_count": len(valid_results),
+            "failed_count": failed_count,
+            "mention_rate": (
+                round(
+                    sum(1 for result in valid_results if result.get("mentioned"))
+                    / len(valid_results),
+                    3,
+                )
+                if valid_results
+                else None
+            ),
+        }
+
     def _save_snapshot(self, brand: str, results: List[Dict]) -> None:
         key = HISTORY_REDIS_KEY_FMT.format(brand=brand)
         snapshot = {
             "date": datetime.now(timezone.utc).date().isoformat(),
-            "mention_rate": sum(1 for r in results if r.get("mentioned")) / max(len(results), 1),
+            **self.summarize_results(results),
             "results": results,
         }
         try:
