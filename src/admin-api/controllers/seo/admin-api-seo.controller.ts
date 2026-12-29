@@ -22,6 +22,7 @@ import { MoreThan, Repository } from 'typeorm';
 import { SEOMetrics } from 'src/seo/entities/seo-metrics.entity';
 import { User } from 'src/users/entities/user.entity';
 import { Payment } from 'src/payments/entities/payment.entity';
+import { PartitionedEvent } from 'src/user-event/entities/partitioned-event.entity';
 import { SEOScoreEngine } from 'src/seo/services/seo-score-engine.service';
 import { SeoRecommenderService } from 'src/seo/services/seo-recommender.service';
 import { BacklinkQualityService } from 'src/seo/services/backlink-quality.service';
@@ -54,10 +55,89 @@ export class AdminApiSeoController {
 
     @InjectRepository(Payment)
     private readonly paymentRepo: Repository<Payment>,
+
+    @InjectRepository(PartitionedEvent)
+    private readonly eventRepo: Repository<PartitionedEvent>,
   ) {
     this.aiSeoUrl = this.config.get('AI_SEO_URL') || 'http://ai_seo:8021';
   }
 
+  @Get('audience-overview')
+  async getAudienceOverview(@Query('days') daysQuery?: string) {
+    const days = Number(daysQuery ?? 30);
+    if (!Number.isInteger(days) || days < 7 || days > 90) {
+      throw new BadRequestException('days must be an integer from 7 to 90');
+    }
+    const minimumCohortSize = 20;
+    const since = new Date(Date.now() - days * 86_400_000);
+    const [registered, completed, eventRows, paymentRows] = await Promise.all([
+      this.userRepo.createQueryBuilder('u').where('u.createdAt >= :since', { since }).getCount(),
+      this.userRepo.createQueryBuilder('u').where('u.createdAt >= :since', { since }).andWhere('u.isCompleted = :completed', { completed: true }).getCount(),
+      this.eventRepo.createQueryBuilder('e')
+        .select('e.type', 'type')
+        .addSelect('COUNT(*)', 'eventCount')
+        .addSelect('COUNT(DISTINCT e.userId)', 'userCount')
+        .where('e.createdAt >= :since', { since })
+        .groupBy('e.type')
+        .getRawMany<{ type: string; eventCount: string; userCount: string }>(),
+      this.paymentRepo.createQueryBuilder('p')
+        .select('p.currency', 'currency')
+        .addSelect('COUNT(*)', 'paymentCount')
+        .addSelect('COUNT(DISTINCT p.userId)', 'userCount')
+        .addSelect('SUM(p.amount)', 'grossAmount')
+        .where('p.status = :status', { status: 'paid' })
+        .andWhere('p.createdAt >= :since', { since })
+        .groupBy('p.currency')
+        .getRawMany<{ currency: string; paymentCount: string; userCount: string; grossAmount: string }>(),
+    ]);
+    const eventMap = new Map(eventRows.map((row) => [row.type, row]));
+    const aggregate = (type: string) => {
+      const row = eventMap.get(type);
+      const users = Number(row?.userCount ?? 0);
+      if (users < minimumCohortSize) return { status: 'suppressed', users: null, events: null };
+      return { status: 'available', users, events: Number(row?.eventCount ?? 0) };
+    };
+    const profileCompletion = registered < minimumCohortSize
+      ? { status: 'suppressed', registered: null, completed: null, rate: null }
+      : { status: 'available', registered, completed, rate: registered > 0 ? Math.round((completed / registered) * 1000) / 1000 : null };
+    const paidPurchasesByCurrency = paymentRows.map((row) => {
+      const users = Number(row.userCount ?? 0);
+      return users < minimumCohortSize
+        ? { currency: row.currency, status: 'suppressed', users: null, payments: null, grossAmount: null }
+        : { currency: row.currency, status: 'available', users, payments: Number(row.paymentCount), grossAmount: Number(row.grossAmount) };
+    });
+    return {
+      windowDays: days, minimumCohortSize,
+      profileCompletion,
+      behavioralFunnel: [
+        { step: 'app_open', label: 'بازکردن برنامه', ...aggregate('app_open') },
+        { step: 'login', label: 'ورود', ...aggregate('login') },
+        { step: 'profile_view', label: 'بازدید پروفایل', ...aggregate('profile_view') },
+        { step: 'like', label: 'علاقه‌مندی', ...aggregate('like') },
+        { step: 'match', label: 'تطابق', ...aggregate('match') },
+        { step: 'message_sent', label: 'ارسال پیام', ...aggregate('message_sent') },
+      ],
+      interactionOutcomes: {
+        like: aggregate('like'), superlike: aggregate('superlike'),
+        skip: aggregate('skip'), match: aggregate('match'),
+      },
+      featureAdoption: {
+        aiSuggestionShown: aggregate('ai_suggestion_shown'),
+        aiSuggestionAccepted: aggregate('ai_suggestion_accepted'),
+        aiChatStarted: aggregate('ai_chat_started'),
+        promotionShown: aggregate('promotion_shown'),
+        promotionClicked: aggregate('promotion_clicked'),
+        notificationClicked: aggregate('notification_clicked'),
+      },
+      paidPurchasesByCurrency,
+      limitations: [
+        'قیف رفتاری شمارش کاربران یکتا در هر رویداد است و به‌معنی مسیر ترتیبی یا نرخ تبدیل مرحله‌به‌مرحله نیست.',
+        'مرحله‌های جزئی تکمیل پروفایل در رویدادها ذخیره نشده‌اند؛ فقط وضعیت isCompleted گزارش می‌شود.',
+        'PaymentStatus فعلی وضعیت refund/chargeback ندارد؛ مبالغ فقط gross paid هستند و درآمد خالص محسوب نمی‌شوند.',
+        'هر گروه با کمتر از حداقل cohort به‌صورت کامل سرکوب می‌شود.',
+      ],
+    };
+  }
   @Get('dashboard')
   async getDashboard() {
     const metrics = await this.seoCollector.collectAllMetrics();
