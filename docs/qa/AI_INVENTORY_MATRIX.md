@@ -848,7 +848,7 @@ Package 8 delivery work is closed for the verified operational scope. Live evide
 - AI-012: Admin now distinguishes SEOScoreEngine actions from collaborative recommender output. The recommender remains unavailable until a provenance-backed interaction dataset, training trigger/status, and persistent model storage are verified.
 - AI-013: AEO history is read from persisted snapshots and displayed in SEO Studio. Broad dashboard collection no longer launches generic external-provider prompts.
 - AI-015: Backlink topic/provider failures now return unavailable (null), not a valid zero. Health is no longer treated as backlink quality; verified backlink graph/source data remains absent.
-- AI-029/030/031: AI ticket replies remain drafts for operator review; confidence method and sentiment method are surfaced; aggregate ticket counts and resolution metrics are exposed.
+- AI-029/030/031: low-risk technical/account ticket replies can be sent by AI; sensitive/uncertain cases escalate; reply provider/model metadata is recorded; confidence remains non-calibrated; aggregate ticket statistics remain separately tracked.
 - Revenue attribution: missing acquisition source is `unknown`; CAC/payback remain null where cost units or source mapping are not proven. Payment status has no refund/chargeback representation.
 - Audience: aggregate user-event, interaction, feature-adoption, and paid-purchase metrics are exposed with a minimum cohort size of 20. Profile completion is binary only; event counts are not a sequential conversion funnel.
 - AI-022: Mobile receives a maximum of three evidence-presence reasons; internal trust, phase, probability, and revenue component values are not exposed.
