@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Payment, PaymentCurrency } from 'src/payments/entities/payment.entity';
 import { User } from 'src/users/entities/user.entity';
-import { Repository, Between } from 'typeorm';
+import { Repository } from 'typeorm';
 import { PartitionedEvent } from 'src/user-event/entities/partitioned-event.entity';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from 'src/redis/redis.constants';
@@ -10,10 +10,6 @@ import { HttpService } from '@nestjs/axios';
 import { FeatureStoreRevenueService } from 'src/feature-store-rvenue/feature-store-rvenue.service';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
-import {
-  ActivityPlatform,
-  SEOActivity,
-} from 'src/seo/entities/seo-activity.entity';
 
 export interface LTVResult {
   source: string;
