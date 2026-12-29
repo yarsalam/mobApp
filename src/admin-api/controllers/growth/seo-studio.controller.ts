@@ -91,7 +91,7 @@ export class SeoStudioController {
     try {
       return await this.competitorSEO.analyzeCompetitors();
     } catch {
-      return [];
+      throw new ServiceUnavailableException('Competitor analysis is unavailable');
     }
   }
 
@@ -100,20 +100,17 @@ export class SeoStudioController {
     try {
       return await this.competitorSEO.detectCompetitorChanges();
     } catch {
-      return [];
+      throw new ServiceUnavailableException('Competitor change history is unavailable');
     }
   }
 
   @Get('ai-recommendations')
   async getAIRecommendations() {
-    try {
-      const { data } = await firstValueFrom(
-        this.http.get(`${this.aiSeoUrl}/teach-admin`),
-      );
-      return data;
-    } catch {
-      return [];
-    }
+    return {
+      status: 'not_ready',
+      data: null,
+      reason: 'AI-012 collaborative recommender is not connected to a verified SEO content-interaction source or training lifecycle.',
+    };
   }
 
   @Get('google-trends')

@@ -450,11 +450,10 @@ export class AdminApiSeoController {
 
   @Get('competitor-analysis')
   async getCompetitorAnalysis() {
-    // موقتاً mock – بعداً می‌توان از سرویس واقعی استفاده کرد
-    return [
-      { competitor: 'رقیب ۱', overlap: 30, strength: ['بک‌لینک', 'سرعت'] },
-      { competitor: 'رقیب ۲', overlap: 20, strength: ['محتوا'] },
-    ];
+    const metrics = await this.seoCollector.collectAllMetrics();
+    return metrics.competitor
+      ? { status: 'available', data: metrics.competitor }
+      : { status: 'unavailable', data: null, reason: 'No verified competitor data provider is connected.' };
   }
 
   // @Get('competitor-changes')
