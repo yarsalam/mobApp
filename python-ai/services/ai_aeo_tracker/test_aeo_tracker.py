@@ -26,12 +26,13 @@ class AEOFailureClassificationTests(unittest.IsolatedAsyncioTestCase):
             [
                 {"status": "ok", "mentioned": False},
                 {"status": "error", "mentioned": None},
+                {"mentioned": False, "error": "legacy cached provider failure"},
             ]
         )
 
         self.assertTrue(summary["data_available"])
         self.assertEqual(summary["checked_count"], 1)
-        self.assertEqual(summary["failed_count"], 1)
+        self.assertEqual(summary["failed_count"], 2)
         self.assertEqual(summary["mention_rate"], 0.0)
 
     def test_all_failed_checks_return_unavailable_not_zero(self):
