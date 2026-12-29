@@ -62,19 +62,20 @@ export class ExternalSEOToolsService {
       const rows: any[] = Array.isArray(data.rows) ? data.rows : [];
       const totalClicks = rows.reduce((sum, row) => sum + Number(row.clicks ?? 0), 0);
       const totalImpressions = rows.reduce((sum, row) => sum + Number(row.impressions ?? 0), 0);
+      const dataAvailable = rows.length > 0;
       const result = {
         rows,
-        totalClicks,
-        totalImpressions,
-        avgCTR: totalImpressions > 0 ? totalClicks / totalImpressions : null,
-        avgPosition: totalImpressions > 0
+        totalClicks: dataAvailable ? totalClicks : null,
+        totalImpressions: dataAvailable ? totalImpressions : null,
+        avgCTR: dataAvailable && totalImpressions > 0 ? totalClicks / totalImpressions : null,
+        avgPosition: dataAvailable && totalImpressions > 0
           ? rows.reduce((sum, row) => sum + Number(row.position ?? 0) * Number(row.impressions ?? 0), 0) / totalImpressions
           : null,
         topQueries: rows.slice(0, 10).map((row) => row.keys?.[0]).filter(Boolean),
         crawlErrors: null,
         brokenLinks: null,
         source: 'google_search_console',
-        dataAvailable: true,
+        dataAvailable,
       };
       await this.redis.set(cacheKey, JSON.stringify(result), 'EX', TTL.SEARCH_CONSOLE);
       return result;

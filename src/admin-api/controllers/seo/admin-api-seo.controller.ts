@@ -191,8 +191,8 @@ export class AdminApiSeoController {
         status: 'available',
         windowDays: 30,
         steps: [
-          { step: 'impressions', label: 'نمایش در جستجو', count: searchConsole?.totalImpressions ?? null, status: searchConsole ? 'available' : 'no_data' },
-          { step: 'clicks', label: 'کلیک', count: searchConsole?.totalClicks ?? null, status: searchConsole ? 'available' : 'no_data' },
+          { step: 'impressions', label: 'نمایش در جستجو', count: searchConsole?.dataAvailable ? searchConsole.totalImpressions : null, status: searchConsole?.dataAvailable ? 'available' : 'no_data' },
+          { step: 'clicks', label: 'کلیک', count: searchConsole?.dataAvailable ? searchConsole.totalClicks : null, status: searchConsole?.dataAvailable ? 'available' : 'no_data' },
           { step: 'registrations', label: 'ثبت‌نام با منبع ارگانیک ثبت‌شده', count: registrations, status: 'available' },
           { step: 'paid', label: 'کاربر دارای پرداخت موفق با منبع ارگانیک ثبت‌شده', count: Number(paidUsers?.count ?? 0), status: 'available' },
         ],
