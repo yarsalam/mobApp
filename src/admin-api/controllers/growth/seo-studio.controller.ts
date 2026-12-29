@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -6,6 +7,7 @@ import {
   Body,
   UseGuards,
   Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
 import { ContentOpportunityService } from '../../../seo/services/intelligence/content-opportunity.service';
@@ -71,16 +73,22 @@ export class SeoStudioController {
   @Get('serp-features')
   async getSERPFeatures(@Query('keyword') keyword: string) {
     try {
-      return await this.serpHunter.huntFeatures(keyword);
+      const data = await this.serpHunter.huntFeatures(keyword);
+      return Array.isArray(data) && data.length > 0
+        ? { status: 'available', data }
+        : { status: 'no_data', data: [] };
     } catch {
-      return [];
+      return { status: 'unavailable', data: null, reason: 'SERP feature provider is unavailable.' };
     }
   }
 
   @Get('competitor-analysis')
   async getCompetitorAnalysis() {
     try {
-      return await this.competitorSEO.analyzeCompetitors();
+      const data = await this.competitorSEO.analyzeCompetitors();
+      return data
+        ? { status: 'available', data }
+        : { status: 'unavailable', data: null, reason: 'No verified competitor data provider is connected.' };
     } catch {
       throw new ServiceUnavailableException('Competitor analysis is unavailable');
     }
