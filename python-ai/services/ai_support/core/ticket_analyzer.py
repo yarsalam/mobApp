@@ -118,24 +118,6 @@ class AISupportEngine:
         self.learning_rate *= 0.99
         return {"status": "learned"}
 
-    def get_seo_insights(self, days: int = 30) -> Dict:
-        return {
-            "top_issues": [
-                {"issue": "مشکل پرداخت", "count": 45, "trend": "+12%"},
-                {"issue": "فراموشی رمز", "count": 32, "trend": "-5%"},
-                {"issue": "سرعت پایین", "count": 28, "trend": "+8%"},
-            ],
-            "user_sentiment_trend": {
-                "positive": "45%",
-                "neutral": "35%",
-                "negative": "20%",
-            },
-            "feature_requests": [
-                {"feature": "چت گروهی", "requests": 23},
-                {"feature": "فیلتر پیشرفته", "requests": 18},
-            ],
-        }
-
     # ── private helpers ────────────────────────────────────────────────────────
 
     def _classify(self, content: str) -> str:
