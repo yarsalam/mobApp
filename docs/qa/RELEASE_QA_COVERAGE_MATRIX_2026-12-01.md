@@ -1681,3 +1681,15 @@ CI evidence: Backend workflow run 52248398872 (2 Jest suites/4 tests, 6 Python t
 - Revenue forecast: minimum 14 daily observations and positive baseline; heuristic range is explicitly non-calibrated.
 - AEO history provider failure is distinct from no persisted snapshot.
 - All newly authored tests remain pending local execution; no package status is promoted to PASS.
+
+
+## Package 9 — current execution boundary (2026-12-29)
+
+- Search Console provider failure is now distinct from a successful empty query at the Backend route; Admin has separate provider-error and no-data rendering. Exact-head test/typecheck/build evidence remains pending.
+- AI-011 remains PARTIAL: a registration series is only a labelled proxy and cannot be accepted as organic-search traffic; source-aligned forecast and backtest evidence remain required.
+- AI-012 remains PARTIAL / NOT READY: no provenance-backed SEO-content interaction dataset, verified training trigger/status, or persistent model lifecycle is established.
+- AI-013 remains PARTIAL: provider unavailable; persisted history, Redis lifecycle, and repeatable operator-triggered checks still require verification.
+- AI-015 remains SOURCE GAP / UNAVAILABLE: no verified backlink graph/source collector or real scoring consumer is established.
+- Package 9 remains IN PROGRESS; no status was promoted to PASS.
+
+Detailed acceptance checklist: `docs/qa/PACKAGE_9_EXECUTION_PLAN_2026-12-29.md`.
