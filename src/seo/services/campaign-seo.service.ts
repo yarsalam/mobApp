@@ -1,21 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, Repository } from 'typeorm';
-import { HttpService } from '@nestjs/axios';
-import { firstValueFrom } from 'rxjs';
 import { SEOActivity } from '../entities/seo-activity.entity';
 import { SEOMetrics } from '../entities/seo-metrics.entity';
-import { ConfigService } from '@nestjs/config';
-import { FeatureStoreRevenueService } from 'src/feature-store-rvenue/feature-store-rvenue.service';
-import { ExternalSEOToolsService } from './external-seo-tools.service';
-
-function extractKeywords(content?: string): string[] {
-  if (!content) return [];
-  return content
-    .split(' ')
-    .filter((w) => w.length > 4)
-    .slice(0, 10);
-}
 
 @Injectable()
 export class CampaignSEOService {
@@ -26,129 +13,50 @@ export class CampaignSEOService {
     private readonly activityRepo: Repository<SEOActivity>,
     @InjectRepository(SEOMetrics)
     private readonly metricsRepo: Repository<SEOMetrics>,
-    private readonly httpService: HttpService,
-    private readonly configService: ConfigService,
-    private readonly featureStore: FeatureStoreRevenueService,
-    private readonly externalTools: ExternalSEOToolsService,
   ) {}
 
   async analyzeCampaigns() {
     try {
       const activities = await this.activityRepo.find({
-        where: {
-          performedAt: MoreThan(
-            new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-          ),
-        },
+        where: { performedAt: MoreThan(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)) },
       });
+      if (!activities.length) return null;
 
-      if (activities.length === 0) {
-        return null;
-      }
-      for (const a of activities) {
-        // <-- این حلقه رو اضافه کن
-
-        const targetKeyword = extractKeywords(a.content)[0];
-        if (targetKeyword) {
-          // استفاده از SerpAPI برای یافتن رتبه
-          const serpData = await this.externalTools.getLiveSerpRanking(
-            targetKeyword,
-            'yourdomain.com',
-          );
-          a.aiScore = serpData?.position > 10 ? 0.5 : 0.8;
-        }
-      }
-      // محاسبه ROI
-      const campaigns = activities.map((act) => ({
-        ...act,
-        roi: act.results.revenue - act.cost,
-        roi_percentage:
-          act.cost > 0 ? (act.results.revenue / act.cost) * 100 : 0,
-      }));
-
-      // ارسال به AI برای پیش‌بینی (اگه فعال باشه)
-      let aiPredictions = null;
-      const aiUrl = this.configService.get('AI_SEO_URL');
-
-      if (aiUrl) {
-        try {
-          const response = await firstValueFrom(
-            this.httpService.post(`${aiUrl}/api/predict-campaign`, {
-              activities: activities.map((a) => ({
-                platform: a.platform,
-                cost: a.cost,
-                content: a.content,
-                targetAudience: a.targetAudience,
-                performedAt: a.performedAt,
-                keyword_difficulty: 50, // TODO: از جای دیگه بیار
-                content_length: a.content?.length || 500,
-                conversion_days: 30, // TODO: محاسبه کن
-              })),
-            }),
-          );
-
-          aiPredictions = response.data;
-          this.logger.log('AI predictions received');
-        } catch (error: unknown) {
-          const message =
-            error instanceof Error ? error.message : String(error);
-          this.logger.error(`AI prediction failed: ${message}`);
-        }
-      }
-
-      // رتبه‌بندی
-      const topCampaigns = campaigns
-        .sort((a, b) => b.roi_percentage - a.roi_percentage)
-        .slice(0, 5);
-
-      const metrics = {
-        totalSpent: activities.reduce((sum, a) => sum + a.cost, 0),
-        totalRevenue: activities.reduce((sum, a) => sum + a.results.revenue, 0),
-        avgROI:
-          campaigns.reduce((sum, a) => sum + a.roi_percentage, 0) /
-          campaigns.length,
-        topCampaigns,
-        byPlatform: this.groupByPlatform(activities),
-        aiPredictions,
-        timestamp: new Date(),
-        //TODO
-        growthRate: 0,
-      };
-      const aiSeoUrl = this.configService.get(
-        'AI_SEO_URL',
-        'http://ai_seo:8021',
-      );
-      try {
-        await firstValueFrom(
-          this.httpService.post('aiSeoUrl/feedback/campaign', {
-            campaigns: activities.map((a) => ({
-              type: a.type,
-              cost: a.cost,
-              results: a.results,
-              roi: a.roi,
-            })),
-          }),
-        );
-      } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : String(e);
-        this.logger.error('AI feedback failed', msg);
-      }
-
-      if (!aiPredictions) {
+      const campaigns = activities.map((activity) => {
+        const cost = Number(activity.cost ?? 0);
+        const revenue = Number(activity.results?.revenue ?? 0);
+        const roi = revenue - cost;
         return {
-          ...metrics,
-          isSimulated: true,
-          simulationReason: 'AI service unavailable',
+          ...activity,
+          cost,
+          roi,
+          // Net ROI, not revenue/cost ROAS. Null when cost is zero.
+          roi_percentage: cost > 0 ? (roi / cost) * 100 : null,
         };
-      }
-      // ذخیره
+      });
+      const totalSpent = campaigns.reduce((sum, item) => sum + item.cost, 0);
+      const totalRevenue = campaigns.reduce((sum, item) => sum + Number(item.results?.revenue ?? 0), 0);
+      const validRoi = campaigns.map((item) => item.roi_percentage).filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+      const topCampaigns = [...campaigns]
+        .sort((a, b) => (b.roi_percentage ?? Number.NEGATIVE_INFINITY) - (a.roi_percentage ?? Number.NEGATIVE_INFINITY))
+        .slice(0, 5);
+      const metrics = {
+        data_available: true,
+        totalSpent,
+        totalRevenue,
+        avgROI: validRoi.length ? validRoi.reduce((sum, value) => sum + value, 0) / validRoi.length : null,
+        topCampaigns,
+        byPlatform: this.groupByPlatform(campaigns),
+        aiPredictionsStatus: 'not_generated_no_verified_feature_contract',
+        timestamp: new Date(),
+      };
+      // Campaign ROI is not a normalized SEO quality score.
       await this.metricsRepo.save({
         metricDate: new Date(),
         type: 'campaign',
         data: metrics,
-        score: metrics.avgROI,
+        score: null,
       });
-
       return metrics;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -157,21 +65,14 @@ export class CampaignSEOService {
     }
   }
 
-  private groupByPlatform(activities: SEOActivity[]) {
-    const groups: Record<
-      string,
-      { count: number; revenue: number; cost: number }
-    > = {};
-
-    for (const act of activities) {
-      if (!groups[act.platform]) {
-        groups[act.platform] = { count: 0, revenue: 0, cost: 0 };
-      }
-      groups[act.platform].count++;
-      groups[act.platform].revenue += act.results.revenue;
-      groups[act.platform].cost += act.cost;
+  private groupByPlatform(activities: Array<{ platform: string; cost: number; results: any }>) {
+    const groups: Record<string, { count: number; revenue: number; cost: number }> = {};
+    for (const activity of activities) {
+      if (!groups[activity.platform]) groups[activity.platform] = { count: 0, revenue: 0, cost: 0 };
+      groups[activity.platform].count += 1;
+      groups[activity.platform].revenue += Number(activity.results?.revenue ?? 0);
+      groups[activity.platform].cost += Number(activity.cost ?? 0);
     }
-
     return groups;
   }
 
@@ -181,9 +82,6 @@ export class CampaignSEOService {
   }
 
   async getAllActivities(): Promise<SEOActivity[]> {
-    return this.activityRepo.find({
-      order: { performedAt: 'DESC' },
-      take: 100,
-    });
+    return this.activityRepo.find({ order: { performedAt: 'DESC' }, take: 100 });
   }
 }
