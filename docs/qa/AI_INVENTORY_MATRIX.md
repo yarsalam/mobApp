@@ -82,7 +82,7 @@
 | Training Pipeline | AI-007 | زیرساخت/زیرقابلیت Feedback/Learning؛ با AI-007 دوباره شمرده نشود؛ no consent gate per 2026-12-28 product decision؛ provenance و دسترسی محدود حفظ شود |
 | AI-022 Why Recommended | AI-022 | توضیح علت نمایش یک پیشنهاد مشخص؛ به داده و سیگنال همان ranking مستند باشد |
 | Compatibility Explainer | AI-026 | مقایسه شباهت/تفاوت دو پروفایل؛ محصول و معیار پذیرش جدا از Why Recommended |
-| Ticket Reply / Confidence / Analytics | AI-029 / AI-030 / AI-031 | سه خروجی متمایز؛ پیشنهاد پاسخ نیازمند تأیید انسانی است |
+| Ticket Reply / Confidence / Analytics | AI-029 / AI-030 / AI-031 | سه خروجی متمایز؛ پاسخ خودکار محدود به موضوع کم‌خطر و ارجاع موارد حساس به انسان است |
 | Pricing / Conversion Experiments | AI-034 | از Monetization scoring و Campaign Uplift متمایز؛ کنترل/درمان و actual conversion لازم |
 
 ## 5. Pack inventory — ۱۷ جزء موجود و مرز آن‌ها
