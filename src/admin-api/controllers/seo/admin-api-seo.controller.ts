@@ -26,7 +26,6 @@ import { Payment } from 'src/payments/entities/payment.entity';
 import { PartitionedEvent } from 'src/user-event/entities/partitioned-event.entity';
 import { SEOScoreEngine } from 'src/seo/services/seo-score-engine.service';
 import { SeoRecommenderService } from 'src/seo/services/seo-recommender.service';
-import { BacklinkQualityService } from 'src/seo/services/backlink-quality.service';
 
 @Controller('admin-api/seo')
 @UseGuards(AdminApiGuard)
@@ -46,7 +45,6 @@ export class AdminApiSeoController {
     private readonly externalTools: ExternalSEOToolsService,
     private readonly seoScoreEngine: SEOScoreEngine,
     private readonly recommenderService: SeoRecommenderService,
-    private readonly backlinkQualityService: BacklinkQualityService,
 
     @InjectRepository(SEOMetrics)
     private readonly seoMetricsRepo: Repository<SEOMetrics>,

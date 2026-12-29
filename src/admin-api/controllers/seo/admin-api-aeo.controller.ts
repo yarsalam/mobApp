@@ -3,7 +3,6 @@ import { AdminApiGuard } from '../../guards/api-key.guard';
 import { ConfigService } from '@nestjs/config';
 import { AEOTrackerService } from '../../../seo/services/intelligence/aeo-tracker.service';
 import { SeoRecommenderService } from 'src/seo/services/seo-recommender.service';
-import { BacklinkQualityService } from 'src/seo/services/backlink-quality.service';
 import { SEOScoreEngine } from 'src/seo/services/seo-score-engine.service';
 import { SEOCollectorService } from 'src/seo/services/seo-collector.service';
 
@@ -13,7 +12,6 @@ export class AdminApiAeoController {
   constructor(
     private readonly aeoTracker: AEOTrackerService,
     private readonly recommenderService: SeoRecommenderService,
-    private readonly backlinkQualityService: BacklinkQualityService,
     private readonly seoScoreEngine: SEOScoreEngine,
     private readonly seoCollectorService: SEOCollectorService,
     private readonly config: ConfigService,
@@ -59,7 +57,7 @@ export class AdminApiAeoController {
   }
 
   @Get('backlink-quality')
-  async getBacklinkQuality(@Query('domain') domain: string) {
+  async getBacklinkQuality() {
     // فرض: یک متد ساده‌تر برای گرفتن امتیاز یک دامنه، از health/cache موجود
     return {
       success: false,
