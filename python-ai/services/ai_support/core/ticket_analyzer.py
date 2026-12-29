@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 _CATEGORIES = {
     "technical": ["باگ", "خطا", "کرش", "ارور", "لود", "نمایش"],
-    "billing": ["پرداخت", "شارژ", "اعتبار", "بوست", "vip", "خرید"],
+    "billing": ["پرداخت", "شارژ", "اعتبار", "بوست", "vip", "خرید", "هزینه", "اشتراک", "بانکی", "کسر وجه"],
     "account": ["اکانت", "ورود", "رمز", "شماره", "تأیید"],
     "feature_request": ["اضافه", "کاش", "ای کاش", "ویژگی", "بتونه"],
     "report": ["گزارش", "مزاحمت", "بلاک", "اسپم"],
@@ -263,7 +263,8 @@ class AISupportEngine:
         """Generate grounded replies only for low-risk support topics."""
         text = content.lower()
         sensitive_terms = (
-            "پرداخت", "کسر وجه", "بازگشت وجه", "برگشت پول", "تراکنش",
+            "پرداخت", "کسر وجه", "کسر", "بازگشت وجه", "برگشت پول", "برگردان", "برگردون",
+            "هزینه اشتراک", "حساب بانکی", "اشتراک فعال نشده", "فعال نشده", "تراکنش",
             "رسید", "فاکتور", "خرید ناموفق", "شکایت", "ناراضی",
             "مزاحمت", "تهدید", "آزار", "گزارش", "هک", "امنیت",
             "دزدیده", "سرقت", "مسدود",
@@ -324,11 +325,13 @@ class AISupportEngine:
                 answer = (result.get("choices", [{}])[0].get("message", {}).get("content")
                           if openai_compatible else result.get("result", {}).get("response"))
                 if isinstance(answer, str) and answer.strip():
+                    logger.info("Support reply provider %s succeeded (model=%s, response_chars=%d)",
+                                name, model, len(answer.strip()))
                     return {"auto_response": answer.strip()[:1800], "reply_mode": "auto",
                             "reply_provider": name, "reply_model_version": model,
                             "reply_reason": "low_risk_supported_topic"}
             except Exception as exc:
-                logger.warning("Support reply provider %s failed: %s", name, exc)
+                logger.warning("Support reply provider %s failed (%s)", name, type(exc).__name__)
 
         return {"auto_response": None, "reply_mode": "human", "reply_provider": None,
                 "reply_model_version": None, "reply_reason": "no_llm_provider_available"}
