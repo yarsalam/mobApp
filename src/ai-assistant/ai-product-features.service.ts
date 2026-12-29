@@ -96,11 +96,11 @@ export class AiProductFeaturesService {
           'هر مشاهده و پیشنهاد باید به یکی از فیلدهای ورودی ارجاع دهد؛ حداکثر سه مورد از هر نوع.',
           'هیچ ویژگی شخصیتی، سلامت، مذهب، قومیت، گرایش، وضعیت مالی یا نیت رابطه‌ای استنباط نکن.',
           'واقعیت تازه نساز؛ داده خالی را حدس نزن؛ پیام خصوصی یا داده خارج از همین پروفایل وجود ندارد.',
-        ].join('\\n'),
+        ].join('\n'),
         contextString: JSON.stringify(profile),
         maxTokens: 350,
       });
-      const parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, ''));
+      const parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
       const clean = (items: any) => Array.isArray(items) ? items.filter((item: any) =>
         typeof item?.source === 'string' && allowed.has(item.source) &&
         typeof item?.observation === 'string' && item.observation.trim(),
