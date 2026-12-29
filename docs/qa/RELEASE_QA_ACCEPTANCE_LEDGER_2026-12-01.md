@@ -3450,3 +3450,12 @@ Additional tests authored (not executed): `src/seo/services/serp-feature-hunter.
 - **Disposition:** Package 9 remains IN PROGRESS. No AI-011/012/013/015 PASS is implied by these code changes or this checkpoint.
 
 Execution plan: `docs/qa/PACKAGE_9_EXECUTION_PLAN_2026-12-29.md`.
+
+
+### Backend runtime-image security scan follow-up (2026-12-29)
+
+- Backend runtime image compilation succeeded, but Trivy failed with 12 HIGH findings (six CVEs duplicated across `imagemagick-6-common` and `libmagickcore-6.q16-6`); no CRITICAL findings were reported.
+- Installed Debian package version was `deb12u16`; Trivy identified `deb12u17` as the fixed version.
+- Root cause in the CI build path: the runner-stage `apt-get update/upgrade` layer was reused from BuildKit cache, so the latest Debian security package update was not fetched.
+- The Dockerfile now uses a per-run `DEBIAN_SECURITY_REFRESH` build argument to invalidate that runner-stage apt layer. The workflow supplies `github.run_id`.
+- Rebuild and Trivy re-scan are pending. Do not publish or deploy the image until the scan passes.
