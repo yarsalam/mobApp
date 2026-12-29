@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -94,11 +95,14 @@ export class AdminApiSeoController {
     const aggregate = (type: string) => {
       const row = eventMap.get(type);
       const users = Number(row?.userCount ?? 0);
+      if (!row) return { status: 'no_data', users: null, events: null };
       if (users < minimumCohortSize) return { status: 'suppressed', users: null, events: null };
       return { status: 'available', users, events: Number(row?.eventCount ?? 0) };
     };
-    const profileCompletion = registered < minimumCohortSize
-      ? { status: 'suppressed', registered: null, completed: null, rate: null }
+    const profileCompletion = registered === 0
+      ? { status: 'no_data', registered: null, completed: null, rate: null }
+      : registered < minimumCohortSize
+        ? { status: 'suppressed', registered: null, completed: null, rate: null }
       : { status: 'available', registered, completed, rate: registered > 0 ? Math.round((completed / registered) * 1000) / 1000 : null };
     const paidPurchasesByCurrency = paymentRows.map((row) => {
       const users = Number(row.userCount ?? 0);
