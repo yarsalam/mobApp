@@ -147,7 +147,7 @@ export class RevenueIntelligenceService {
        * اگر داده تاریخی نداریم،
        * forecast نباید NaN یا undefined تولید کند.
        */
-      if (!historical.length) {
+      if (historical.length < 14) {
         return {
           currency,
           amountUnit: currency === 'IRT' ? 'ریال' : currency === 'USDT' ? 'سنت USDT' : currency === 'BTC' ? 'ساتوشی' : 'واحد ذخیره‌شده',
@@ -160,7 +160,7 @@ export class RevenueIntelligenceService {
           alerts: [
             {
               type: 'insufficient_data',
-              message: 'Not enough revenue history for forecasting',
+              message: 'At least 14 daily revenue observations are required for forecasting',
             },
           ],
         };
@@ -177,6 +177,20 @@ export class RevenueIntelligenceService {
       const older = values.slice(0, Math.max(1, values.length - 7));
 
       const olderAverage = this.mean(older);
+
+      if (olderAverage <= 0) {
+        return {
+          currency,
+          amountUnit: currency === 'IRT' ? 'ریال' : currency === 'USDT' ? 'سنت USDT' : currency === 'BTC' ? 'ساتوشی' : 'واحد ذخیره‌شده',
+          status: 'insufficient_data',
+          method: null,
+          confidenceMethod: null,
+          forecast: [],
+          growthRate: null,
+          peakDays: [],
+          alerts: [{ type: 'insufficient_data', message: 'A positive baseline is required to calculate revenue growth.' }],
+        };
+      }
 
       /**
        * رشد اخیر نسبت به baseline
