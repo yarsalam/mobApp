@@ -1156,3 +1156,10 @@ The Package 8 implementation/delivery milestone is closed for the bounded scope 
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+
+## Package 10 — AI ticket support (2026-12-29)
+- Hybrid support replies: LLM auto-replies are limited to low-risk technical/account questions with sufficient evidence.
+- Payment, complaints/reports, security-sensitive requests, uncertainty, or unavailable LLM providers are escalated for human handling.
+- AI replies are persisted as AI ticket messages; they do not close or resolve tickets and must not invent payment/refund/transaction status.
+- Acceptance status: OPEN; provider integration, backend/mobile/admin end-to-end checks remain pending.
