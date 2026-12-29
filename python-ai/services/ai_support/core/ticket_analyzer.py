@@ -94,7 +94,7 @@ class AISupportEngine:
         sentiment = self._sentiment(content)
         keywords = self._keywords(content)
 
-        confidence_score = self._confidence_score(content, category, priority, sentiment)
+        confidence_score = self._confidence_score(content, category, priority, sentiment, ticket_data)
 
         return {
             "suggested_category": category,
@@ -148,7 +148,7 @@ class AISupportEngine:
 
     @staticmethod
     def _confidence_score(
-        content: str, category: str, priority: str, sentiment: Dict
+        content: str, category: str, priority: str, sentiment: Dict, ticket_data: Dict
     ) -> float:
         """Estimate confidence from observed rule evidence; never report a fixed certainty."""
         text = content.lower()
@@ -163,7 +163,7 @@ class AISupportEngine:
 
         if any(keyword in text for keyword in _URGENT_KW + _HIGH_KW):
             priority_confidence = 0.85
-        elif priority == "high" and "userTier" in content:
+        elif ticket_data.get("userTier") == "vip":
             priority_confidence = 0.65
         else:
             priority_confidence = 0.35
