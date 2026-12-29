@@ -96,11 +96,10 @@ export class AiProductFeaturesService {
     }
     const user = await this.users.findOne({
       where: { id: userId, status: 'active' },
-      select: ['id', 'nickname', 'city', 'province', 'aboutme', 'partner_about', 'hobbies_self', 'values_self'],
+      select: ['id', 'aboutme', 'partner_about', 'hobbies_self', 'values_self'],
     });
     if (!user) throw new NotFoundException('Profile not found');
     const profile = {
-      nickname: user.nickname, city: user.city, province: user.province,
       aboutme: user.aboutme, partner_about: user.partner_about,
       hobbies_self: user.hobbies_self, values_self: user.values_self,
     };
@@ -130,6 +129,10 @@ export class AiProductFeaturesService {
         typeof item?.observation === 'string' && item.observation.trim(),
       ).slice(0, 3) : [];
       const evidence = clean(parsed.evidence);
+      if (!evidence.length) return {
+        status: 'insufficient_data', summary: null, evidence: [], suggestions: [],
+        limitations: ['مدل نتوانست مشاهده‌ای با منبع قابل تأیید از فیلدهای پروفایل ارائه کند.'],
+      };
       const suggestions = Array.isArray(parsed.suggestions) ? parsed.suggestions.filter((item: any) =>
         typeof item?.source === 'string' && allowed.has(item.source) &&
         typeof item?.suggestion === 'string' && item.suggestion.trim(),
