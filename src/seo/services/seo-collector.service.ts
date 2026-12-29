@@ -78,7 +78,7 @@ export class SEOCollectorService {
         reason: 'brand_not_configured',
       };
     }
-    const history = this.aeoTracker.getHistory(brand.trim());
+    const history = await this.aeoTracker.getHistory(brand.trim());
     const latest = history.length ? history[history.length - 1] : null;
     if (!latest) {
       return {

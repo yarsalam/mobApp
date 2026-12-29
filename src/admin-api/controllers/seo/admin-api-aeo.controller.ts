@@ -41,12 +41,12 @@ export class AdminApiAeoController {
     }
   }
   @Get('history')
-  getHistory() {
+  async getHistory() {
     const brand = this.config.get<string>('BRAND_NAME')?.trim();
     if (!brand) {
       return { status: 'unavailable', reason: 'brand_not_configured', data: [] };
     }
-    const history = this.aeoTracker.getHistory(brand);
+    const history = await this.aeoTracker.getHistory(brand);
     return { status: history.length > 0 ? 'available' : 'no_data', brand, data: history };
   }
 
