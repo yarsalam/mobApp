@@ -38,7 +38,7 @@ export class AiSupportProcessor extends WorkerHost {
   // ── analyze ────────────────────────────────────────────────────────────────
 
   private async analyzeTicket(job: Job) {
-    const { ticketId, content, userId, isUpdate } = job.data;
+    const { ticketId, content, userId } = job.data;
     this.logger.log(`[Queue] analyze-ticket #${ticketId}`);
 
     try {

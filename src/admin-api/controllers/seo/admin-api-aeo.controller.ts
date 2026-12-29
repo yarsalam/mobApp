@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Body, UseGuards, Get, Query } from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
 import { AEOTrackerService } from '../../../seo/services/intelligence/aeo-tracker.service';
 import { SeoRecommenderService } from 'src/seo/services/seo-recommender.service';
@@ -38,6 +38,20 @@ export class AdminApiAeoController {
       return { success: false, data: null };
     }
   }
+  @Get('history')
+  getHistory(@Query('brand') brand: string) {
+    const normalizedBrand = typeof brand === 'string' ? brand.trim() : '';
+    if (!normalizedBrand || normalizedBrand.length > 120) {
+      throw new BadRequestException('A valid brand is required');
+    }
+    const history = this.aeoTracker.getHistory(normalizedBrand);
+    return {
+      status: history.length > 0 ? 'available' : 'no_data',
+      brand: normalizedBrand,
+      data: history,
+    };
+  }
+
   // backend/src/admin-api/controllers/seo/admin-api-seo.controller.ts
 
   @Get('recommendations')

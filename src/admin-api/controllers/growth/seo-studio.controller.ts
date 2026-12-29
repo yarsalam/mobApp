@@ -153,18 +153,20 @@ export class SeoStudioController {
         overall: score.overall,
         breakdown: score.breakdown,
         status:
-          score.overall >= 70
-            ? 'good'
-            : score.overall >= 40
-              ? 'warning'
-              : 'critical',
+          score.overall === null
+            ? 'unavailable'
+            : score.overall >= 70
+              ? 'good'
+              : score.overall >= 40
+                ? 'warning'
+                : 'critical',
         nextAction: recommendation,
       };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`health-summary failed: ${message}`);
       return {
-        overall: 0,
+        overall: null,
         breakdown: {},
         status: 'unknown',
         nextAction: null,

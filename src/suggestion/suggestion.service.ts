@@ -9,6 +9,7 @@ import {
 } from './scoring/revenue-scorer.service';
 import { DiversityOptimizerService } from './optimization/diversity-optimizer.service';
 import { SuggestionEntity } from './entities/suggestion.entity';
+import { mapPublicSuggestionReasons } from './suggestion-reason.mapper';
 import { RelationStatusService } from 'src/relation-status/relation-status.service';
 import { UserImageAccessService } from 'src/user_images/access/user-image-access.service';
 import { UserImage } from 'src/user_images/entities/user_image.entity';
@@ -383,16 +384,7 @@ export class SuggestionService {
         trustScore,
         trustMultiplier,
         freshnessBoost,
-        scoreComponents: {
-          mutualPreferenceIncluded: score.components.mutualPreferenceFit !== null,
-          profileIncluded: score.components.profileFit !== null,
-          personalityIncluded: score.components.personalityFit !== null,
-          personalitySignalType: score.components.personalityFit === null
-            ? null
-            : score.components.personalitySignalType,
-          behaviorIncluded: score.components.behaviorFit !== null,
-          geoIncluded: score.components.geoFit !== null,
-        },
+        scoreComponents: mapPublicSuggestionReasons(score.components),
         isOnline:
           user.devices?.some((device: { isOnline?: boolean }) =>
             Boolean(device.isOnline),
