@@ -53,7 +53,7 @@ export class CampaignsController {
   }
 
   @Post('forecast')
-  async forecast(@Body() body: { historicalData: any[]; days?: number }) {
+  async forecast(@Body() body: { historicalData: any[]; days?: number; source?: 'registration_proxy' | 'operator_supplied' }) {
     if (
       !Array.isArray(body?.historicalData) ||
       body.historicalData.length < 14 ||
@@ -80,11 +80,14 @@ export class CampaignsController {
       if (!data || !Array.isArray(data.forecast)) {
         throw new Error('Invalid AI SEO forecast response');
       }
+      const source = body.source === 'registration_proxy' ? 'registration_proxy' : 'operator_supplied';
       return {
         ...data,
         provenance: {
-          source: 'daily_registration_count_proxy',
-          sourceLabel: 'Daily registrations (proxy; not Search Console organic visits)',
+          source,
+          sourceLabel: source === 'registration_proxy'
+            ? 'Daily registrations (proxy; not Search Console organic visits)'
+            : 'Operator-supplied historical series; source not independently verified',
           model: 'Prophet',
           generatedAt: new Date().toISOString(),
           observations: body.historicalData.length,
