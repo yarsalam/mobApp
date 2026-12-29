@@ -13,16 +13,13 @@ import { SEOService } from '../../../seo/services/seo.service';
 import { ExternalSEOToolsService } from '../../../seo/services/external-seo-tools.service';
 import { SERPFeatureHunterService } from '../../../seo/services/serp-feature-hunter.service';
 import { CompetitorSEOService } from '../../../seo/services/competitor-seo.service';
-import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
-import { firstValueFrom } from 'rxjs';
 import { SEOCollectorService } from 'src/seo/services/seo-collector.service';
 import { SEOScoreEngine } from 'src/seo/services/seo-score-engine.service';
 
 @Controller('admin-api/growth/seo-studio')
 @UseGuards(AdminApiGuard)
 export class SeoStudioController {
-  private aiSeoUrl: string;
   private readonly logger = new Logger(SeoStudioController.name);
   constructor(
     private readonly contentOpportunity: ContentOpportunityService,
@@ -30,12 +27,10 @@ export class SeoStudioController {
     private readonly externalTools: ExternalSEOToolsService,
     private readonly serpHunter: SERPFeatureHunterService,
     private readonly competitorSEO: CompetitorSEOService,
-    private readonly http: HttpService,
     private readonly config: ConfigService,
     private readonly seoCollectorService: SEOCollectorService,
     private readonly seoScoreEngine: SEOScoreEngine,
   ) {
-    this.aiSeoUrl = this.config.get('AI_SEO_URL') || 'http://ai_seo:8021';
   }
 
   @Get('content-ideas')
