@@ -1638,3 +1638,23 @@ CI evidence: Backend workflow run 52248398872 (2 Jest suites/4 tests, 6 Python t
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+
+## Implementation status addendum — 2026-12-29 (not acceptance PASS)
+
+| Requirement | Current implementation evidence | Remaining acceptance gap |
+|---|---|---|
+| AI-011 SEO Forecast | Input validation, explicit 503 on provider failure, source/model provenance, Admin provenance display | Proxy is registrations, not organic search visits; backtest and live provider verification pending |
+| AI-012 SEO Recommender | Admin no longer labels score-engine actions as collaborative recommendations | No verified interaction source, training trigger/status, persistence, or real consumer |
+| AI-013 AEO Tracker | Persisted history API and Admin history view; generic automatic checks removed | Provider/Redis live verification and explicit operator check workflow pending |
+| AI-015 Backlink Quality | Provider failures distinct from zero; health not scored as quality | No verified backlink graph/source collector or real scoring consumer |
+| AI-029/030/031 Support | Draft-only reply, evidence-method metadata, aggregate ticket statistics | Local tests and real Admin approval/send workflow verification pending |
+| Revenue/Monetization | Unknown source preserved; unsupported CAC/payback remain null | Refund/chargeback data model and reconciliation absent |
+| AI Ops | Service endpoint defaults fixed in earlier branch changes | Full config authorization/audit/rollback and lifecycle remain open |
+| AUD-001..005 | Privacy-suppressed event, completion, adoption, interaction, and paid-purchase aggregates | Completion has no step events; funnel is not sequential; more cohort evidence and live checks pending |
+| AI-022 | Public evidence reasons capped at three; internal score components withheld | Mobile/API contract tests and live feed verification pending |
+| AI-023 | Consent-gated self-profile analysis with source filtering and mobile consumer | Mobile/backend tests and provider failure-path verification pending |
+| AI-024..026 | Existing backend and mobile consumers retained | Live access, privacy, and consent verification pending |
+| AI-027 | Optional non-sensitive completion guidance and mobile consumer | Mobile/backend tests and UX verification pending |
+| AI-028 | Existing draft-only rewrite flow and mobile consumer retained | End-to-end moderation and draft-send verification pending |
+| Package 15 final gate | Evidence ledger updated | Not PASS until all applicable package evidence and laptop/live tests are complete |

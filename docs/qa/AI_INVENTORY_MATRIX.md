@@ -840,3 +840,19 @@ Package 8 delivery work is closed for the verified operational scope. Live evide
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+
+## Implementation evidence addendum — 2026-12-29 (Packages 9–15)
+
+- AI-011: Forecast input validation, explicit provider failure, and source/model provenance were added. Automatic data is daily registration count as a proxy, not Search Console organic visits; operator-supplied data is labelled unverified.
+- AI-012: Admin now distinguishes SEOScoreEngine actions from collaborative recommender output. The recommender remains unavailable until a provenance-backed interaction dataset, training trigger/status, and persistent model storage are verified.
+- AI-013: AEO history is read from persisted snapshots and displayed in SEO Studio. Broad dashboard collection no longer launches generic external-provider prompts.
+- AI-015: Backlink topic/provider failures now return unavailable (null), not a valid zero. Health is no longer treated as backlink quality; verified backlink graph/source data remains absent.
+- AI-029/030/031: AI ticket replies remain drafts for operator review; confidence method and sentiment method are surfaced; aggregate ticket counts and resolution metrics are exposed.
+- Revenue attribution: missing acquisition source is `unknown`; CAC/payback remain null where cost units or source mapping are not proven. Payment status has no refund/chargeback representation.
+- Audience: aggregate user-event, interaction, feature-adoption, and paid-purchase metrics are exposed with a minimum cohort size of 20. Profile completion is binary only; event counts are not a sequential conversion funnel.
+- AI-022: Mobile receives a maximum of three evidence-presence reasons; internal trust, phase, probability, and revenue component values are not exposed.
+- AI-023: Own-profile analysis requires explicit per-request consent and filters model claims to populated profile fields.
+- AI-024/025/026/028: Existing backend features and mobile consumers were retained; profile explanation and comparison are limited to visible fields, conversation summary requires explicit consent, and rewriting remains draft-only.
+- AI-027: Optional profile guidance uses only about-me, interests, values, and partner-expectation fields; private/sensitive fields are excluded and no completeness penalty is calculated.
+- AI-036 and full AI Ops configuration/lifecycle remain incomplete and require further design/verification.

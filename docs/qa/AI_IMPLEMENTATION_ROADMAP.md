@@ -1156,3 +1156,16 @@ The Package 8 implementation/delivery milestone is closed for the bounded scope 
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+
+## Package 9–15 implementation progress — 2026-12-29
+
+Bounded implementation work has been added on the feature branches for Backend, Admin, and Mobile. The focus is minimum acceptance behavior, data provenance, explicit failure states, and real consumers; no new model training or synthetic data source was introduced.
+
+- Package 9: Forecast provenance/error handling, persisted AEO history/Admin view, no automatic generic AEO calls, and truthful recommender/backlink availability. AI-012 and AI-015 remain open for source/integration reasons.
+- Package 10: Support response draft lifecycle, evidence-method metadata, and aggregate ticket analytics.
+- Package 11: Unknown attribution source is preserved; unsupported CAC/payback remain null. Refund/chargeback reconciliation is blocked by the current payment contract.
+- Package 12: Health endpoint URL corrections from earlier changes remain; full AI Ops configuration and lifecycle controls remain open.
+- Package 13: Privacy-suppressed aggregate audience metrics and Admin display added; detailed profile-step funnel and sequential behavior funnel are not available from current events.
+- Package 14: AI-022 public reason contract, AI-023 consent-gated self-profile analysis, AI-027 optional non-sensitive guidance, with existing AI-024/025/026/028 consumers retained.
+- Package 15: Final acceptance gate remains OPEN pending laptop tests, live integration evidence, and closure of source/configuration blockers.

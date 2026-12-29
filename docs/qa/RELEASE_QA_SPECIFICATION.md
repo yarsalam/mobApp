@@ -2226,3 +2226,12 @@ This bounded closure records completed delivery work while preserving the explic
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+
+## Package 9–15 implementation note — 2026-12-29
+
+The implementation branch contains bounded changes aligned to the existing acceptance criteria. These changes do not alter the acceptance standard: a feature is not accepted solely because a route, service, UI element, or unit test exists.
+
+Acceptance still requires local automated tests, NestJS/Python contract checks, persistence and failure-path checks, Admin/mobile consumer verification, and live evidence where required. No test result or package PASS status is inferred from source changes alone.
+
+Known evidence limitations are recorded in the acceptance ledger: AI-012 has no verified training data/trigger; AI-015 has no verified backlink graph; payment data cannot reconcile refunds/chargebacks; audience data lacks profile-step events and sequential funnel instrumentation; AI Ops configuration/lifecycle remains incomplete.

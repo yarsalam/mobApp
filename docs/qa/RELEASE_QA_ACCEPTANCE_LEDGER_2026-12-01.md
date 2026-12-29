@@ -3371,3 +3371,39 @@ The current trainer requires at least 50 provenance-complete records and 10 hold
 - **Open:** complete release gate across AI-001..AI-036, AUD-001..AUD-005, and all 17 Packs. Existing historical PASS evidence remains unchanged.
 
 **Evidence boundary:** Source changes and test cases were committed to the branch through GitHub. No Python/Jest/TypeScript command or deployed HTTP test was run in this environment. These additions are implementation/test artifacts only; they do not establish PASS. Existing historical PASS evidence remains unchanged.
+
+
+## Package 9–15 execution record — 2026-12-29
+
+### Changes recorded
+- AI-011: Forecast requires at least 14 daily observations, validates the requested horizon, times out the Python call, returns an explicit unavailable error, and records whether the series is the registration proxy or operator-supplied. Admin displays provenance.
+- AI-013: AEO history is exposed through NestJS and shown in Admin SEO Studio. SEO metric collection reads the latest persisted snapshot instead of generating generic provider calls during every dashboard refresh.
+- AI-015: Topic similarity and combined backlink scoring distinguish missing/provider-failed data from a valid zero. Admin health is not presented as a backlink quality score.
+- AI-029: AI-generated ticket reply is retained as `aiSuggestions.autoResponse`; the worker no longer inserts an AI message or sets `firstResponseAt`. Admin can place the draft in the composer, after which an operator must review and send it.
+- AI-030: Rule-evidence confidence and sentiment method/confidence are stored and labelled as non-calibrated evidence, not model probability.
+- AI-031: Aggregate support ticket counts and average resolution time are exposed; absent resolution history is null, not zero.
+- Revenue attribution: absent source becomes `unknown`; unused source-weight reads were removed from LTV aggregation. CAC and payback remain null.
+- Audience intelligence: aggregate event and payment metrics are exposed with minimum cohort size 20 and explicit limitations. No user-level records are returned.
+- AI-022: Public suggestion response now returns allowlisted evidence-presence flags and personality signal type only; ranking, trust, phase, probability, and commercial components remain server-side. Mobile explanation shows at most three reasons.
+- AI-023: Added explicit-consent own-profile analysis with source-allowlisted evidence and optional suggestions; mobile consumer added.
+- AI-027: Added optional guidance based only on non-sensitive profile fields; mobile consumer added.
+- Existing AI-024/025/026/028 mobile consumers and backend implementations were retained; they were not replaced with static output.
+
+### Tests authored or extended (not executed)
+- `python-ai/services/ai_aeo_tracker/test_aeo_tracker.py`
+- `python-ai/services/ai_support/test_ticket_analyzer.py`
+- `src/admin-api/controllers/system-health.qa-05.spec.ts`
+- `src/seo/services/seo-score-engine.service.spec.ts`
+- `src/seo/services/seo-collector.service.spec.ts`
+- `src/suggestion/suggestion-reason.mapper.spec.ts`
+- `src/ai-support/processors/ai-support.processor.spec.ts`
+- `src/ai-assistant/ai-product-features.service.spec.ts` (AI-023 and AI-027 cases added)
+- Mobile `src/utils/suggestionReason.test.ts` (public contract/max-three case added)
+
+### Remaining blockers / no false PASS
+- AI-012: no provenance-backed SEO content interaction dataset, training trigger/completion contract, or verified persistent model volume.
+- AI-015: no verified backlink graph, trusted-seed provenance, or live source collector.
+- Revenue: PaymentStatus does not represent refund/chargeback; no net revenue reconciliation is possible from current entity contract.
+- Audience: only binary `isCompleted` exists; per-step profile funnel events are absent. Event counts are per-step distinct-user counts, not sequential conversion rates.
+- AI Ops: full authorized configuration management, secret isolation, audit, and rollback remain open.
+- Package 15 remains OPEN; all tests above are authored only and have not been run. No deployment, migration, PR, merge, or live provider/Redis/database/Admin/mobile QA was performed.
