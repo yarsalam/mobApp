@@ -176,7 +176,10 @@ export class TicketService {
       }),
     );
 
-    if (ticket.status === TicketStatus.OPEN || ticket.status === TicketStatus.ESCALATED) {
+    if (
+      type === MessageType.USER &&
+      (ticket.status === TicketStatus.OPEN || ticket.status === TicketStatus.ESCALATED)
+    ) {
       await this.aiQueue.add('analyze-ticket', {
         ticketId,
         content,
