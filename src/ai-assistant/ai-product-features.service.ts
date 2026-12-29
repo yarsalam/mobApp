@@ -140,10 +140,14 @@ export class AiProductFeaturesService {
       if (typeof parsed.summary !== 'string' || !parsed.summary.trim()) throw new Error('Invalid profile analysis');
       return {
         status: 'ready',
+        uncertainty: 'qualitative_not_calibrated',
         summary: parsed.summary.trim().slice(0, 600),
         evidence: evidence.map((item: any) => ({ observation: item.observation.trim().slice(0, 240), source: item.source })),
         suggestions: suggestions.map((item: any) => ({ suggestion: item.suggestion.trim().slice(0, 240), source: item.source })),
-        limitations: Array.isArray(parsed.limitations) ? parsed.limitations.filter((x: unknown) => typeof x === 'string').slice(0, 3) : [],
+        limitations: [
+          ...(Array.isArray(parsed.limitations) ? parsed.limitations.filter((x: unknown) => typeof x === 'string').slice(0, 2) : []),
+          'این تحلیل کیفی و غیرتشخیصی است و امتیاز یا احتمال کالیبره‌شده محسوب نمی‌شود.',
+        ],
       };
     } catch {
       throw new ServiceUnavailableException('Self profile analysis is temporarily unavailable');
