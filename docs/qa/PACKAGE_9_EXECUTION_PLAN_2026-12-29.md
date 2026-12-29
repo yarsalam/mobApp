@@ -121,7 +121,10 @@ No synthetic Search Console, analytics, keyword, AEO, competitor, or backlink da
 - [x] Add focused Admin BFF route tests (5/5 passed locally on 2026-12-29).
 - [x] Make competitor and SERP provider states explicit in the Package 9 Backend branch.
 - [x] Ensure Search Console provider failure is not returned as a successful empty array; Admin must show an unavailable state separately from a successful no-data response.
-- [ ] Run Backend targeted Jest tests and TypeScript check on the exact branch head.
+- [x] Add a dedicated GitHub Actions workflow for Package 9 NestJS contracts, Backend type-check, and AEO Python contracts (`.github/workflows/package9-seo-acceptance.yml`).
+- [ ] Run the dedicated Package 9 contract tests on the exact branch head; the workflow is in the PR branch and requires a subsequent push/eligible event to execute.
+- [x] Backend runtime image build passed on commit `4630ead98938ac1298feb8159337d0bc9939d64c`; the Trivy image scan was still running at the last check.
+- [ ] Confirm the dedicated tests and exact-head type-check on the final branch head.
 - [ ] Run Admin targeted Jest, web typecheck, and server build on the exact branch head. The previous local server build was blocked by root-owned `dist` permissions; do not use broad ownership/deletion commands as a workaround.
 - [ ] Run one live endpoint at a time and record HTTP status, provider state, commit SHA, and sanitized evidence.
 - [ ] Update the Coverage Matrix and Acceptance Ledger only with tests actually executed; do not promote any AI ID or Package 9 to PASS without all applicable acceptance evidence.
