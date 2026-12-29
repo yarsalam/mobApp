@@ -421,29 +421,22 @@ export class ExternalSEOToolsService {
   }
 
   async getKeywordGap(domain: string, competitors: string[]): Promise<any> {
-    const keywords = [
-      'همسریابی',
-      'دوستیابی',
-      'ازدواج',
-      'اپ همسریابی',
-      'سایت ازدواج',
-    ];
+    if (!domain?.trim() || !Array.isArray(competitors) || !competitors.length) return { status: 'invalid_input', data: null };
+    const keywords = ['همسریابی', 'دوستیابی', 'ازدواج', 'اپ همسریابی', 'سایت ازدواج'];
     const result: Record<string, any> = {};
-
-    for (const kw of keywords) {
-      const serp = await this.getLiveSerpRanking(kw, domain);
-      result[kw] = { ourPosition: serp?.position ?? null };
-
-      for (const comp of competitors.slice(0, 3)) {
-        const compSerp = await this.getLiveSerpRanking(kw, comp);
-        result[kw][comp] = compSerp?.position ?? null;
-        await new Promise((r) => setTimeout(r, 200));
+    for (const keyword of keywords) {
+      const own = await this.getLiveSerpRanking(keyword, domain);
+      if (!own) return { status: 'unavailable', data: null, reason: 'SERP provider data is unavailable.' };
+      result[keyword] = { ourPosition: own.position ?? null };
+      for (const competitor of competitors.slice(0, 3)) {
+        const other = await this.getLiveSerpRanking(keyword, competitor);
+        if (!other) return { status: 'partial', data: result, reason: 'SERP provider data became unavailable during competitor comparison.' };
+        result[keyword][competitor] = other.position ?? null;
+        await new Promise((resolve) => setTimeout(resolve, 200));
       }
     }
-
-    return result;
+    return { status: 'available', data: result };
   }
-
   // ══════════════════════════════════════════════════════════════════
   // FIX 5: Google OAuth — فقط با jsonwebtoken (بدون google-auth-library)
   //        نصب: npm install jsonwebtoken @types/jsonwebtoken

@@ -62,16 +62,12 @@ export class SeoStudioController {
 
   @Get('keyword-rankings')
   async getKeywordRankings(@Query('keyword') keyword?: string) {
-    console.log('keywd', keyword);
-    try {
-      const domain = this.config.get('APP_DOMAIN') || 'https://yarsalam.top/';
-      const searchKeyword = keyword || 'default keyword';
-      return await this.externalTools.getLiveSerpRanking(searchKeyword, domain);
-    } catch {
-      return [];
-    }
+    if (!keyword?.trim()) throw new BadRequestException('keyword is required');
+    const domain = this.config.get<string>('APP_DOMAIN');
+    if (!domain) return { status: 'unavailable', data: null, reason: 'APP_DOMAIN is not configured.' };
+    const data = await this.externalTools.getLiveSerpRanking(keyword.trim(), domain);
+    return data ? { status: 'available', data } : { status: 'unavailable', data: null, reason: 'SERP provider data is unavailable.' };
   }
-
   @Get('serp-features')
   async getSERPFeatures(@Query('keyword') keyword: string) {
     try {
