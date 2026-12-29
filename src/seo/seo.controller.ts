@@ -59,9 +59,10 @@ export class SEOController {
     const score = this.seoScoreEngine.calculateOverallScore(metrics);
     const attribution = await this.revenueAttribution.calculateLTVBySource();
     const opportunities = await this.contentOpportunity.generateContentIdeas();
-    const userCount = typeof metrics?.user?.eligibleUsers === 'number' ? metrics.user.eligibleUsers : null;
-    const totalRevenue = typeof metrics?.campaign?.totalRevenue === 'number' ? metrics.campaign.totalRevenue : null;
-    const revenuePerUser = userCount && userCount > 0 && totalRevenue !== null ? totalRevenue / userCount : null;
+    // User SEO signals and campaign revenue have no verified source/currency contract.
+    // Keep these values unavailable rather than deriving or inventing totals.
+    const totalRevenue: number | null = null;
+    const revenuePerUser: number | null = null;
     const ltvByCurrency = attribution.reduce((acc, item) => {
       const current = acc[item.currency] ?? { revenue: 0, users: 0 };
       current.revenue += Number(item.totalRevenue);
@@ -79,7 +80,7 @@ export class SEOController {
     return {
       success: true,
       data: {
-        summary: { totalRevenue, seoScore: score.effective, growthRate: metrics?.campaign?.growthRate ?? null, revenuePerUser },
+        summary: { totalRevenue, seoScore: score.effective, growthRate: null, revenuePerUser },
         attribution: {
           bySource: attribution,
           bestSourceByCurrency,
@@ -133,9 +134,9 @@ export class SEOController {
         overall: {
           score: overallScore.overall,
           technical: overall?.technical?.score ?? null,
-          userSignals: overall?.user?.score ?? null,
-          campaigns: overall?.campaign?.score ?? null,
-          competitors: overall?.competitor?.score ?? null,
+          userSignals: null,
+          campaigns: null,
+          competitors: null,
         },
         retentionByKeyword: Array.isArray(retention) ? retention.slice(0, 10) : [],
         behavioralKeywords: Array.isArray(keywords) ? keywords.slice(0, 20) : [],
