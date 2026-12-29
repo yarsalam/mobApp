@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Body, UseGuards, Get, Query } from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
 import { ConfigService } from '@nestjs/config';
 import { AEOTrackerService } from '../../../seo/services/intelligence/aeo-tracker.service';
@@ -52,8 +52,17 @@ export class AdminApiAeoController {
 
   @Get('recommendations')
   async getRecommendations(@Query('userId') userId: string) {
-    const result = await this.recommenderService.recommend(userId, 5);
-    return { success: true, data: result };
+    if (!userId?.trim()) throw new BadRequestException('userId is required');
+    const result = await this.recommenderService.recommend(userId.trim(), 5);
+    if (result === null || result === undefined) {
+      return {
+        success: false,
+        status: 'not_ready',
+        reason: 'The collaborative recommender has no verified trained model or recommendation data.',
+        data: null,
+      };
+    }
+    return { success: true, status: 'ready', data: result };
   }
 
   @Get('backlink-quality')
