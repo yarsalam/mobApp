@@ -63,8 +63,12 @@ export class AdminApiAeoController {
   @Get('backlink-quality')
   async getBacklinkQuality(@Query('domain') domain: string) {
     // فرض: یک متد ساده‌تر برای گرفتن امتیاز یک دامنه، از health/cache موجود
-    const health = await this.backlinkQualityService.health();
-    return { success: true, data: health };
+    return {
+      success: false,
+      status: 'quality_unavailable',
+      data: null,
+      reason: 'A verified backlink graph and source provenance are not connected yet.',
+    };
   }
 
   @Get('full-score')

@@ -461,8 +461,12 @@ export class AdminApiSeoController {
 
   @Get('backlink-quality')
   async getBacklinkQuality(@Query('domain') domain: string) {
-    const data = await this.backlinkQualityService.health();
-    return { success: true, data };
+    return {
+      success: false,
+      status: 'quality_unavailable',
+      data: null,
+      reason: 'A verified backlink graph and source provenance are not connected yet.',
+    };
   }
 
   @Get('google-trends')
