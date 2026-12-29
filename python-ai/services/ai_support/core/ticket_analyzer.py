@@ -338,7 +338,13 @@ class AISupportEngine:
                           if openai_compatible else result.get("result", {}).get("response"))
                 if isinstance(answer, str) and answer.strip():
                     try:
-                        parsed = json.loads(answer.strip())
+                        raw_json = answer.strip()
+                        if raw_json.startswith("```"):
+                            raw_json = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", raw_json, flags=re.IGNORECASE)
+                        if not raw_json.startswith("{"):
+                            match = re.search(r"\\{.*\\}", raw_json, flags=re.DOTALL)
+                            raw_json = match.group(0) if match else raw_json
+                        parsed = json.loads(raw_json)
                     except (TypeError, ValueError):
                         logger.warning("Support reply provider %s returned invalid analysis JSON", name)
                         continue
@@ -370,7 +376,7 @@ class AISupportEngine:
                     return {
                         "suggested_category": model_category,
                         "suggested_priority": model_priority,
-                        "confidence_method": "llm_ticket_analysis_v1",
+                        "confidence_method": "llm_category_rule_evidence_v1",
                         "auto_response": reply.strip()[:1800], "reply_mode": "auto",
                         "reply_provider": name, "reply_model_version": model,
                         "reply_reason": "llm_classified_safe_topic",
