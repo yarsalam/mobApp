@@ -11,6 +11,7 @@ import {
   TicketPriority,
 } from '../entities/ticket.entity';
 import { TicketEvent, TicketEventType } from '../entities/ticket-event.entity';
+import { TicketMessage, MessageType } from '../entities/ticket-message.entity';
 
 @Processor('ai-support')
 @Injectable()
@@ -24,6 +25,8 @@ export class AiSupportProcessor extends WorkerHost {
     private ticketRepo: Repository<SupportTicket>,
     @InjectRepository(TicketEvent)
     private eventRepo: Repository<TicketEvent>,
+    @InjectRepository(TicketMessage)
+    private messageRepo: Repository<TicketMessage>,
     private http: HttpService,
   ) {
     super();
@@ -88,7 +91,11 @@ export class AiSupportProcessor extends WorkerHost {
       suggestedPriority: analysis.suggested_priority,
       similarTickets: analysis.similar_tickets ?? [],
       estimatedResolutionTime: analysis.estimated_resolution_hours,
-      autoResponse: analysis.auto_response,
+      autoResponse: analysis.auto_response ?? null,
+      replyMode: analysis.reply_mode ?? 'human',
+      replyProvider: analysis.reply_provider ?? null,
+      replyModelVersion: analysis.reply_model_version ?? null,
+      replyReason: analysis.reply_reason ?? 'not_available',
       confidenceMethod: analysis.confidence_method ?? 'unknown',
     };
     ticket.sentimentAnalysis = {
@@ -109,9 +116,30 @@ export class AiSupportProcessor extends WorkerHost {
 
     await this.ticketRepo.save(ticket);
 
-    // Keep the generated response as a draft in aiSuggestions.autoResponse.
-    // It is never posted as a ticket message or counted as a human response.
-
+    if (analysis.reply_mode === 'auto' && typeof analysis.auto_response === 'string') {
+      const latestAiMessage = await this.messageRepo.findOne({
+        where: { ticket: { id: ticketId }, type: MessageType.AI },
+        order: { createdAt: 'DESC' },
+      });
+      if (latestAiMessage?.content !== analysis.auto_response) {
+        await this.messageRepo.save(this.messageRepo.create({
+          ticket: { id: ticketId } as any,
+          type: MessageType.AI,
+          content: analysis.auto_response,
+          isAIGenerated: true,
+          aiConfidence: analysis.confidence_score ?? null,
+        }));
+        await this.logEvent(ticketId, TicketEventType.AI_REPLIED, {
+          provider: analysis.reply_provider ?? 'unknown',
+          modelVersion: analysis.reply_model_version ?? 'unknown',
+          reason: analysis.reply_reason ?? 'low_risk_supported_topic',
+        });
+      }
+    } else if (analysis.reply_mode === 'human') {
+      await this.logEvent(ticketId, TicketEventType.ESCALATED, {
+        reason: analysis.reply_reason ?? 'human_review_required',
+      });
+    }
 
     await this.logEvent(ticketId, TicketEventType.AI_ANALYZED, {
       category: analysis.suggested_category,
