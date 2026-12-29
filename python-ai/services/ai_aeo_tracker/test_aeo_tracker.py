@@ -46,5 +46,45 @@ class AEOFailureClassificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(summary["mention_rate"])
 
 
+
+class FakeRedis:
+    def __init__(self, value=None, error=None):
+        self.value = value
+        self.error = error
+
+    def get(self, _key):
+        if self.error:
+            raise self.error
+        return self.value
+
+
+class AEOHistoryAvailabilityTests(unittest.TestCase):
+    def test_missing_snapshot_is_successful_empty_history(self):
+        tracker = AEOVisibilityTracker(
+            provider=FailingProvider(), redis_client=FakeRedis()
+        )
+        self.assertEqual(tracker.get_history("Yarsalam"), [])
+
+    def test_redis_unavailable_is_not_misreported_as_empty_history(self):
+        tracker = AEOVisibilityTracker(
+            provider=FailingProvider(), redis_client=FakeRedis()
+        )
+        tracker._redis = None
+        self.assertIsNone(tracker.get_history("Yarsalam"))
+
+    def test_redis_read_failure_is_not_misreported_as_empty_history(self):
+        tracker = AEOVisibilityTracker(
+            provider=FailingProvider(),
+            redis_client=FakeRedis(error=RuntimeError("redis down")),
+        )
+        self.assertIsNone(tracker.get_history("Yarsalam"))
+
+    def test_malformed_history_payload_is_unavailable(self):
+        tracker = AEOVisibilityTracker(
+            provider=FailingProvider(), redis_client=FakeRedis("not-json")
+        )
+        self.assertIsNone(tracker.get_history("Yarsalam"))
+
+
 if __name__ == "__main__":
     unittest.main()
