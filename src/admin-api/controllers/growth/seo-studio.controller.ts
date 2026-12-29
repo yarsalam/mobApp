@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  BadRequestException,
   Controller,
   Get,
   Post,
@@ -40,8 +39,10 @@ export class SeoStudioController {
   async getContentIdeas(): Promise<any[]> {
     try {
       return await this.contentOpportunity.generateContentIdeas();
-    } catch {
-      return [];
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Content ideas provider failed: ${message}`);
+      throw new ServiceUnavailableException('Content ideas are unavailable');
     }
   }
 
@@ -49,8 +50,10 @@ export class SeoStudioController {
   async getHighIntentContent() {
     try {
       return await this.contentOpportunity.generateHighIntentContent();
-    } catch {
-      return [];
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`High-intent content provider failed: ${message}`);
+      throw new ServiceUnavailableException('High-intent content is unavailable');
     }
   }
 
@@ -58,8 +61,10 @@ export class SeoStudioController {
   async getBehavioralKeywords() {
     try {
       return await this.seoService.discoverBehavioralKeywords();
-    } catch {
-      return [];
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Behavioral keyword provider failed: ${message}`);
+      throw new ServiceUnavailableException('Behavioral keywords are unavailable');
     }
   }
 
@@ -73,8 +78,9 @@ export class SeoStudioController {
   }
   @Get('serp-features')
   async getSERPFeatures(@Query('keyword') keyword: string) {
+    if (!keyword?.trim()) throw new BadRequestException('keyword is required');
     try {
-      const data = await this.serpHunter.huntFeatures(keyword);
+      const data = await this.serpHunter.huntFeatures(keyword.trim());
       return Array.isArray(data) && data.length > 0
         ? { status: 'available', data }
         : { status: 'no_data', data: [] };
@@ -118,22 +124,31 @@ export class SeoStudioController {
     @Query('keyword') keyword: string,
     @Query('geo') geo = 'IR',
   ) {
+    if (!keyword?.trim()) throw new BadRequestException('keyword is required');
     try {
-      return await this.externalTools.getGoogleTrends(keyword, geo);
-    } catch {
-      return null;
+      return await this.externalTools.getGoogleTrends(keyword.trim(), geo);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Google Trends provider failed: ${message}`);
+      throw new ServiceUnavailableException('Google Trends data is unavailable');
     }
   }
 
   @Post('keyword-gap')
   async getKeywordGap(@Body() body: { domain: string; competitors: string[] }) {
+    if (!body?.domain?.trim()) throw new BadRequestException('domain is required');
+    if (!Array.isArray(body.competitors) || body.competitors.length === 0) {
+      throw new BadRequestException('at least one competitor is required');
+    }
     try {
       return await this.externalTools.getKeywordGap(
-        body.domain,
+        body.domain.trim(),
         body.competitors,
       );
-    } catch {
-      return [];
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Keyword gap provider failed: ${message}`);
+      throw new ServiceUnavailableException('Keyword gap data is unavailable');
     }
   }
 
