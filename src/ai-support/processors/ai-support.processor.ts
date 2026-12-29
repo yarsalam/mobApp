@@ -106,8 +106,6 @@ export class AiSupportProcessor extends WorkerHost {
       score: analysis.sentiment?.score ?? 0,
       label: analysis.sentiment?.label ?? 'neutral',
       emotions: analysis.sentiment?.emotions ?? [],
-      confidence: analysis.sentiment?.confidence ?? null,
-      method: analysis.sentiment?.method ?? 'unknown',
       urgencyScore: analysis.urgency_score ?? 0,
     };
 
