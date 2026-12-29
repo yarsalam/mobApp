@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { User } from '../../../users/entities/user.entity';
@@ -161,45 +161,46 @@ export class ContentOpportunityService {
 
   async generateHighIntentContent() {
     try {
-      const highIntentKeywords = await this.analyticsConnection.query(`
+      // Acquisition keywords are internal registration attribution, not Search Console queries.
+      // Aggregate paid amounts by currency because IRT, USDT, BTC and USD use different stored units.
+      const rows = await this.analyticsConnection.query(`
         SELECT
-          u.acquisitionKeyword as keyword,
-          COUNT(DISTINCT u.id) as users,
-          AVG(p.amount) as avg_ltv,
-          SUM(p.amount) as total_revenue
+          u.acquisitionKeyword AS keyword,
+          p.currency AS currency,
+          COUNT(DISTINCT u.id) AS paid_users,
+          SUM(p.amount) AS total_paid_amount_90d,
+          SUM(p.amount) / COUNT(DISTINCT u.id) AS average_paid_amount_90d
         FROM user u
-        LEFT JOIN payments p ON p.userId = u.id AND p.status = 'paid'
+        INNER JOIN payments p
+          ON p.userId = u.id
+         AND p.status = 'paid'
+         AND p.createdAt > DATE_SUB(NOW(), INTERVAL 90 DAY)
         WHERE u.acquisitionKeyword IS NOT NULL
-          AND u.createdAt > DATE_SUB(NOW(), INTERVAL 90 DAY)
-        GROUP BY u.acquisitionKeyword
-        HAVING AVG(p.amount) > 100
-          AND COUNT(DISTINCT u.id) > 5
-        ORDER BY avg_ltv DESC
+          AND TRIM(u.acquisitionKeyword) <> ''
+        GROUP BY u.acquisitionKeyword, p.currency
+        HAVING COUNT(DISTINCT u.id) > 5
+        ORDER BY paid_users DESC
         LIMIT 20
       `);
 
-      return highIntentKeywords.map((k: any) => ({
-        keyword: k.keyword,
-        title: this.generateTitleFromKeyword(k.keyword),
-        expectedLTV: parseFloat(k.avg_ltv),
-        estimatedUsers: parseInt(k.users),
-        totalRevenue: parseFloat(k.total_revenue),
-        priority: parseFloat(k.avg_ltv) * parseInt(k.users),
+      return rows.map((row: any) => ({
+        keyword: String(row.keyword),
+        title: this.generateTitleFromKeyword(String(row.keyword)),
+        currency: String(row.currency),
+        paidUsers: Number(row.paid_users),
+        averagePaidAmount90d: Number(row.average_paid_amount_90d),
+        totalPaidAmount90d: Number(row.total_paid_amount_90d),
+        source: 'paid_acquisition_keyword',
+        windowDays: 90,
       }));
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`High intent content failed: ${message}`);
-      return [];
+      throw new ServiceUnavailableException('High-intent content data is unavailable');
     }
   }
 
   private generateTitleFromKeyword(keyword: string): string {
-    const templates = [
-      `راهنمای کامل ${keyword}`,
-      `چطور در ${keyword} موفق باشیم؟`,
-      `${keyword} - تجربه کاربران ما`,
-      `بهترین راهکارها برای ${keyword}`,
-    ];
-    return templates[Math.floor(Math.random() * templates.length)];
+    return `راهنمای کامل ${keyword}`;
   }
 }
