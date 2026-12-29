@@ -101,12 +101,13 @@ class AISupportEngine:
         support_reply = self._support_reply(content, category, confidence_score)
         category = support_reply.pop("suggested_category", category)
         priority = support_reply.pop("suggested_priority", priority)
+        confidence_method = support_reply.pop("confidence_method", "weighted_rule_evidence_v1")
 
         return {
             "suggested_category": category,
             "suggested_priority": priority,
             "confidence_score": confidence_score,
-            "confidence_method": "weighted_rule_evidence_v1",
+            "confidence_method": confidence_method,
             "sentiment": sentiment,
             "keywords": keywords,
             "similar_tickets": [],
@@ -340,9 +341,9 @@ class AISupportEngine:
                     try:
                         raw_json = answer.strip()
                         if raw_json.startswith("```"):
-                            raw_json = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", raw_json, flags=re.IGNORECASE)
+                            raw_json = re.sub(r"^\`\`\`(?:json)?\s*|\s*\`\`\`$", "", raw_json, flags=re.IGNORECASE)
                         if not raw_json.startswith("{"):
-                            match = re.search(r"\\{.*\\}", raw_json, flags=re.DOTALL)
+                            match = re.search(r"\{.*\}", raw_json, flags=re.DOTALL)
                             raw_json = match.group(0) if match else raw_json
                         parsed = json.loads(raw_json)
                     except (TypeError, ValueError):
