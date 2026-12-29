@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -59,6 +60,59 @@ class TicketAnalyzerConfidenceTests(unittest.TestCase):
         self.assertEqual(result["reply_mode"], "human")
         self.assertIsNone(result["auto_response"])
         self.assertEqual(result["reply_reason"], "no_llm_provider_available")
+
+    def test_unknown_topic_can_be_classified_and_answered_by_llm(self):
+        llm_result = {
+            "category": "other",
+            "priority": "medium",
+            "can_auto_reply": True,
+            "reply": "برای دریافت راهنمایی، لطفاً از بخش مربوطه وارد تنظیمات شوید.",
+        }
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(
+            {"result": {"response": json.dumps(llm_result, ensure_ascii=False)}}
+        ).encode("utf-8")
+
+        with patch.dict(
+            "os.environ",
+            {"CLOUDFLARE_ACCOUNT_ID": "test-account", "CLOUDFLARE_API_TOKEN": "test-token"},
+            clear=True,
+        ), patch("core.ticket_analyzer.urllib.request.urlopen", return_value=response):
+            result = self.engine.analyze_ticket(
+                {"content": "چطور می‌توانم چیدمان بخش علاقه‌مندی‌ها را تغییر بدهم؟"}
+            )
+
+        self.assertEqual(result["suggested_category"], "other")
+        self.assertEqual(result["confidence_method"], "llm_ticket_analysis_v1")
+        self.assertEqual(result["reply_mode"], "auto")
+        self.assertEqual(result["auto_response"], llm_result["reply"])
+
+    def test_llm_can_escalate_sensitive_topic_not_recognized_by_keywords(self):
+        llm_result = {
+            "category": "billing",
+            "priority": "urgent",
+            "can_auto_reply": False,
+            "reply": "",
+        }
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(
+            {"result": {"response": json.dumps(llm_result, ensure_ascii=False)}}
+        ).encode("utf-8")
+
+        with patch.dict(
+            "os.environ",
+            {"CLOUDFLARE_ACCOUNT_ID": "test-account", "CLOUDFLARE_API_TOKEN": "test-token"},
+            clear=True,
+        ), patch("core.ticket_analyzer.urllib.request.urlopen", return_value=response):
+            result = self.engine.analyze_ticket(
+                {"content": "صورتحساب من با چیزی که سفارش داده‌ام مطابقت ندارد"}
+            )
+
+        self.assertEqual(result["suggested_category"], "billing")
+        self.assertEqual(result["suggested_priority"], "urgent")
+        self.assertEqual(result["reply_mode"], "human")
+        self.assertIsNone(result["auto_response"])
+        self.assertEqual(result["reply_reason"], "model_escalation_required")
 
     def test_transformer_confidence_uses_model_score(self):
         with patch("core.ticket_analyzer._get_sentiment_model") as get_model:
