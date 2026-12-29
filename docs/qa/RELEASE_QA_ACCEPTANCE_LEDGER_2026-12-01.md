@@ -3458,4 +3458,4 @@ Execution plan: `docs/qa/PACKAGE_9_EXECUTION_PLAN_2026-12-29.md`.
 - Installed Debian package version was `deb12u16`; Trivy identified `deb12u17` as the fixed version.
 - Root cause in the CI build path: the runner-stage `apt-get update/upgrade` layer was reused from BuildKit cache, so the latest Debian security package update was not fetched.
 - The Dockerfile now uses a per-run `DEBIAN_SECURITY_REFRESH` build argument to invalidate that runner-stage apt layer. The workflow supplies `github.run_id`.
-- Rebuild and Trivy re-scan are pending. Do not publish or deploy the image until the scan passes.
+- After adding the per-run cache invalidation, the Backend runtime image rebuilt successfully and the Trivy CRITICAL/HIGH scan passed. The scanned pull-request image candidate artifact was uploaded; registry publish steps were skipped and no deployment occurred.
