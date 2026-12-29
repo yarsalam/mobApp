@@ -86,7 +86,12 @@ export class SupportTicket {
     suggestedPriority: string;
     similarTickets: number[];
     estimatedResolutionTime: number;
-    autoResponse?: string;
+    autoResponse?: string | null;
+    replyMode?: 'auto' | 'human';
+    replyProvider?: string | null;
+    replyModelVersion?: string | null;
+    replyReason?: string;
+    confidenceMethod?: string;
   };
 
   @Column({ type: 'json', nullable: true })
