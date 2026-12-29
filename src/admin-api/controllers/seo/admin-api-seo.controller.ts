@@ -499,38 +499,42 @@ export class AdminApiSeoController {
 
   @Get('keywords-ranking')
   async getKeywordsRanking(@Query('keyword') keyword?: string) {
-    // به جای Serper، از GSC استفاده میکنیم
-    try {
-      const gscData = await this.externalTools.getSearchConsoleData(
-        process.env.GOOGLE_SEARCH_CONSOLE_SITE,
-        90, // 90 روز گذشته
-      );
+    // Search Console remains the source of truth for Google keyword rankings.
+    const gscData = await this.externalTools.getSearchConsoleData(
+      process.env.GOOGLE_SEARCH_CONSOLE_SITE,
+      90,
+    );
 
-      if (!gscData?.rows?.length) return [];
-
-      // تبدیل فرمت GSC به فرمت keyword ranking
-      const rows = gscData.rows as any[];
-
-      // فیلتر بر اساس keyword اگر داده شده
-      const filtered = keyword
-        ? rows.filter((r: any) => r.keys?.[0]?.includes(keyword))
-        : rows;
-
-      return filtered
-        .slice(0, 50)
-        .map((r: any) => ({
-          keyword: r.keys?.[0] ?? '',
-          page: r.keys?.[1] ?? '',
-          position: Math.round(r.position ?? 100),
-          volume: r.impressions ?? 0,
-          clicks: r.clicks ?? 0,
-          ctr: r.ctr ?? 0,
-          trend: r.position < 15 ? 'up' : r.position > 30 ? 'down' : 'stable',
-          difficulty: undefined, // از DataForSEO میاد — اختیاری
-        }))
-        .sort((a: any, b: any) => a.position - b.position);
-    } catch {
-      return [];
+    // A provider error (for example HTTP 403) is not the same as a successful
+    // query with no rows. Preserve that distinction for the Admin UI.
+    if (gscData === null || gscData === undefined) {
+      throw new ServiceUnavailableException('Google Search Console data is unavailable');
     }
+    if (!Array.isArray(gscData.rows)) {
+      throw new ServiceUnavailableException('Google Search Console returned an invalid response');
+    }
+    if (gscData.rows.length === 0) return [];
+
+    const rows = gscData.rows as any[];
+    const normalizedKeyword = keyword?.trim().toLocaleLowerCase();
+    const filtered = normalizedKeyword
+      ? rows.filter((r: any) =>
+          String(r.keys?.[0] ?? '').toLocaleLowerCase().includes(normalizedKeyword),
+        )
+      : rows;
+
+    return filtered
+      .slice(0, 50)
+      .map((r: any) => ({
+        keyword: r.keys?.[0] ?? '',
+        page: r.keys?.[1] ?? '',
+        position: Math.round(r.position ?? 100),
+        volume: r.impressions ?? 0,
+        clicks: r.clicks ?? 0,
+        ctr: r.ctr ?? 0,
+        trend: r.position < 15 ? 'up' : r.position > 30 ? 'down' : 'stable',
+        difficulty: undefined,
+      }))
+      .sort((a: any, b: any) => a.position - b.position);
   }
 }
