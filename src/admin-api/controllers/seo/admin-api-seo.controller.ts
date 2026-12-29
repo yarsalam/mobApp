@@ -333,12 +333,6 @@ export class AdminApiSeoController {
     // ۱. استخراج داده‌های کمپین و رقبا (با نام صحیح)
     const campaign = overall?.campaign; // verified activity aggregates only
 
-    // ۲. استخراج nextMonth از forecast آرایه‌ای
-    const forecastArray = forecastResult?.forecast; // آرایه پیش‌بینی
-    const nextMonthRevenue = forecastArray?.length
-      ? forecastArray[0].revenue
-      : 0;
-
     // ۳. ساخت پاسخ نهایی
     return {
       overall: {
