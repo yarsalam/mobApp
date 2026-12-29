@@ -41,3 +41,23 @@ describe('SEOCollectorService AEO collection', () => {
     expect(b.aeo.mention_rate).toBeNull();
   });
 });
+
+
+describe('SEOCollectorService AEO history failure state', () => {
+  it('does not present a history provider failure as an empty successful result', async () => {
+    const aeoTracker = { getMentions: jest.fn(), getHistory: jest.fn().mockResolvedValue(null) };
+    const collector = new SEOCollectorService(
+      { analyzeTechnicalSEO: jest.fn().mockResolvedValue(null) } as any,
+      { analyzeUserSignals: jest.fn().mockResolvedValue(null) } as any,
+      { analyzeCampaigns: jest.fn().mockResolvedValue(null) } as any,
+      { analyzeCompetitors: jest.fn().mockResolvedValue(null) } as any,
+      {} as any, aeoTracker as any,
+      { health: jest.fn().mockResolvedValue(null) } as any,
+      { health: jest.fn().mockResolvedValue(null) } as any,
+      { get: jest.fn().mockReturnValue('Yarsalam') } as any,
+    );
+    const result = await collector.collectAllMetrics();
+    expect(result.aeo.reason).toBe('aeo_history_unavailable');
+    expect(result.aeo.mention_rate).toBeNull();
+  });
+});

@@ -79,6 +79,9 @@ export class SEOCollectorService {
       };
     }
     const history = await this.aeoTracker.getHistory(brand.trim());
+    if (history === null) {
+      return { data_available: false, mention_rate: null, checked_count: 0, failed_count: 0, reason: 'aeo_history_unavailable' };
+    }
     const latest = history.length ? history[history.length - 1] : null;
     if (!latest) {
       return {

@@ -45,6 +45,7 @@ export class AdminApiAeoController {
       return { status: 'unavailable', reason: 'brand_not_configured', data: [] };
     }
     const history = await this.aeoTracker.getHistory(brand);
+    if (history === null) return { status: 'unavailable', brand, data: [] };
     return { status: history.length > 0 ? 'available' : 'no_data', brand, data: history };
   }
 

@@ -17,7 +17,7 @@ export class AEOTrackerService {
     return data;
   }
 
-  async getHistory(brand: string): Promise<any[]> {
+  async getHistory(brand: string): Promise<any[] | null> {
     try {
       const { data } = await firstValueFrom(
         this.httpService.get(`${this.baseUrl}/history/${encodeURIComponent(brand)}`, { timeout: 5000 }),
@@ -26,7 +26,7 @@ export class AEOTrackerService {
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`AEO history unavailable: ${message}`);
-      return [];
+      return null;
     }
   }
 }
