@@ -163,7 +163,12 @@ class AEOVisibilityTracker:
 
     @staticmethod
     def summarize_results(results: List[Dict]) -> Dict:
-        valid_results = [result for result in results if result.get("status") != "error"]
+        # Legacy cached failures may not have a status field but include an error.
+        valid_results = [
+            result
+            for result in results
+            if result.get("status") != "error" and not result.get("error")
+        ]
         failed_count = len(results) - len(valid_results)
         return {
             "data_available": bool(valid_results),
