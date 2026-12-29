@@ -127,7 +127,7 @@ No synthetic Search Console, analytics, keyword, AEO, competitor, or backlink da
 - [x] Dedicated Package 9 CI passed on code-equivalent commit `2576b5b`: 3 NestJS suites / 18 tests passed, AEO Python 9 tests passed, and Backend TypeScript type-check passed. Subsequent commits only updated QA documentation.
 - [x] Diagnose the Backend Trivy failure: 12 HIGH findings (6 duplicated across ImageMagick common/core packages) were from Debian `deb12u16`, with `deb12u17` listed as fixed. The runner-stage apt layer was cached, so the existing `apt-get upgrade` did not refresh it.
 - [x] Invalidate the runner-stage Debian package layer per CI run via `DEBIAN_SECURITY_REFRESH` build arg and refresh apt packages.
-- [ ] Re-run the final Backend runtime image build and Trivy scan after cache invalidation; do not publish/deploy an image until the scan passes.
+- [x] Rebuilt the Backend runtime image after apt-layer cache invalidation; Trivy CRITICAL/HIGH scan passed and the scanned PR image candidate artifact was uploaded. Registry publish steps were skipped for this PR; no deployment occurred.
 - [x] Admin runtime-image validation passed on the current Admin PR head: server build, web build/typecheck, runtime server/login route, image-content checks, and CRITICAL/HIGH image scan all succeeded.
 - [ ] The separate isolated Admin production-stack smoke still fails because `admin-backend` does not become healthy; its build succeeds, but startup/runtime health needs a separate diagnosis. No deployment was performed.
 - [x] The previous local Admin BFF Jest suite passed 5/5. The local `dist` ownership issue remains local-only; do not use broad ownership/deletion commands as a workaround.
