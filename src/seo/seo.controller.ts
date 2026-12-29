@@ -62,9 +62,19 @@ export class SEOController {
     const userCount = typeof metrics?.user?.eligibleUsers === 'number' ? metrics.user.eligibleUsers : null;
     const totalRevenue = typeof metrics?.campaign?.totalRevenue === 'number' ? metrics.campaign.totalRevenue : null;
     const revenuePerUser = userCount && userCount > 0 && totalRevenue !== null ? totalRevenue / userCount : null;
-    const averageLTV = attribution.length
-      ? attribution.reduce((sum, item) => sum + Number(item.ltv), 0) / attribution.length
-      : null;
+    const ltvByCurrency = attribution.reduce((acc, item) => {
+      const current = acc[item.currency] ?? { revenue: 0, users: 0 };
+      current.revenue += Number(item.totalRevenue);
+      current.users += Number(item.userCount);
+      acc[item.currency] = current;
+      return acc;
+    }, {} as Record<string, { revenue: number; users: number }>);
+    const averageLTVByCurrency = Object.fromEntries(Object.entries(ltvByCurrency).map(([currency, value]) => [
+      currency, value.users > 0 ? value.revenue / value.users : null,
+    ]));
+    const bestSourceByCurrency = Object.fromEntries(Object.keys(ltvByCurrency).map((currency) => [
+      currency, attribution.filter((item) => item.currency === currency).sort((a, b) => b.ltv - a.ltv)[0] ?? null,
+    ]));
     const forecast = null;
     return {
       success: true,
@@ -72,8 +82,8 @@ export class SEOController {
         summary: { totalRevenue, seoScore: score.effective, growthRate: metrics?.campaign?.growthRate ?? null, revenuePerUser },
         attribution: {
           bySource: attribution,
-          bestSource: attribution.length ? [...attribution].sort((a, b) => b.ltv - a.ltv)[0] : null,
-          averageLTV,
+          bestSourceByCurrency,
+          averageLTVByCurrency,
         },
         forecast,
         forecastStatus: forecast ? 'available' : 'unavailable',

@@ -9,7 +9,7 @@ describe('CampaignSEOService', () => {
     expect(metricsRepo.save).not.toHaveBeenCalled();
   });
 
-  it('does not mark campaign ROI as a normalized SEO score', async () => {
+  it('does not aggregate campaign money without a currency contract', async () => {
     const activityRepo = {
       find: jest.fn().mockResolvedValue([{
         id: 1, platform: 'web', cost: 100, results: { revenue: 150 },
@@ -19,7 +19,7 @@ describe('CampaignSEOService', () => {
     const metricsRepo = { save: jest.fn().mockImplementation(async value => value) };
     const service = new CampaignSEOService(activityRepo as any, metricsRepo as any);
     const result = await service.analyzeCampaigns();
-    expect(result.avgROI).toBe(50);
+    expect(result.financialMetricsStatus).toBe('unavailable_currency_not_recorded');
     expect(metricsRepo.save).toHaveBeenCalledWith(expect.objectContaining({ score: null }));
   });
 });

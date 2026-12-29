@@ -21,42 +21,16 @@ export class CampaignSEOService {
         where: { performedAt: MoreThan(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)) },
       });
       if (!activities.length) return null;
-
-      const campaigns = activities.map((activity) => {
-        const cost = Number(activity.cost ?? 0);
-        const revenue = Number(activity.results?.revenue ?? 0);
-        const roi = revenue - cost;
-        return {
-          ...activity,
-          cost,
-          roi,
-          // Net ROI, not revenue/cost ROAS. Null when cost is zero.
-          roi_percentage: cost > 0 ? (roi / cost) * 100 : null,
-        };
-      });
-      const totalSpent = campaigns.reduce((sum, item) => sum + item.cost, 0);
-      const totalRevenue = campaigns.reduce((sum, item) => sum + Number(item.results?.revenue ?? 0), 0);
-      const validRoi = campaigns.map((item) => item.roi_percentage).filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
-      const topCampaigns = [...campaigns]
-        .sort((a, b) => (b.roi_percentage ?? Number.NEGATIVE_INFINITY) - (a.roi_percentage ?? Number.NEGATIVE_INFINITY))
-        .slice(0, 5);
       const metrics = {
         data_available: true,
-        totalSpent,
-        totalRevenue,
-        avgROI: validRoi.length ? validRoi.reduce((sum, value) => sum + value, 0) / validRoi.length : null,
-        topCampaigns,
-        byPlatform: this.groupByPlatform(campaigns),
+        activityCount: activities.length,
+        byPlatform: this.groupByPlatform(activities),
+        financialMetricsStatus: 'unavailable_currency_not_recorded',
         aiPredictionsStatus: 'not_generated_no_verified_feature_contract',
         timestamp: new Date(),
       };
-      // Campaign ROI is not a normalized SEO quality score.
-      await this.metricsRepo.save({
-        metricDate: new Date(),
-        type: 'campaign',
-        data: metrics,
-        score: null,
-      });
+      // SEOActivity has no currency contract; do not aggregate mixed/unknown amounts.
+      await this.metricsRepo.save({ metricDate: new Date(), type: 'campaign', data: metrics, score: null });
       return metrics;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -64,18 +38,13 @@ export class CampaignSEOService {
       return null;
     }
   }
-
-  private groupByPlatform(activities: Array<{ platform: string; cost: number; results: any }>) {
-    const groups: Record<string, { count: number; revenue: number; cost: number }> = {};
+  private groupByPlatform(activities: SEOActivity[]) {
+    const groups: Record<string, number> = {};
     for (const activity of activities) {
-      if (!groups[activity.platform]) groups[activity.platform] = { count: 0, revenue: 0, cost: 0 };
-      groups[activity.platform].count += 1;
-      groups[activity.platform].revenue += Number(activity.results?.revenue ?? 0);
-      groups[activity.platform].cost += Number(activity.cost ?? 0);
+      groups[activity.platform] = (groups[activity.platform] ?? 0) + 1;
     }
     return groups;
   }
-
   async createActivity(dto: Partial<SEOActivity>) {
     const activity = this.activityRepo.create(dto);
     return this.activityRepo.save(activity);

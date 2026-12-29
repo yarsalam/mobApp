@@ -17,6 +17,7 @@ export interface RevenueForecastPoint {
 
 export interface RevenueForecastResult {
   currency: PaymentCurrency;
+  amountUnit: string;
   status: 'available' | 'insufficient_data' | 'error';
   method: 'bounded_recent_average_trend_v1' | null;
   confidenceMethod: 'heuristic_range_not_calibrated' | null;
@@ -149,6 +150,7 @@ export class RevenueIntelligenceService {
       if (!historical.length) {
         return {
           currency,
+          amountUnit: currency === 'IRT' ? 'ریال' : currency === 'USDT' ? 'سنت USDT' : currency === 'BTC' ? 'ساتوشی' : 'واحد ذخیره‌شده',
           status: 'insufficient_data',
           method: null,
           confidenceMethod: null,
@@ -240,6 +242,7 @@ export class RevenueIntelligenceService {
 
       return {
         currency,
+        amountUnit: currency === 'IRT' ? 'ریال' : currency === 'USDT' ? 'سنت USDT' : currency === 'BTC' ? 'ساتوشی' : 'واحد ذخیره‌شده',
         status: 'available',
         method: 'bounded_recent_average_trend_v1',
         confidenceMethod: 'heuristic_range_not_calibrated',
@@ -256,6 +259,7 @@ export class RevenueIntelligenceService {
 
       return {
         currency,
+        amountUnit: currency === 'IRT' ? 'ریال' : currency === 'USDT' ? 'سنت USDT' : currency === 'BTC' ? 'ساتوشی' : 'واحد ذخیره‌شده',
         status: 'error',
         method: null,
         confidenceMethod: null,
