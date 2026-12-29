@@ -280,7 +280,7 @@ export class AdminApiSeoController {
       }));
     } catch (error: unknown) {
       this.logger.error('Traffic proxy history failed', error);
-      return [];
+      throw new ServiceUnavailableException('Traffic proxy history is temporarily unavailable');
     }
   }
 
