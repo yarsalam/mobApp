@@ -9,7 +9,6 @@ interface ContentIdea {
   title: string;
   type: string;
   keywords: string[];
-  estimatedTraffic: number;
   priority: string;
   source: string;
   opportunity?: string;
@@ -41,9 +40,6 @@ export class ContentOpportunityService {
     // 3. از ارزش‌های موفق
     const successfulValues = await this.getSuccessfulValues();
 
-    // 4. از کلمات کلیدی جستجو شده
-    const searchKeywords = await this.getSearchKeywords();
-
     const ideas: ContentIdea[] = [];
 
     // ایده از هابی‌ها
@@ -56,7 +52,6 @@ export class ContentOpportunityService {
         title: `چطور با ${hobby} همسر مناسب پیدا کنیم؟`,
         type: 'blog',
         keywords: [hobby, 'همسریابی', 'ازدواج'],
-        estimatedTraffic: count * 100,
         priority: count > 50 ? 'high' : 'medium',
         source: 'hobby',
       });
@@ -68,7 +63,6 @@ export class ContentOpportunityService {
         title: `همسریابی در ${city} - راهنمای کامل`,
         type: 'local_guide',
         keywords: [city, 'همسریابی', 'ازدواج'],
-        estimatedTraffic: 500,
         priority: 'high',
         opportunity: 'underserved',
         source: 'city',
@@ -81,7 +75,6 @@ export class ContentOpportunityService {
         title: `چرا ${value} مهمترین ویژگی در همسریابی است؟`,
         type: 'article',
         keywords: [value, 'ازدواج موفق', 'همسر ایده‌آل'],
-        estimatedTraffic: 300,
         priority: 'medium',
         source: 'value',
       });
@@ -164,11 +157,6 @@ export class ContentOpportunityService {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 10)
       .map(([value]) => value);
-  }
-
-  private async getSearchKeywords(): Promise<string[]> {
-    // TODO: از Google Search Console API
-    return ['همسریابی آنلاین', 'ازدواج اینترنتی', 'همدم'];
   }
 
   async generateHighIntentContent() {
