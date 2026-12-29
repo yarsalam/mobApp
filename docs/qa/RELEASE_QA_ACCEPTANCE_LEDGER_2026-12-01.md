@@ -3329,3 +3329,32 @@ The current trainer requires at least 50 provenance-complete records and 10 hold
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+## Package 9–15 continuation — 2026-12-29 — bounded implementation evidence
+
+**Branch:** `feat/package-9-15-minimum-acceptance-20261229`
+
+### Package 9 — SEO/AEO
+- **Changed:** AEO provider failures now return `status: error` and `mentioned: null`; mention-rate calculation excludes failed provider calls and reports unavailable when every check fails.
+- **Changed:** AEO API now returns `data_available`, `checked_count`, `failed_count`, and nullable `mention_rate`.
+- **Tests added:** provider failure classification, exclusion of failed checks from mention-rate, and all-failed unavailable behavior.
+- **Not verified:** Python test execution, live provider behavior, Redis persistence/history, Admin consumption, recommender training/callsite, backlink data/callsite, and SEO forecast runtime.
+
+### Package 10 — Support Intelligence
+- **Changed:** removed the fixed `0.85` ticket confidence. Confidence is now derived from observed category, priority, and sentiment evidence; the response identifies the calculation method and sentiment source.
+- **Tests added:** evidence-sensitive confidence, bounded confidence, and transformer confidence propagation.
+- **Not verified:** Python test execution, real model availability/calibration, human approval flow, Admin ticket analytics, and deployed behavior.
+
+### Package 11 — Revenue/Monetization
+- **Preserved:** existing RevenueScorer separation and tests that prevent LTV/purchase/trust values from changing compatibility ranking. No duplicate scoring implementation was introduced.
+- **Open:** refund/chargeback reconciliation, acquisition-source missingness, actual purchase cohort reconciliation, and experiment runtime evidence. No PASS status is claimed.
+
+### Package 12 — AI Ops/Configuration
+- **Changed:** default health registry URLs for AEO Tracker, Backlink Quality, and AI Support now match the current Compose service names/internal ports.
+- **Tests added:** health registry endpoint contract coverage in `system-health.qa-05.spec.ts`.
+- **Not verified:** Jest execution, deployed container health, secret isolation, rollback, and full AI Pack Control Center authorization.
+
+### Packages 13–15
+- No new implementation or acceptance status is claimed in this bounded pass. Audience event definitions/cohort reconciliation, advanced product consumers, and the complete 41 AI/AUD identifier release gate remain open for subsequent work.
+
+**Evidence boundary:** Source changes and test cases were committed to the branch through GitHub. No Python/Jest/TypeScript command or deployed HTTP test was run in this environment. These additions are implementation/test artifacts only; they do not establish PASS. Existing historical PASS evidence remains unchanged.
