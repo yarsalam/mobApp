@@ -10,8 +10,6 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { LessThan } from 'typeorm';
-import { HttpService } from '@nestjs/axios';
-import { firstValueFrom } from 'rxjs';
 import { SupportTicket, TicketStatus } from '../entities/ticket.entity';
 import { TicketMessage, MessageType } from '../entities/ticket-message.entity';
 import { TicketFeedback } from '../entities/ticket-feedback.entity';
@@ -25,9 +23,6 @@ import { DataSource } from 'typeorm';
 @Injectable()
 export class TicketService {
   private readonly logger = new Logger(TicketService.name);
-  private readonly aiServiceUrl =
-    process.env.AI_SUPPORT_URL || 'http://ai_support:8016';
-
   constructor(
     @InjectRepository(SupportTicket)
     private ticketRepo: Repository<SupportTicket>,
@@ -38,7 +33,6 @@ export class TicketService {
     @InjectRepository(TicketEvent) private eventRepo: Repository<TicketEvent>,
     @InjectQueue('ai-support') private aiQueue: Queue,
     private userEventService: UserEventService,
-    private httpService: HttpService,
     private readonly dataSource: DataSource,
   ) {
     console.log(
@@ -182,7 +176,10 @@ export class TicketService {
       }),
     );
 
-    if (ticket.status === TicketStatus.OPEN) {
+    if (
+      type === MessageType.USER &&
+      (ticket.status === TicketStatus.OPEN || ticket.status === TicketStatus.ESCALATED)
+    ) {
       await this.aiQueue.add('analyze-ticket', {
         ticketId,
         content,
@@ -394,20 +391,13 @@ export class TicketService {
       inProgress,
       resolved,
       slaBreached,
-      avgResolutionHours: parseFloat(avgResolution?.avgHours ?? '0').toFixed(1),
+      avgResolutionHours:
+        avgResolution?.avgHours == null
+          ? null
+          : Number(avgResolution.avgHours).toFixed(1),
     };
   }
 
-  async getSEOInsights(): Promise<any> {
-    try {
-      const { data } = await firstValueFrom(
-        this.httpService.get(`${this.aiServiceUrl}/api/seo-insights`),
-      );
-      return data;
-    } catch {
-      return null;
-    }
-  }
 
   // داخل TicketService:
 
