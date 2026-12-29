@@ -243,3 +243,33 @@ describe('AiProductFeaturesService — AI-025 conversation summary', () => {
     await expect(h.service.summarizeConversation(1, 2)).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });
+
+describe('AiProductFeaturesService — AI-023 self profile analysis', () => {
+  it('returns only evidence-grounded observations and optional suggestions for the authenticated profile', async () => {
+    const h = createHarness({
+      llmResponse: JSON.stringify({
+        summary: 'معرفی شما درباره علایق و ارزش‌ها اطلاعات دارد.',
+        evidence: [{ observation: 'به کتاب علاقه‌مند هستید.', source: 'hobbies_self' }, { observation: 'صداقت برای شما مهم است.', source: 'values_self' }, { observation: 'ادعای بدون منبع', source: 'religion' }],
+        suggestions: [{ suggestion: 'یک نمونه واقعی از علاقه خود اضافه کنید.', source: 'hobbies_self' }, { suggestion: 'ادعای بی‌منبع', source: 'unknown' }],
+        limitations: ['این تحلیل ارزیابی شخصیت نیست.'],
+      }),
+    });
+    const result = await h.service.analyzeOwnProfile(1);
+    expect(result.status).toBe('ready');
+    expect(result.evidence).toHaveLength(2);
+    expect(result.suggestions).toEqual([{ suggestion: 'یک نمونه واقعی از علاقه خود اضافه کنید.', source: 'hobbies_self' }]);
+    expect(h.openRouter.askStrict).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call the model when own-profile evidence is insufficient', async () => {
+    const h = createHarness({ profiles: { 1: { id: 1, status: 'active', nickname: 'من' } } });
+    const result = await h.service.analyzeOwnProfile(1);
+    expect(result.status).toBe('insufficient_data');
+    expect(h.openRouter.askStrict).not.toHaveBeenCalled();
+  });
+
+  it('does not invent a result when the provider fails', async () => {
+    const h = createHarness({ llmError: new Error('provider unavailable') });
+    await expect(h.service.analyzeOwnProfile(1)).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+});

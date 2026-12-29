@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -30,6 +31,17 @@ export class AiAssistantController {
   ) {}
 
 
+  /** AI-023: analyze only the authenticated user's own visible profile fields. */
+  @Post('self-profile-analysis')
+  async analyzeOwnProfile(
+    @GetUser('id') userId: number,
+    @Body() body: { consent: boolean },
+  ) {
+    if (body?.consent !== true) {
+      throw new BadRequestException('Explicit consent is required for this analysis');
+    }
+    return this.productFeatures.analyzeOwnProfile(userId);
+  }
   /** AI-024: Explain only fields visible on the public profile. */
   @Post('profile-explanation')
   async explainProfile(
