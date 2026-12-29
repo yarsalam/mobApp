@@ -2226,3 +2226,7 @@ This bounded closure records completed delivery work while preserving the explic
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+
+## Package 10 — AI ticket support requirements
+The support workflow may automatically answer only low-risk technical/account questions when evidence is sufficient and a configured LLM provider returns a valid response. Payment/transaction/refund questions, complaints/reports, security-sensitive content, ambiguous requests, and provider failures must be routed to human support. The system must not invent account or payment state, must persist generated replies as AI messages, and must not automatically resolve tickets. QA acceptance remains OPEN until automated and live end-to-end checks pass.
