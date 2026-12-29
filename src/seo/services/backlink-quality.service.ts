@@ -41,7 +41,7 @@ export class BacklinkQualityService {
       return null;
     }
 
-    const cacheKey = `backlink:trust-flow:${this.hashEdges(edges, trustedSeeds)}`;
+    const cacheKey = `backlink:trust-flow:v2:${this.hashEdges(edges, trustedSeeds)}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
 
@@ -77,7 +77,7 @@ export class BacklinkQualityService {
   ): Promise<number | null> {
     if (!sourceText?.trim() || !targetText?.trim()) return null;
 
-    const cacheKey = `backlink:topic-sim:${this.hashText(sourceText)}:${this.hashText(targetText)}`;
+    const cacheKey = `backlink:topic-sim:v2:${this.hashText(sourceText)}:${this.hashText(targetText)}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) {
       const cachedValue = Number(cached);
