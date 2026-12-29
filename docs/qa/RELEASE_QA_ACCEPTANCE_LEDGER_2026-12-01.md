@@ -3332,9 +3332,10 @@ The current trainer requires at least 50 provenance-complete records and 10 hold
 
 
 ## Package 10 — AI ticket support acceptance
-- [ ] Verify safe technical/account auto-reply with each configured provider path.
-- [ ] Verify billing/payment and report/complaint tickets escalate to a human.
-- [ ] Verify missing/unavailable LLM never falls back to a static auto-response.
-- [ ] Verify AI response is stored as an AI message and does not resolve the ticket.
+- [ ] Verify an unseen free-form topic is classified by the LLM (including `other`) and receives a grounded reply only when explicitly permitted.
+- [ ] Verify LLM-detected billing/payment/refund and report/complaint/security topics escalate even when keyword rules miss them.
+- [ ] Verify malformed structured output, model uncertainty, and provider failures fail closed to human review.
+- [ ] Verify AI response is stored as an AI message with provider/model/reason provenance and does not resolve the ticket.
 - [ ] Verify assigned/in-progress tickets are not overridden by automatic replies.
+- [ ] Verify category/priority persistence and Admin visibility through the live product flow.
 - Acceptance: OPEN until all checks are evidenced.
