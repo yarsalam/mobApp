@@ -60,12 +60,16 @@ export class ExternalSEOToolsService {
         { headers: { Authorization: `Bearer ${token}` }, timeout: 15_000 },
       ));
       const rows: any[] = Array.isArray(data.rows) ? data.rows : [];
+      const totalClicks = rows.reduce((sum, row) => sum + Number(row.clicks ?? 0), 0);
+      const totalImpressions = rows.reduce((sum, row) => sum + Number(row.impressions ?? 0), 0);
       const result = {
         rows,
-        totalClicks: rows.reduce((sum, row) => sum + Number(row.clicks ?? 0), 0),
-        totalImpressions: rows.reduce((sum, row) => sum + Number(row.impressions ?? 0), 0),
-        avgCTR: rows.length ? rows.reduce((sum, row) => sum + Number(row.ctr ?? 0), 0) / rows.length : null,
-        avgPosition: rows.length ? rows.reduce((sum, row) => sum + Number(row.position ?? 0), 0) / rows.length : null,
+        totalClicks,
+        totalImpressions,
+        avgCTR: totalImpressions > 0 ? totalClicks / totalImpressions : null,
+        avgPosition: totalImpressions > 0
+          ? rows.reduce((sum, row) => sum + Number(row.position ?? 0) * Number(row.impressions ?? 0), 0) / totalImpressions
+          : null,
         topQueries: rows.slice(0, 10).map((row) => row.keys?.[0]).filter(Boolean),
         crawlErrors: null,
         brokenLinks: null,
