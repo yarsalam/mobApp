@@ -163,123 +163,55 @@ export class AdminApiSeoController {
   async getFunnel() {
     try {
       const since = new Date(Date.now() - 30 * 86_400_000);
-
       const organicSources = ['organic', 'google', 'bing', 'yahoo', 'search'];
-
-      const [searchConsole, registrations, paidUsers, revenueRow] =
-        await Promise.all([
-          // Google Search Console
-          this.externalTools
-            .getSearchConsoleData(process.env.GOOGLE_SEARCH_CONSOLE_SITE, 30)
-            .catch(() => null),
-
-          // Organic registrations
-          this.userRepo
-            .createQueryBuilder('u')
-            .where('u.acquisitionSource IN (:...sources)', {
-              sources: organicSources,
-            })
-            .andWhere('u.createdAt > :since', {
-              since,
-            })
-            .getCount()
-            .catch(() => 0),
-
-          // Organic paying users
-          this.userRepo
-            .createQueryBuilder('u')
-            .where('u.acquisitionSource IN (:...sources)', {
-              sources: organicSources,
-            })
-            .andWhere('u.tier != :tier', {
-              tier: 'free',
-            })
-            .andWhere('u.createdAt > :since', {
-              since,
-            })
-            .getCount()
-            .catch(() => 0),
-
-          // Organic revenue
-          this.paymentRepo
-            .createQueryBuilder('p')
-            .innerJoin('p.user', 'u')
-            .where('u.acquisitionSource IN (:...sources)', {
-              sources: organicSources,
-            })
-            .andWhere('p.status = :status', {
-              status: 'paid',
-            })
-            .andWhere('p.createdAt > :since', {
-              since,
-            })
-            .select('COALESCE(SUM(p.amount),0)', 'total')
-            .getRawOne()
-            .catch(() => ({
-              total: '0',
-            })),
-        ]);
-
+      const [searchConsole, registrations, paidUsers, revenueRows] = await Promise.all([
+        this.externalTools.getSearchConsoleData(process.env.GOOGLE_SEARCH_CONSOLE_SITE, 30),
+        this.userRepo.createQueryBuilder('u')
+          .where('u.acquisitionSource IN (:...sources)', { sources: organicSources })
+          .andWhere('u.createdAt > :since', { since })
+          .getCount(),
+        this.paymentRepo.createQueryBuilder('p')
+          .innerJoin('p.user', 'u')
+          .where('u.acquisitionSource IN (:...sources)', { sources: organicSources })
+          .andWhere('p.status = :status', { status: 'paid' })
+          .andWhere('p.createdAt > :since', { since })
+          .select('COUNT(DISTINCT u.id)', 'count')
+          .getRawOne(),
+        this.paymentRepo.createQueryBuilder('p')
+          .innerJoin('p.user', 'u')
+          .where('u.acquisitionSource IN (:...sources)', { sources: organicSources })
+          .andWhere('p.status = :status', { status: 'paid' })
+          .andWhere('p.createdAt > :since', { since })
+          .select('p.currency', 'currency')
+          .addSelect('SUM(p.amount)', 'grossAmountStoredUnits')
+          .groupBy('p.currency')
+          .getRawMany(),
+      ]);
       return {
+        status: 'available',
+        windowDays: 30,
         steps: [
-          {
-            step: 'impressions',
-            label: 'نمایش در جستجو',
-            count: searchConsole?.totalImpressions ?? 0,
-          },
-          {
-            step: 'clicks',
-            label: 'کلیک',
-            count: searchConsole?.totalClicks ?? 0,
-          },
-          {
-            step: 'registrations',
-            label: 'ثبت‌نام (منبع ارگانیک)',
-            count: registrations,
-          },
-          {
-            step: 'paid',
-            label: 'کاربر پرداخت‌کننده',
-            count: paidUsers,
-          },
+          { step: 'impressions', label: 'نمایش در جستجو', count: searchConsole?.totalImpressions ?? null, status: searchConsole ? 'available' : 'no_data' },
+          { step: 'clicks', label: 'کلیک', count: searchConsole?.totalClicks ?? null, status: searchConsole ? 'available' : 'no_data' },
+          { step: 'registrations', label: 'ثبت‌نام با منبع ارگانیک ثبت‌شده', count: registrations, status: 'available' },
+          { step: 'paid', label: 'کاربر دارای پرداخت موفق با منبع ارگانیک ثبت‌شده', count: Number(paidUsers?.count ?? 0), status: 'available' },
         ],
-
-        revenue30d: Number(revenueRow?.total || 0),
-
-        impressionsClicksEstimated: !process.env.GOOGLE_API_KEY,
+        revenue30dByCurrency: revenueRows.map((row) => ({
+          currency: row.currency,
+          grossAmountStoredUnits: Number(row.grossAmountStoredUnits),
+          amountUnit: row.currency === 'IRT' ? 'ریال' : row.currency === 'USDT' ? 'سنت USDT' : row.currency === 'BTC' ? 'ساتوشی' : 'واحد ذخیره‌شده',
+        })),
+        limitations: [
+          'نمایش و کلیک فقط در صورت اتصال Search Console گزارش می‌شود؛ نبود اتصال به صفر تبدیل نمی‌شود.',
+          'منبع ارگانیک فقط از acquisitionSource ثبت‌شده محاسبه می‌شود؛ مقدار نامشخص به‌صورت ارگانیک فرض نمی‌شود.',
+          'مبالغ به تفکیک ارز و در واحد ذخیره‌سازی هستند؛ بین ارزها جمع یا تبدیل نمی‌شوند.',
+        ],
       };
     } catch (error) {
       this.logger.error('SEO funnel failed', error);
-
-      return {
-        steps: [
-          {
-            step: 'impressions',
-            label: 'نمایش در جستجو',
-            count: 0,
-          },
-          {
-            step: 'clicks',
-            label: 'کلیک',
-            count: 0,
-          },
-          {
-            step: 'registrations',
-            label: 'ثبت‌نام (منبع ارگانیک)',
-            count: 0,
-          },
-          {
-            step: 'paid',
-            label: 'کاربر پرداخت‌کننده',
-            count: 0,
-          },
-        ],
-        revenue30d: 0,
-        impressionsClicksEstimated: true,
-      };
+      throw new ServiceUnavailableException('SEO funnel data is temporarily unavailable');
     }
   }
-
   @Get('trends-mom')
   async getTrendsMoM() {
     try {
