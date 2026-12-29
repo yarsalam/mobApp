@@ -225,21 +225,26 @@ export class AdminApiSeoController {
           .getOne();
 
       // بعد:
-      const [current, prevTechnical, prevCampaign] = await Promise.all([
+      const [current, prevTechnical] = await Promise.all([
         this.seoCollector.collectAllMetrics(),
         findClosest('technical'),
-        findClosest('campaign'),
       ]);
 
       const currentScore = this.seoScoreEngine.calculateOverallScore(current);
 
-      const pctDelta = (curr: number, prev?: number | null) =>
-        prev ? Math.round(((curr - prev) / prev) * 1000) / 10 : null;
+      const pctDelta = (curr: number | null, prev?: number | null) =>
+        curr === null || prev === null || prev === undefined || prev === 0
+          ? null
+          : Math.round(((curr - prev) / prev) * 1000) / 10;
 
-      const currCampaignRevenue = current?.campaign?.totalRevenue ?? 0;
-      const prevCampaignRevenue =
-        (prevCampaign?.data as any)?.totalRevenue ?? null;
-      const currTechnicalScore = currentScore?.breakdown?.technical ?? 0;
+      // Campaign activity has no verified currency/financial contract.
+      // Do not turn unavailable revenue into a measured zero.
+      const currCampaignRevenue: number | null = null;
+      const prevCampaignRevenue: number | null = null;
+      const currTechnicalScore =
+        typeof currentScore?.breakdown?.technical === 'number'
+          ? currentScore.breakdown.technical
+          : null;
 
       return {
         campaignRevenue: {
@@ -326,8 +331,7 @@ export class AdminApiSeoController {
       : null;
 
     // ۱. استخراج داده‌های کمپین و رقبا (با نام صحیح)
-    const campaign = overall?.campaign; // مفرد از collector
-    const competitor = overall?.competitor; // مفرد از collector
+    const campaign = overall?.campaign; // verified activity aggregates only
 
     // ۲. استخراج nextMonth از forecast آرایه‌ای
     const forecastArray = forecastResult?.forecast; // آرایه پیش‌بینی
@@ -339,36 +343,38 @@ export class AdminApiSeoController {
     return {
       overall: {
         score: overallScore ?? {
-          overall: 0,
-          effective: 0,
+          overall: null,
+          effective: null,
           grade: 'N/A',
           breakdown: {},
           recommendations: [],
         },
         technical: {
-          lcp: overall?.technical?.lcp ?? 0,
-          cls: overall?.technical?.cls ?? 0,
-          fid: overall?.technical?.fid ?? 0,
-          mobileScore: overall?.technical?.mobileScore ?? 0,
-          crawlErrors: overall?.technical?.crawlErrors ?? 0,
-          brokenLinks: overall?.technical?.brokenLinks ?? 0,
+          lcp: overall?.technical?.lcp ?? null,
+          cls: overall?.technical?.cls ?? null,
+          fid: overall?.technical?.fid ?? null,
+          mobileScore: overall?.technical?.mobileScore ?? null,
+          crawlErrors: overall?.technical?.crawlErrors ?? null,
+          brokenLinks: overall?.technical?.brokenLinks ?? null,
         },
         campaigns: {
-          totalRevenue: campaign?.totalRevenue ?? 0,
-          avgROI: campaign?.avgROI ?? 0,
-          growthRate: campaign?.growthRate ?? 0,
-          totalSpent: campaign?.totalSpent ?? 0,
+          activityCount: campaign?.activityCount ?? null,
+          byPlatform: campaign?.byPlatform ?? null,
+          financialMetricsStatus: campaign?.financialMetricsStatus ?? 'unavailable',
+          aiPredictionsStatus: campaign?.aiPredictionsStatus ?? 'unavailable',
         },
         competitors: {
-          threats: competitor?.threats ?? [],
+          status: 'unavailable',
+          threats: null,
         },
       },
       retentionByKeyword: retention,
       behavioralKeywords: keywords,
       contentOpportunities: opportunities,
       revenueForecast: {
-        nextMonth: nextMonthRevenue,
-        growthRate: forecastResult?.growthRate ?? 0,
+        nextMonth: forecastResult?.forecast?.[0]?.revenue ?? null,
+        growthRate: forecastResult?.growthRate ?? null,
+        status: forecastResult ? 'available' : 'unavailable',
       },
       recommendations: [],
       learnings: [],
