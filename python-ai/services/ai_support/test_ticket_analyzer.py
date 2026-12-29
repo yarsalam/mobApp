@@ -1,6 +1,6 @@
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from core.ticket_analyzer import AISupportEngine
 
@@ -68,7 +68,7 @@ class TicketAnalyzerConfidenceTests(unittest.TestCase):
             "can_auto_reply": True,
             "reply": "برای دریافت راهنمایی، لطفاً از بخش مربوطه وارد تنظیمات شوید.",
         }
-        response = unittest.mock.MagicMock()
+        response = MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps(
             {"result": {"response": json.dumps(llm_result, ensure_ascii=False)}}
         ).encode("utf-8")
