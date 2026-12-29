@@ -15,6 +15,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "tsconfig*.json"
+      - "docs/qa/PACKAGE_9_EXECUTION_PLAN_2026-12-29.md"
       - ".github/workflows/package9-seo-acceptance.yml"
   pull_request:
     branches:
