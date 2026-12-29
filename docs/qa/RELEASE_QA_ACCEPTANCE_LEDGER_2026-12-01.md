@@ -3329,3 +3329,12 @@ The current trainer requires at least 50 provenance-complete records and 10 hold
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+
+## Package 10 — AI ticket support acceptance
+- [ ] Verify safe technical/account auto-reply with each configured provider path.
+- [ ] Verify billing/payment and report/complaint tickets escalate to a human.
+- [ ] Verify missing/unavailable LLM never falls back to a static auto-response.
+- [ ] Verify AI response is stored as an AI message and does not resolve the ticket.
+- [ ] Verify assigned/in-progress tickets are not overridden by automatic replies.
+- Acceptance: OPEN until all checks are evidenced.
