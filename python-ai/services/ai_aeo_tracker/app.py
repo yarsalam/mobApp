@@ -39,8 +39,8 @@ async def check_mentions(req: MentionRequest):
 @app.get("/history/{brand}")
 async def get_history(brand: str):
     history = tracker.get_history(brand)
-    if not history:
-        raise HTTPException(404, "تاریخچه‌ای برای این برند ثبت نشده")
+    if history is None:
+        raise HTTPException(503, "ذخیره‌سازی تاریخچه AEO در دسترس نیست")
     return {"brand": brand, "history": history}
 
 
