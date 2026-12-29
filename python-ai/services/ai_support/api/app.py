@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime
 from typing import Dict, Optional
@@ -42,13 +43,14 @@ class TicketFeedbackRequest(BaseModel):
 @app.post("/api/analyze")
 async def analyze_ticket(request: TicketAnalysisRequest):
     try:
-        result = engine.analyze_ticket(
+        result = await asyncio.to_thread(
+            engine.analyze_ticket,
             {
                 "content": request.content,
                 "userId": request.userId,
                 "userTier": request.userTier,
                 "totalPurchases": request.totalPurchases,
-            }
+            },
         )
         # Cache the result so GET /api/tickets/:id/analysis can serve it
         _analysis_cache[request.ticketId] = result
@@ -76,11 +78,7 @@ async def ticket_feedback(
         engine.learn_from_feedback, feedback.ticketId, feedback.dict()
     )
     return {"status": "learning_started"}
- 
-@app.get("/api/seo-insights")
-async def get_seo_insights(days: int = 30):
-    return engine.get_seo_insights(days)
- 
+  
 @app.get("/health")
 async def health():
     return {
