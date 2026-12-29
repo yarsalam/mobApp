@@ -1,5 +1,5 @@
-import { RevenueScore } from './scoring/revenue-scorer.service';
-import { PublicSuggestionReasonComponents } from './suggestion.service';
+import type { RevenueScore } from './scoring/revenue-scorer.service';
+import type { PublicSuggestionReasonComponents } from './suggestion.service';
 
 /** Public explanation contract; internal, trust and commercial scores stay private. */
 export function mapPublicSuggestionReasons(
