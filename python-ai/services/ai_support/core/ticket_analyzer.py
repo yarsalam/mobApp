@@ -272,7 +272,7 @@ class AISupportEngine:
             return {"auto_response": None, "reply_mode": "human", "reply_provider": None,
                     "reply_model_version": None, "reply_reason": "sensitive_or_human_review"}
 
-        if category not in ("technical", "account") or confidence < 0.50:
+        if category not in ("technical", "account") or confidence < 0.40:
             return {"auto_response": None, "reply_mode": "human", "reply_provider": None,
                     "reply_model_version": None, "reply_reason": "insufficient_evidence"}
 
