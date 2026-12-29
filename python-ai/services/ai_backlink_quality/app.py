@@ -1,7 +1,6 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 import httpx
-import os
 from typing import List
 
 from core.link_graph import TrustFlowCalculator
@@ -33,6 +32,8 @@ async def trust_flow(req: TrustFlowRequest):
 
 @app.post("/topic-similarity")
 async def topic_similarity(req: TopicalRequest):
+    if not req.source_text.strip() or not req.target_text.strip():
+        raise HTTPException(status_code=422, detail='source_text and target_text are required')
     try:
         sim = await topic_rel.compute_similarity(req.source_text, req.target_text)
         return {"similarity": sim, "status": "ok"}
