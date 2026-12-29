@@ -53,6 +53,7 @@ jobs:
           npx jest --runInBand --no-cache
           src/admin-api/controllers/growth/seo-studio.package9.spec.ts
           src/admin-api/controllers/seo/admin-api-seo.package9.spec.ts
+          src/seo/services/intelligence/content-opportunity.package9.spec.ts
       - name: Type-check Backend
         run: npx tsc --noEmit --incremental false -p tsconfig.build.json
 
