@@ -76,11 +76,7 @@ async def ticket_feedback(
         engine.learn_from_feedback, feedback.ticketId, feedback.dict()
     )
     return {"status": "learning_started"}
- 
-@app.get("/api/seo-insights")
-async def get_seo_insights(days: int = 30):
-    return engine.get_seo_insights(days)
- 
+  
 @app.get("/health")
 async def health():
     return {
