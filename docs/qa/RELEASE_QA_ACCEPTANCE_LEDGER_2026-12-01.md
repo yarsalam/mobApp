@@ -3354,7 +3354,20 @@ The current trainer requires at least 50 provenance-complete records and 10 hold
 - **Tests added:** health registry endpoint contract coverage in `system-health.qa-05.spec.ts`.
 - **Not verified:** Jest execution, deployed container health, secret isolation, rollback, and full AI Pack Control Center authorization.
 
-### Packages 13–15
-- No new implementation or acceptance status is claimed in this bounded pass. Audience event definitions/cohort reconciliation, advanced product consumers, and the complete 41 AI/AUD identifier release gate remain open for subsequent work.
+### Package 10 — removal of unused fabricated output
+- **Removed:** the unconsumed `/api/seo-insights` endpoint and its hardcoded sample metrics from AI Support, plus the unused NestJS proxy and its HTTP-module dependency. Repository search found no other in-repository consumer of this method/endpoint.
+- **Not verified:** external consumers, Python tests, and Backend TypeScript/Jest execution.
+
+### Package 13 — Audience foundations
+- **Removed:** the unused `UserEventService.getUserStats()` compatibility stub that returned hardcoded zero metrics. Repository search found no in-repository callsite; canonical user-level metrics remain in `UserMetricsService`.
+- **Not implemented:** Admin aggregate audience/funnel/cohort consumer, minimum cohort enforcement, event reconciliation, and privacy acceptance. No AUD identifier is marked PASS.
+
+### Package 14 — Advanced product features
+- **Existing source/test evidence:** AI-024 public-profile explanation, AI-025 approved-message conversation summary, and AI-026 visible-field compatibility explanation are implemented in `AiProductFeaturesService`; targeted tests already exist in `ai-product-features.service.spec.ts`.
+- **Existing endpoint evidence:** AI-028 rewrite-message endpoint is present and documented as returning a draft, never sending it.
+- **Open:** AI-022 ranking-grounded reasons, AI-023 own-profile analysis, AI-027 profile completion guidance, Mobile consumption, and execution of the existing targeted tests. No overall AI-022..028 PASS is claimed.
+
+### Package 15 — Full Acceptance
+- **Open:** complete release gate across AI-001..AI-036, AUD-001..AUD-005, and all 17 Packs. Existing historical PASS evidence remains unchanged.
 
 **Evidence boundary:** Source changes and test cases were committed to the branch through GitHub. No Python/Jest/TypeScript command or deployed HTTP test was run in this environment. These additions are implementation/test artifacts only; they do not establish PASS. Existing historical PASS evidence remains unchanged.
