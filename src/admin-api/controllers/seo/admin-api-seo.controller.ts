@@ -84,11 +84,11 @@ export class AdminApiSeoController {
         .select('p.currency', 'currency')
         .addSelect('COUNT(*)', 'paymentCount')
         .addSelect('COUNT(DISTINCT p.userId)', 'userCount')
-        .addSelect('SUM(p.amount)', 'grossAmount')
+        .addSelect('SUM(p.amount)', 'grossAmountStoredUnits')
         .where('p.status = :status', { status: 'paid' })
         .andWhere('p.createdAt >= :since', { since })
         .groupBy('p.currency')
-        .getRawMany<{ currency: string; paymentCount: string; userCount: string; grossAmount: string }>(),
+        .getRawMany<{ currency: string; paymentCount: string; userCount: string; grossAmountStoredUnits: string }>(),
     ]);
     const eventMap = new Map(eventRows.map((row) => [row.type, row]));
     const aggregate = (type: string) => {
@@ -106,8 +106,8 @@ export class AdminApiSeoController {
     const paidPurchasesByCurrency = paymentRows.map((row) => {
       const users = Number(row.userCount ?? 0);
       return users < minimumCohortSize
-        ? { currency: row.currency, status: 'suppressed', users: null, payments: null, grossAmount: null }
-        : { currency: row.currency, status: 'available', users, payments: Number(row.paymentCount), grossAmount: Number(row.grossAmount) };
+        ? { currency: row.currency, status: 'suppressed', users: null, payments: null, grossAmountStoredUnits: null, amountUnit: null }
+        : { currency: row.currency, status: 'available', users, payments: Number(row.paymentCount), grossAmountStoredUnits: Number(row.grossAmountStoredUnits), amountUnit: row.currency === 'IRT' ? 'ریال' : row.currency === 'USDT' ? 'سنت USDT' : row.currency === 'BTC' ? 'ساتوشی' : 'واحد ذخیره‌شده' };
     });
     return {
       windowDays: days, minimumCohortSize,
@@ -136,7 +136,7 @@ export class AdminApiSeoController {
       limitations: [
         'قیف رفتاری شمارش کاربران یکتا در هر رویداد است و به‌معنی مسیر ترتیبی یا نرخ تبدیل مرحله‌به‌مرحله نیست.',
         'مرحله‌های جزئی تکمیل پروفایل در رویدادها ذخیره نشده‌اند؛ فقط وضعیت isCompleted گزارش می‌شود.',
-        'PaymentStatus فعلی وضعیت refund/chargeback ندارد؛ مبالغ فقط gross paid هستند و درآمد خالص محسوب نمی‌شوند.',
+        'PaymentStatus فعلی وضعیت refund/chargeback ندارد؛ مبالغ gross paid و در کوچک‌ترین واحد ذخیره‌سازی هر ارز هستند و درآمد خالص یا قابل‌مقایسه بین ارزها محسوب نمی‌شوند.',
         'هر گروه با کمتر از حداقل cohort به‌صورت کامل سرکوب می‌شود.',
       ],
     };
