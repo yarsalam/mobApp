@@ -2240,3 +2240,8 @@ Known evidence limitations are recorded in the acceptance ledger: AI-012 has no 
 ## Additional source-integrity rule — 2026-12-29
 
 For SEO and revenue acceptance, missing provider credentials, missing source data, and invalid responses must remain unavailable/null or explicit errors. They must not be replaced with mock records, zero-valued placeholder fields, fixed growth assumptions, or cross-currency totals. The 2026-12-29 implementation removes such fallbacks from the current SEO provider, technical, campaign, competitor, and legacy dashboard paths.
+
+
+## Package 9 execution reference — 2026-12-29
+
+Package 9 is limited to AI-011, AI-012, AI-013, and AI-015. Its detailed test prerequisites, assertions, source/provenance requirements, failure-state expectations, and evidence gates are tracked in `docs/qa/PACKAGE_9_EXECUTION_PLAN_2026-12-29.md`. The package remains IN PROGRESS until each applicable criterion has verified evidence; CI, health, or source presence alone is not acceptance.
