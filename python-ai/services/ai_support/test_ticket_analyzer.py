@@ -37,6 +37,20 @@ class TicketAnalyzerConfidenceTests(unittest.TestCase):
         self.assertIsNone(result["auto_response"])
         self.assertEqual(result["reply_reason"], "sensitive_or_human_review")
 
+    def test_subscription_charge_and_refund_request_is_classified_as_billing(self):
+        result = self.engine.analyze_ticket(
+            {
+                "content": (
+                    "هزینه اشتراک از حساب بانکی من کسر شده اما اشتراک فعال نشده است. "
+                    "لطفاً پول من را برگردانید."
+                )
+            }
+        )
+        self.assertEqual(result["suggested_category"], "billing")
+        self.assertEqual(result["reply_mode"], "human")
+        self.assertIsNone(result["auto_response"])
+        self.assertEqual(result["reply_reason"], "sensitive_or_human_review")
+
     def test_missing_llm_provider_does_not_send_a_template_as_an_ai_reply(self):
         with patch.dict("os.environ", {}, clear=True):
             result = self.engine.analyze_ticket(
