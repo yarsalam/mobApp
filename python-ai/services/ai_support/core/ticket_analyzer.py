@@ -335,8 +335,21 @@ class AISupportEngine:
                 )
                 with urllib.request.urlopen(request, timeout=12) as response:
                     result = json.loads(response.read().decode("utf-8"))
-                answer = (result.get("choices", [{}])[0].get("message", {}).get("content")
-                          if openai_compatible else result.get("result", {}).get("response"))
+                if openai_compatible:
+                    answer = result.get("choices", [{}])[0].get("message", {}).get("content")
+                else:
+                    # Cloudflare may return parsed structured output in
+                    # result.response (dict) and/or raw JSON text in choices.
+                    result_payload = result.get("result", {}) if isinstance(result, dict) else {}
+                    answer = result_payload.get("response")
+                    if isinstance(answer, (dict, list)):
+                        answer = json.dumps(answer, ensure_ascii=False)
+                    if not isinstance(answer, str) or not answer.strip():
+                        answer = (
+                            result_payload.get("choices", [{}])[0]
+                            .get("message", {}).get("content")
+                        )
+
                 if isinstance(answer, str) and answer.strip():
                     try:
                         raw_json = answer.strip()
