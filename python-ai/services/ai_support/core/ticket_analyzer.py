@@ -94,10 +94,13 @@ class AISupportEngine:
         sentiment = self._sentiment(content)
         keywords = self._keywords(content)
 
+        confidence_score = self._confidence_score(content, category, priority, sentiment)
+
         return {
             "suggested_category": category,
             "suggested_priority": priority,
-            "confidence_score": 0.85,
+            "confidence_score": confidence_score,
+            "confidence_method": "weighted_rule_evidence_v1",
             "sentiment": sentiment,
             "keywords": keywords,
             "similar_tickets": [],
@@ -143,6 +146,37 @@ class AISupportEngine:
         best = max(scores, key=scores.get)
         return best if scores[best] > 0 else "other"
 
+    @staticmethod
+    def _confidence_score(
+        content: str, category: str, priority: str, sentiment: Dict
+    ) -> float:
+        """Estimate confidence from observed rule evidence; never report a fixed certainty."""
+        text = content.lower()
+        category_matches = sum(
+            1 for keyword in _CATEGORIES.get(category, []) if keyword in text
+        )
+        category_confidence = (
+            min(0.85, 0.45 + 0.1 * category_matches)
+            if category_matches
+            else 0.2
+        )
+
+        if any(keyword in text for keyword in _URGENT_KW + _HIGH_KW):
+            priority_confidence = 0.85
+        elif priority == "high" and "userTier" in content:
+            priority_confidence = 0.65
+        else:
+            priority_confidence = 0.35
+
+        sentiment_confidence = float(sentiment.get("confidence", 0.35))
+        sentiment_confidence = max(0.0, min(1.0, sentiment_confidence))
+        return round(
+            0.5 * category_confidence
+            + 0.25 * priority_confidence
+            + 0.25 * sentiment_confidence,
+            3,
+        )
+
     def _priority(self, content: str, ticket_data: Dict) -> str:
         text = content.lower()
         if any(kw in text for kw in _URGENT_KW):
@@ -178,6 +212,8 @@ class AISupportEngine:
                 return {
                     "label": mapped,
                     "score": round(res["score"], 3),
+                    "confidence": round(float(res["score"]), 3),
+                    "method": "transformer",
                     "emotions": self._detect_emotions(content),
                 }
             except Exception as exc:
@@ -201,6 +237,8 @@ class AISupportEngine:
         return {
             "label": label,
             "score": score,
+            "confidence": 0.35,
+            "method": "keyword_heuristic",
             "emotions": AISupportEngine._detect_emotions(content),
         }
 
