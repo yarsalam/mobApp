@@ -70,7 +70,12 @@ class TicketAnalyzerConfidenceTests(unittest.TestCase):
         }
         response = MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps(
-            {"result": {"response": json.dumps(llm_result, ensure_ascii=False)}}
+            {
+                "result": {
+                    "response": llm_result,
+                    "choices": [{"message": {"content": json.dumps(llm_result, ensure_ascii=False)}}],
+                }
+            }
         ).encode("utf-8")
 
         with patch.dict(
