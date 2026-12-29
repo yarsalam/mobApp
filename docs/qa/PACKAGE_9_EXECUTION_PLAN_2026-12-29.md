@@ -73,6 +73,7 @@ No synthetic Search Console, analytics, keyword, AEO, competitor, or backlink da
 - AEO checks return per-prompt provider status; failed checks are excluded from mention-rate calculation.
 - All-failed provider responses are represented as unavailable rather than a zero mention rate.
 - History is read from persisted snapshots and displayed in Admin; broad dashboard refresh does not initiate generic external prompts.
+- Python history now distinguishes a successful empty history (HTTP 200 with an empty list) from Redis/history storage failure (HTTP 503); focused tests were added but still require execution on the exact branch head.
 - The current Python provider implementation depends on OpenAI. The API key is not configured in the current environment; do not add a key or switch providers without a separate product decision.
 
 ### Remaining work
