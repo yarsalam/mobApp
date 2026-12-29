@@ -89,11 +89,14 @@ export class AiSupportProcessor extends WorkerHost {
       similarTickets: analysis.similar_tickets ?? [],
       estimatedResolutionTime: analysis.estimated_resolution_hours,
       autoResponse: analysis.auto_response,
+      confidenceMethod: analysis.confidence_method ?? 'unknown',
     };
     ticket.sentimentAnalysis = {
       score: analysis.sentiment?.score ?? 0,
       label: analysis.sentiment?.label ?? 'neutral',
       emotions: analysis.sentiment?.emotions ?? [],
+      confidence: analysis.sentiment?.confidence ?? null,
+      method: analysis.sentiment?.method ?? 'unknown',
       urgencyScore: analysis.urgency_score ?? 0,
     };
 

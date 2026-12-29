@@ -4,6 +4,7 @@ export class SuggestionDto {
   @ApiProperty() id: number;
   @ApiProperty() nickname: string;
   @ApiProperty() age: number;
+  @ApiPropertyOptional() gender?: string;
 
   @ApiPropertyOptional() city?: string;
   @ApiPropertyOptional() province?: string;

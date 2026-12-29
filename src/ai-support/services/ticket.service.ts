@@ -388,7 +388,10 @@ export class TicketService {
       inProgress,
       resolved,
       slaBreached,
-      avgResolutionHours: parseFloat(avgResolution?.avgHours ?? '0').toFixed(1),
+      avgResolutionHours:
+        avgResolution?.avgHours == null
+          ? null
+          : Number(avgResolution.avgHours).toFixed(1),
     };
   }
 

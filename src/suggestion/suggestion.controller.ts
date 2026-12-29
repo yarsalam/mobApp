@@ -36,6 +36,7 @@ export class SuggestionController {
       id: item.id,
       nickname: item.nickname,
       age: item.age,
+      gender: item.gender,
       city: item.city,
       avatar: item.avatar,
       hobbies: item.hobbies,
