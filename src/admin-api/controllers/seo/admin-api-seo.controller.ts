@@ -163,7 +163,7 @@ export class AdminApiSeoController {
   async getFunnel() {
     try {
       const since = new Date(Date.now() - 30 * 86_400_000);
-      const organicSources = ['organic', 'google', 'bing', 'yahoo', 'search'];
+      const organicSources = ['organic'];
       const [searchConsole, registrations, paidUsers, revenueRows] = await Promise.all([
         this.externalTools.getSearchConsoleData(process.env.GOOGLE_SEARCH_CONSOLE_SITE, 30),
         this.userRepo.createQueryBuilder('u')
