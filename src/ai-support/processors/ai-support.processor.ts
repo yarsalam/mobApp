@@ -9,6 +9,7 @@ import {
   SupportTicket,
   TicketCategory,
   TicketPriority,
+  TicketStatus,
 } from '../entities/ticket.entity';
 import { TicketEvent, TicketEventType } from '../entities/ticket-event.entity';
 import { TicketMessage, MessageType } from '../entities/ticket-message.entity';
@@ -86,6 +87,9 @@ export class AiSupportProcessor extends WorkerHost {
     ticket.priority = priMap[analysis.suggested_priority] ?? ticket.priority;
     ticket.aiConfidenceScore = analysis.confidence_score;
     ticket.keywords = analysis.keywords ?? [];
+    if (analysis.reply_mode === 'human' && !ticket.assignedToId) {
+      ticket.status = TicketStatus.ESCALATED;
+    }
     ticket.aiSuggestions = {
       suggestedCategory: analysis.suggested_category,
       suggestedPriority: analysis.suggested_priority,
