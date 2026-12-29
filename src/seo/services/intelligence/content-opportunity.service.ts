@@ -188,8 +188,8 @@ export class ContentOpportunityService {
         title: this.generateTitleFromKeyword(String(row.keyword)),
         currency: String(row.currency),
         paidUsers: Number(row.paid_users),
-        averagePaidAmount90d: Number(row.average_paid_amount_90d),
-        totalPaidAmount90d: Number(row.total_paid_amount_90d),
+        averagePaidAmount90d: String(row.average_paid_amount_90d),
+        totalPaidAmount90d: String(row.total_paid_amount_90d),
         source: 'paid_acquisition_keyword',
         windowDays: 90,
       }));
