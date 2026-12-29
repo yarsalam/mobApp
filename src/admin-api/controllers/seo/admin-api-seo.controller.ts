@@ -449,11 +449,12 @@ export class AdminApiSeoController {
   }
 
   @Get('competitor-analysis')
-  async getCompetitorAnalysis() {
-    const metrics = await this.seoCollector.collectAllMetrics();
-    return metrics.competitor
-      ? { status: 'available', data: metrics.competitor }
-      : { status: 'unavailable', data: null, reason: 'No verified competitor data provider is connected.' };
+  getCompetitorAnalysis() {
+    return {
+      status: 'unavailable',
+      data: null,
+      reason: 'No verified competitor traffic/backlink provider is connected; placeholder competitor data is disabled.',
+    };
   }
 
   // @Get('competitor-changes')
