@@ -1641,8 +1641,10 @@ CI evidence: Backend workflow run 52248398872 (2 Jest suites/4 tests, 6 Python t
 
 
 ## Package 10 — AI ticket support coverage
-- [ ] Safe technical/account LLM response is delivered and persisted as an AI ticket message.
-- [ ] Billing/payment and report/complaint cases are escalated to human review.
-- [ ] Provider outage or missing credentials never triggers a canned AI reply.
-- [ ] Human-assigned tickets are not overwritten; AI does not resolve tickets.
-- Status: OPEN pending CI and live app verification.
+- [ ] Free-form topics outside the keyword taxonomy are LLM-classified (including `other`) and may receive a grounded Persian answer when explicitly permitted.
+- [ ] LLM-classified billing/payment/refund, report/complaint, security-sensitive, uncertain, and unsafe topics escalate even when keyword rules miss the topic.
+- [ ] Invalid/malformed model JSON, provider outage, or missing credentials fail closed to human review; no canned AI reply is sent.
+- [ ] AI response is persisted as an AI message with provider/model/reason provenance and does not resolve the ticket.
+- [ ] Human-assigned/in-progress tickets are not overwritten; AI does not resolve tickets.
+- [ ] Live verification confirms category/priority persistence, escalation state, message persistence, and Admin visibility.
+- Status: OPEN pending automated regression and live end-to-end verification.
