@@ -256,6 +256,7 @@ describe('AiProductFeaturesService — AI-023 self profile analysis', () => {
     });
     const result = await h.service.analyzeOwnProfile(1);
     expect(result.status).toBe('ready');
+    expect(result.uncertainty).toBe('qualitative_not_calibrated');
     expect(result.evidence).toHaveLength(2);
     expect(result.suggestions).toEqual([{ suggestion: 'یک نمونه واقعی از علاقه خود اضافه کنید.', source: 'hobbies_self' }]);
     expect(h.openRouter.askStrict).toHaveBeenCalledTimes(1);
