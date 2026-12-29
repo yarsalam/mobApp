@@ -131,7 +131,6 @@ export class AiSupportProcessor extends WorkerHost {
           type: MessageType.AI,
           content: analysis.auto_response,
           isAIGenerated: true,
-          aiConfidence: analysis.confidence_score ?? null,
         }));
         await this.logEvent(ticketId, TicketEventType.AI_REPLIED, {
           provider: analysis.reply_provider ?? 'unknown',
