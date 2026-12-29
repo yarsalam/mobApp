@@ -201,11 +201,17 @@ class AEOVisibilityTracker:
         except Exception as exc:
             logger.warning("Could not save AEO history: %s", exc)
 
-    def get_history(self, brand: str) -> List[Dict]:
+    def get_history(self, brand: str) -> Optional[List[Dict]]:
+        # An empty list means Redis was queried successfully and no snapshot exists.
+        # None means history storage is unavailable or returned an invalid payload.
         if not self._redis:
-            return []
+            return None
         try:
             raw = self._redis.get(HISTORY_REDIS_KEY_FMT.format(brand=brand))
-            return json.loads(raw) if raw else []
-        except Exception:
-            return []
+            if not raw:
+                return []
+            history = json.loads(raw)
+            return history if isinstance(history, list) else None
+        except Exception as exc:
+            logger.warning("Could not read AEO history: %s", exc)
+            return None
