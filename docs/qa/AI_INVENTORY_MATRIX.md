@@ -840,3 +840,9 @@ Package 8 delivery work is closed for the verified operational scope. Live evide
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+
+## Package 10 — AI ticket support
+- Ticket response mode is hybrid: safe low-risk technical/account requests may receive a Persian LLM answer; billing/payment, reports/complaints, security, low evidence, and provider failures require a human.
+- AI messages are persisted with AI provenance. No automatic ticket resolution and no fabricated transaction state.
+- QA state remains OPEN pending automated and live end-to-end verification.
