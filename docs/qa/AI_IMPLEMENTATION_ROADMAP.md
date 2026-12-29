@@ -1174,3 +1174,8 @@ Bounded implementation work has been added on the feature branches for Backend, 
 ## SEO/revenue source-integrity corrections — 2026-12-29
 
 Removed the remaining synthetic SEO provider fallbacks and legacy dashboard placeholders. Unconfigured external data sources now return unavailable/null; campaign financial metrics remain unavailable without currency metadata; competitor data requires provenance; user SEO signals require a verified source. Revenue attribution no longer assumes organic for unknown source, and forecasts without history return null growth. These changes do not close the source gaps for AI-012, AI-015, or monetization refund/chargeback reconciliation.
+
+
+## Package 9 execution checklist — 2026-12-29
+
+The current bounded implementation and remaining acceptance gates for AI-011, AI-012, AI-013, and AI-015 are tracked in `docs/qa/PACKAGE_9_EXECUTION_PLAN_2026-12-29.md`. This checklist preserves the existing source-gap and partial dispositions; it does not create a Package 9 PASS.
