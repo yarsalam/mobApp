@@ -1648,7 +1648,7 @@ CI evidence: Backend workflow run 52248398872 (2 Jest suites/4 tests, 6 Python t
 | AI-012 SEO Recommender | Admin no longer labels score-engine actions as collaborative recommendations | No verified interaction source, training trigger/status, persistence, or real consumer |
 | AI-013 AEO Tracker | Persisted history API and Admin history view; generic automatic checks removed | Provider/Redis live verification and explicit operator check workflow pending |
 | AI-015 Backlink Quality | Provider failures distinct from zero; health not scored as quality | No verified backlink graph/source collector or real scoring consumer |
-| AI-029/030/031 Support | Draft-only reply, evidence-method metadata, aggregate ticket statistics | Local tests and real Admin approval/send workflow verification pending |
+| AI-029/030/031 Support | Hybrid automatic low-risk reply, human escalation, reply provenance, aggregate ticket statistics | Branch implementation added; backend/Python/Admin CI and live Mobile/Admin ticket verification pending |
 | Revenue/Monetization | Unknown source preserved; unsupported CAC/payback remain null | Refund/chargeback data model and reconciliation absent |
 | AI Ops | Service endpoint defaults fixed in earlier branch changes | Full config authorization/audit/rollback and lifecycle remain open |
 | AUD-001..005 | Privacy-suppressed event, completion, adoption, interaction, and paid-purchase aggregates | Completion has no step events; funnel is not sequential; more cohort evidence and live checks pending |
