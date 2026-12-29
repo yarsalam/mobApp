@@ -1169,3 +1169,8 @@ Bounded implementation work has been added on the feature branches for Backend, 
 - Package 13: Privacy-suppressed aggregate audience metrics and Admin display added; detailed profile-step funnel and sequential behavior funnel are not available from current events.
 - Package 14: AI-022 public reason contract, AI-023 consent-gated self-profile analysis, AI-027 optional non-sensitive guidance, with existing AI-024/025/026/028 consumers retained.
 - Package 15: Final acceptance gate remains OPEN pending laptop tests, live integration evidence, and closure of source/configuration blockers.
+
+
+## SEO/revenue source-integrity corrections — 2026-12-29
+
+Removed the remaining synthetic SEO provider fallbacks and legacy dashboard placeholders. Unconfigured external data sources now return unavailable/null; campaign financial metrics remain unavailable without currency metadata; competitor data requires provenance; user SEO signals require a verified source. Revenue attribution no longer assumes organic for unknown source, and forecasts without history return null growth. These changes do not close the source gaps for AI-012, AI-015, or monetization refund/chargeback reconciliation.

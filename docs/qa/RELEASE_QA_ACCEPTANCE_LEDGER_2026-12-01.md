@@ -3407,3 +3407,22 @@ The current trainer requires at least 50 provenance-complete records and 10 hold
 - Audience: only binary `isCompleted` exists; per-step profile funnel events are absent. Event counts are per-step distinct-user counts, not sequential conversion rates.
 - AI Ops: full authorized configuration management, secret isolation, audit, and rollback remain open.
 - Package 15 remains OPEN; all tests above are authored only and have not been run. No deployment, migration, PR, merge, or live provider/Redis/database/Admin/mobile QA was performed.
+
+
+### Additional SEO/revenue cleanup — 2026-12-29
+- Removed mock fallbacks from `ExternalSEOToolsService` for Search Console, GA4, PageSpeed, SERP, and DataForSEO; cache keys were versioned so older cached mock payloads are not reused.
+- `TechnicalSEOService` now returns null when there is no measured provider data and only exposes a measured Lighthouse SEO-category score as its SEO score.
+- `UserSEOSignalsService` no longer returns hardcoded geographic/engagement/content metrics; it remains unavailable until a verified event source is connected.
+- `CampaignSEOService` no longer injects default keyword difficulty, content length, conversion days, hardcoded domain, or unverified AI predictions. Financial totals/ROI are withheld because the SEO activity schema has no currency field.
+- `CompetitorSEOService` no longer creates mock competitors or reuses snapshots without source provenance; Admin shows the source gap.
+- Legacy SEO dashboard fixed growth/peak-season/server-load and hardcoded recommendation/learning claims were removed.
+- Revenue source fallback in both attribution services is `unknown`; LTV/paid purchase totals stay per currency and raw stored units; revenue forecast without history returns null growth and declares its non-calibrated heuristic range.
+
+### Additional tests authored (not executed)
+- `src/seo/services/external-seo-tools.service.spec.ts`
+- `src/seo/services/user-seo-signals.service.spec.ts`
+- `src/seo/services/campaign-seo.service.spec.ts`
+- `src/seo/services/competitor-seo.service.spec.ts`
+- `src/revenue/revenue-intelligence.service.spec.ts`
+
+These additions remain implementation evidence only; no local TypeScript/Jest/Python run or CI check is recorded.

@@ -1658,3 +1658,16 @@ CI evidence: Backend workflow run 52248398872 (2 Jest suites/4 tests, 6 Python t
 | AI-027 | Optional non-sensitive completion guidance and mobile consumer | Mobile/backend tests and UX verification pending |
 | AI-028 | Existing draft-only rewrite flow and mobile consumer retained | End-to-end moderation and draft-send verification pending |
 | Package 15 final gate | Evidence ledger updated | Not PASS until all applicable package evidence and laptop/live tests are complete |
+
+
+## Additional implementation status — 2026-12-29
+
+| Area | Additional correction | Acceptance status |
+|---|---|---|
+| SEO source provenance | Removed mock fallbacks for GSC, GA4, PageSpeed, SERP, and DataForSEO; old cache keys bypassed | IMPLEMENTED / TEST PENDING |
+| Technical SEO | Only measured Lighthouse SEO-category score can contribute; absent fields remain null | IMPLEMENTED / TEST PENDING |
+| User SEO signals | Hardcoded geography/engagement/content metrics disabled until a verified source exists | GAP / SOURCE REQUIRED |
+| Campaign SEO | Removed placeholder model inputs and AI predictions; no financial ROI aggregation without a currency contract | PARTIAL |
+| Competitor SEO | Static competitors and snapshots without provenance disabled | GAP / SOURCE REQUIRED |
+| Legacy SEO dashboards | Removed fixed growth/seasonal forecast, fixed server load, and hardcoded learning/impact claims | IMPLEMENTED / TEST PENDING |
+| Revenue forecast | Insufficient history returns null growth; heuristic range explicitly marked non-calibrated | PARTIAL |

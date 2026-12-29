@@ -856,3 +856,14 @@ Package 8 delivery work is closed for the verified operational scope. Live evide
 - AI-024/025/026/028: Existing backend features and mobile consumers were retained; profile explanation and comparison are limited to visible fields, conversation summary requires explicit consent, and rewriting remains draft-only.
 - AI-027: Optional profile guidance uses only about-me, interests, values, and partner-expectation fields; private/sensitive fields are excluded and no completeness penalty is calculated.
 - AI-036 and full AI Ops configuration/lifecycle remain incomplete and require further design/verification.
+
+
+## SEO source-integrity update — 2026-12-29
+
+Further source cleanup was completed to preserve the project's earlier decision to remove unused/synthetic SEO output:
+- External Search Console, GA4, PageSpeed, SERP, and DataForSEO methods now return null/unavailable when configuration/provider data is missing; their former mock fallbacks were removed and cache keys versioned to avoid old mock cache entries.
+- Technical SEO uses measured Lighthouse SEO-category score only; missing audit/CrUX/Search Console fields remain null. User SEO signals remain unavailable until a verified source is connected.
+- Campaign analytics no longer synthesize default keyword difficulty/content length/conversion days or AI predictions. Since SEOActivity does not carry a currency contract, campaign monetary aggregates/ROI are not calculated or treated as an SEO score.
+- Competitor analysis and historical changes are unavailable until a verified provider/source provenance exists; static competitor fixtures and unproven snapshots are not consumed.
+- Legacy revenue dashboard no longer supplies a fixed 10% growth forecast, fixed peak seasons, or hardcoded scaling load/learning claims.
+- Revenue source remains unknown when absent; LTV/paid amounts remain separated by currency. Forecasts with insufficient history return null growth and expose their heuristic, non-calibrated range method.

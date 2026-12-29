@@ -2235,3 +2235,8 @@ The implementation branch contains bounded changes aligned to the existing accep
 Acceptance still requires local automated tests, NestJS/Python contract checks, persistence and failure-path checks, Admin/mobile consumer verification, and live evidence where required. No test result or package PASS status is inferred from source changes alone.
 
 Known evidence limitations are recorded in the acceptance ledger: AI-012 has no verified training data/trigger; AI-015 has no verified backlink graph; payment data cannot reconcile refunds/chargebacks; audience data lacks profile-step events and sequential funnel instrumentation; AI Ops configuration/lifecycle remains incomplete.
+
+
+## Additional source-integrity rule — 2026-12-29
+
+For SEO and revenue acceptance, missing provider credentials, missing source data, and invalid responses must remain unavailable/null or explicit errors. They must not be replaced with mock records, zero-valued placeholder fields, fixed growth assumptions, or cross-currency totals. The 2026-12-29 implementation removes such fallbacks from the current SEO provider, technical, campaign, competitor, and legacy dashboard paths.
