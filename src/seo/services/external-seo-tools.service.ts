@@ -179,7 +179,7 @@ export class ExternalSEOToolsService {
     const apiKey = process.env.GOOGLE_API_KEY;
     if (!apiKey || !target) return null;
 
-    const cacheKey = `crux:${encodeURIComponent(target)}`;
+    const cacheKey = `crux:v2:${encodeURIComponent(target)}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
 
@@ -203,6 +203,7 @@ export class ExternalSEOToolsService {
       );
 
       const m = data.record?.metrics ?? {};
+      if (!Object.keys(m).length) return null;
       const extract = (key: string) => ({
         p75: m[key]?.percentiles?.p75 ?? null,
         good: m[key]?.histogram?.[0]?.density ?? null,
@@ -317,6 +318,7 @@ export class ExternalSEOToolsService {
   // DataForSEO — pay-as-you-go, $5 رایگان
   // ══════════════════════════════════════════════════════════════════
   async getBacklinkData(domain: string): Promise<any | null> {
+    if (!domain?.trim()) return null;
     const cacheKey = `bl:v2:${domain}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
