@@ -1,0 +1,73 @@
+name: Package 9 SEO/AEO acceptance
+
+on:
+  push:
+    branches:
+      - fix/package9-seo-backend-contract-20261229
+    paths:
+      - "src/admin-api/controllers/growth/seo-studio.controller.ts"
+      - "src/admin-api/controllers/growth/seo-studio.package9.spec.ts"
+      - "src/admin-api/controllers/seo/admin-api-seo.controller.ts"
+      - "src/admin-api/controllers/seo/admin-api-seo.package9.spec.ts"
+      - "src/seo/**"
+      - "src/ai-support/entities/ticket.entity.ts"
+      - "python-ai/services/ai_aeo_tracker/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig*.json"
+      - ".github/workflows/package9-seo-acceptance.yml"
+  pull_request:
+    branches:
+      - feat/package-9-15-minimum-acceptance-20261229
+    paths:
+      - "src/admin-api/controllers/growth/seo-studio.controller.ts"
+      - "src/admin-api/controllers/growth/seo-studio.package9.spec.ts"
+      - "src/admin-api/controllers/seo/admin-api-seo.controller.ts"
+      - "src/admin-api/controllers/seo/admin-api-seo.package9.spec.ts"
+      - "src/seo/**"
+      - "src/ai-support/entities/ticket.entity.ts"
+      - "python-ai/services/ai_aeo_tracker/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig*.json"
+      - ".github/workflows/package9-seo-acceptance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backend-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked Backend dependencies
+        run: npm ci
+      - name: Run Package 9 SEO controller contract tests
+        run: >-
+          npx jest --runInBand --no-cache
+          src/admin-api/controllers/growth/seo-studio.package9.spec.ts
+          src/admin-api/controllers/seo/admin-api-seo.package9.spec.ts
+      - name: Type-check Backend
+        run: npx tsc --noEmit --incremental false -p tsconfig.build.json
+
+  aeo-python-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install isolated AEO test dependencies
+        run: >-
+          python -m pip install --disable-pip-version-check
+          -r python-ai/services/ai_aeo_tracker/requirements.txt
+          redis
+      - name: Run AEO provider and history contracts
+        working-directory: python-ai/services/ai_aeo_tracker
+        run: python -m unittest -v test_aeo_tracker.py
