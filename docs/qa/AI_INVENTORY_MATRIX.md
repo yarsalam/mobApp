@@ -867,3 +867,8 @@ Further source cleanup was completed to preserve the project's earlier decision 
 - Competitor analysis and historical changes are unavailable until a verified provider/source provenance exists; static competitor fixtures and unproven snapshots are not consumed.
 - Legacy revenue dashboard no longer supplies a fixed 10% growth forecast, fixed peak seasons, or hardcoded scaling load/learning claims.
 - Revenue source remains unknown when absent; LTV/paid amounts remain separated by currency. Forecasts with insufficient history return null growth and expose their heuristic, non-calibrated range method.
+
+
+## Package 9 execution reference — 2026-12-29
+
+The active execution checklist and acceptance gates for AI-011, AI-012, AI-013, and AI-015 are maintained in `docs/qa/PACKAGE_9_EXECUTION_PLAN_2026-12-29.md`. Inventory dispositions remain unchanged: AI-011/012/013 PARTIAL and AI-015 SOURCE GAP until their respective evidence is complete.
