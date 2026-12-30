@@ -57,7 +57,10 @@ export class AiSupportProcessor extends WorkerHost {
       );
       await this.applyAnalysis(ticketId, data.analysis);
     } catch (err) {
-      this.logger.error(`analyze-ticket #${ticketId} failed: ${err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`analyze-ticket #${ticketId} failed: ${message}`);
+      // Re-throw so BullMQ can apply the configured retry/backoff policy.
+      throw err;
     }
   }
 
