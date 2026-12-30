@@ -233,7 +233,12 @@ describe('AiSupportProcessor AI reply lifecycle', () => {
       expect.objectContaining({ status: 'in_progress', assignedToId: 77 }),
     );
     expect(messageRepo.save).not.toHaveBeenCalled();
-    expect(eventRepo.save).not.toHaveBeenCalled();
+    expect(eventRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'ai_analyzed' }),
+    );
+    expect(eventRepo.save).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'ai_replied' }),
+    );
   });
 
 });
