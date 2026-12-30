@@ -122,7 +122,12 @@ export class AiSupportProcessor extends WorkerHost {
 
     await this.ticketRepo.save(ticket);
 
-    if (analysis.reply_mode === 'auto' && typeof analysis.auto_response === 'string') {
+    if (
+      analysis.reply_mode === 'auto' &&
+      typeof analysis.auto_response === 'string' &&
+      !ticket.assignedToId &&
+      ticket.status !== TicketStatus.IN_PROGRESS
+    ) {
       const latestAiMessage = await this.messageRepo.findOne({
         where: { ticket: { id: ticketId }, type: MessageType.AI },
         order: { createdAt: 'DESC' },
