@@ -18,7 +18,6 @@ import { CreateTicketDto } from '../dto/create-ticket.dto';
 import { User } from '../../users/entities/user.entity';
 import { UserEventService } from '../../user-event/user-event.service';
 import { EventType } from 'src/user-event/type/event-type.enum';
-import { DataSource } from 'typeorm';
 
 @Injectable()
 export class TicketService {
@@ -33,13 +32,7 @@ export class TicketService {
     @InjectRepository(TicketEvent) private eventRepo: Repository<TicketEvent>,
     @InjectQueue('ai-support') private aiQueue: Queue,
     private userEventService: UserEventService,
-    private readonly dataSource: DataSource,
-  ) {
-    console.log(
-      'ENTITIES:',
-      this.dataSource.entityMetadatas.map((m) => m.name),
-    );
-  }
+  ) {}
 
   // ── Create ─────────────────────────────────────────────────────────────────
 
@@ -62,11 +55,7 @@ export class TicketService {
       status: TicketStatus.OPEN,
     });
 
-    this.logger.warn('STEP 1');
-
     const saved = await this.ticketRepo.save(ticket);
-
-    this.logger.warn('STEP 2');
 
     await this.messageRepo.save(
       this.messageRepo.create({
@@ -77,8 +66,6 @@ export class TicketService {
       }),
     );
 
-    this.logger.warn('STEP 3');
-
     await this.eventRepo.save(
       this.eventRepo.create({
         ticketId: saved.id,
@@ -86,8 +73,6 @@ export class TicketService {
         actorId: userId,
       }),
     );
-
-    this.logger.warn('STEP 4');
 
     await Promise.all([
       this.userEventService.log({
@@ -105,10 +90,11 @@ export class TicketService {
         userId,
         userTier: (user as any)?.tier ?? 'free',
         totalPurchases: (user as any)?.totalPurchases ?? 0,
+      }, {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
       }),
     ]);
-    this.logger.warn('STEP 5');
-
     return saved;
   }
 
@@ -185,6 +171,9 @@ export class TicketService {
         content,
         userId,
         isUpdate: true,
+      }, {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
       });
     }
 
