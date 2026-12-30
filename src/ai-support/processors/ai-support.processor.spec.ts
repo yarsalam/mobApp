@@ -195,4 +195,45 @@ describe('AiSupportProcessor AI reply lifecycle', () => {
     expect(messageRepo.save).not.toHaveBeenCalled();
   });
 
+  it('does not post an automatic AI reply over an assigned ticket', async () => {
+    const ticket = {
+      id: 17,
+      assignedToId: 77,
+      status: 'in_progress',
+      aiSuggestions: null,
+      sentimentAnalysis: null,
+      slaDeadline: null,
+    };
+    const ticketRepo = {
+      findOne: jest.fn().mockResolvedValue(ticket),
+      save: jest.fn().mockImplementation(async (value) => value),
+    };
+    const eventRepo = {
+      create: jest.fn((value) => value),
+      save: jest.fn().mockResolvedValue({}),
+    };
+    const messageRepo = {
+      findOne: jest.fn().mockResolvedValue(null),
+      create: jest.fn((value) => value),
+      save: jest.fn(),
+    };
+    const processor = new AiSupportProcessor(
+      ticketRepo as any, eventRepo as any, messageRepo as any, {} as any,
+    );
+
+    await (processor as any).applyAnalysis(17, {
+      suggested_category: 'technical',
+      suggested_priority: 'medium',
+      auto_response: 'پاسخ خودکار',
+      reply_mode: 'auto',
+      reply_provider: 'cloudflare',
+    });
+
+    expect(ticketRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'in_progress', assignedToId: 77 }),
+    );
+    expect(messageRepo.save).not.toHaveBeenCalled();
+    expect(eventRepo.save).not.toHaveBeenCalled();
+  });
+
 });
