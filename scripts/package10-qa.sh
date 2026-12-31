@@ -39,9 +39,10 @@ run_step "PACKAGE10_JEST" npx jest \
 
 if command -v python3 >/dev/null 2>&1; then
   run_step "PYTHON_COMPILE" python3 -m compileall -q python-ai/services/ai_support
-  run_step "PYTHON_UNIT_TESTS" env PYTHONPATH=python-ai \
-    python3 -m unittest discover \
-      -s python-ai/services/ai_support/tests -p 'test_*.py' -v
+  run_step "PYTHON_UNIT_TESTS_CLASSIFIER_CONTRACT" env PYTHONPATH=python-ai \
+    python3 python-ai/services/ai_support/tests/test_ticket_classifier_contract.py
+  run_step "PYTHON_UNIT_TESTS_SENTIMENT" env PYTHONPATH=python-ai \
+    python3 python-ai/services/ai_support/tests/test_ticket_sentiment.py
 else
   echo "RESULT[PYTHON]=FAIL (python3 not found)"
   FAILURES=$((FAILURES + 1))
