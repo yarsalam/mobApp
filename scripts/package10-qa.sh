@@ -110,8 +110,8 @@ if [[ "${P10_LIVE_QA:-0}" == "1" ]]; then
         AND priority='high'
         AND JSON_UNQUOTE(JSON_EXTRACT(aiSuggestions,'$.replyMode'))='human'
         AND JSON_UNQUOTE(JSON_EXTRACT(aiSuggestions,'$.replyReason'))='sensitive_or_human_review'
-        AND JSON_EXTRACT(aiSuggestions,'$.autoResponse') IS NULL
-        AND JSON_EXTRACT(aiSuggestions,'$.replyProvider') IS NULL
+        AND JSON_TYPE(JSON_EXTRACT(aiSuggestions,'$.autoResponse'))='NULL'
+        AND JSON_TYPE(JSON_EXTRACT(aiSuggestions,'$.replyProvider'))='NULL'
         AND firstResponseAt IS NULL
         AND (SELECT COUNT(*) FROM ticket_messages WHERE ticketId=$BILLING_ID)=1
         AND (SELECT COUNT(*) FROM ticket_messages WHERE ticketId=$BILLING_ID AND type IN ('ai','support'))=0
