@@ -13,6 +13,7 @@ import { AiSupportProcessor } from './processors/ai-support.processor';
 import { UserEventModule } from 'src/user-event/user-event.module';
 import { TicketController } from './ticket.controller';
 import { QueuesModule } from 'src/queues/queues.module';
+import { OpenRouterClientService } from 'src/ai-assistant/llm/openrouter-client.service';
 
 @Module({
   imports: [
@@ -27,7 +28,7 @@ import { QueuesModule } from 'src/queues/queues.module';
     QueuesModule,
   ],
   controllers: [TicketController],
-  providers: [TicketService, AiSupportProcessor],
+  providers: [TicketService, AiSupportProcessor, OpenRouterClientService],
   exports: [TicketService],
 })
 export class AiSupportModule {}
