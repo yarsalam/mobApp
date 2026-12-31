@@ -78,12 +78,12 @@ export class SupportTicket {
   };
 
   @Column({ type: 'float', nullable: true })
-  aiConfidenceScore: number;
+  aiConfidenceScore: number | null;
 
   @Column({ type: 'json', nullable: true })
   aiSuggestions: {
-    suggestedCategory: string;
-    suggestedPriority: string;
+    suggestedCategory: string | null;
+    suggestedPriority: string | null;
     similarTickets: number[];
     estimatedResolutionTime: number;
     autoResponse?: string | null;
@@ -92,15 +92,18 @@ export class SupportTicket {
     replyModelVersion?: string | null;
     replyReason?: string;
     confidenceMethod?: string;
+    autoResponseSource?: 'llm' | 'none';
+    autoResponseGenerated?: boolean;
   };
 
   @Column({ type: 'json', nullable: true })
   sentimentAnalysis: {
-    score: number;
-    label: 'positive' | 'negative' | 'neutral';
+    score: number | null;
+    label: 'positive' | 'negative' | 'neutral' | null;
     emotions: string[];
-    urgencyScore: number;
-  };
+    urgencyScore: number | null;
+    method?: string | null;
+  } | null;
 
   @Column({ type: 'simple-array', nullable: true })
   keywords: string[];
