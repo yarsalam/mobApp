@@ -72,7 +72,7 @@ jobs:
       - name: Run Package 10 Python AI support contracts
         working-directory: python-ai/services/ai_support
         run: |
-          env PYTHONPATH=python-ai python python-ai/services/ai_support/tests/test_ticket_classifier_contract.py
-          env PYTHONPATH=python-ai python python-ai/services/ai_support/tests/test_ticket_sentiment.py
+          env PYTHONPATH=../.. python tests/test_ticket_classifier_contract.py
+          env PYTHONPATH=../.. python tests/test_ticket_sentiment.py
       - name: Build NestJS backend
         run: npm run build
