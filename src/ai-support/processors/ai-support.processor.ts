@@ -101,7 +101,7 @@ export class AiSupportProcessor extends WorkerHost {
     }
 
     try {
-      const raw = await this.llm.ask({
+      const llmResult = await this.llm.askWithMetadata({
         userMessage: content.slice(0, 4000),
         contextString: '',
         maxTokens: 400,
@@ -122,7 +122,7 @@ export class AiSupportProcessor extends WorkerHost {
         ].join('\n'),
       });
 
-      const match = raw.match(/\{[\s\S]*\}/);
+      const match = llmResult.content.match(/\{[\s\S]*\}/);
       if (!match) throw new Error('LLM returned no JSON object');
       const parsed = JSON.parse(match[0]) as {
         category?: string;
@@ -172,8 +172,8 @@ export class AiSupportProcessor extends WorkerHost {
         confidence_method: 'llm_semantic_v1',
         auto_response: canAutoReply ? reply : null,
         reply_mode: canAutoReply ? 'auto' : 'human',
-        reply_provider: null,
-        reply_model_version: null,
+        reply_provider: llmResult.provider,
+        reply_model_version: llmResult.modelVersion,
         reply_reason: canAutoReply
           ? 'llm_safe_reply'
           : 'model_escalation_required',
