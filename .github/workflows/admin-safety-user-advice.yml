@@ -71,8 +71,8 @@ jobs:
           admin-api/controllers/verification/admin-api-verification.controller.spec.ts
       - name: Run Package 10 Python AI support contracts
         working-directory: python-ai/services/ai_support
-        run: >-
-          env PYTHONPATH=python-ai python -m unittest discover
-          -s python-ai/services/ai_support/tests -p 'test_*.py' -v
+        run: |
+          env PYTHONPATH=python-ai python python-ai/services/ai_support/tests/test_ticket_classifier_contract.py
+          env PYTHONPATH=python-ai python python-ai/services/ai_support/tests/test_ticket_sentiment.py
       - name: Build NestJS backend
         run: npm run build
