@@ -80,7 +80,7 @@ class AISupportEngine:
 
     # ── private helpers ────────────────────────────────────────────────────────
 
-    def _sentiment    def _sentiment(self, content: str) -> Dict:
+    def _sentiment(self, content: str) -> Dict:
         model = _get_sentiment_model()
         if model:
             try:
