@@ -29,6 +29,8 @@ describe('AiSupportProcessor semantic ticket analysis', () => {
     llmError?: Error;
     httpError?: Error;
   }) => {
+    const httpError = options?.httpError;
+    const llmError = options?.llmError;
     const ticket: any = {
       id: 101,
       category: TicketCategory.OTHER,
@@ -53,14 +55,14 @@ describe('AiSupportProcessor semantic ticket analysis', () => {
     };
     const http = {
       post: jest.fn().mockReturnValue(
-        options?.httpError
-          ? throwError(() => options.httpError)
+        httpError
+          ? throwError(() => httpError)
           : of({ data: { analysis: baseAnalysis } }),
       ),
     };
     const llm = {
       ask: jest.fn().mockImplementation(async () => {
-        if (options?.llmError) throw options.llmError;
+        if (llmError) throw llmError;
         return options?.llmResponse ??
           JSON.stringify({
             category: 'technical',
