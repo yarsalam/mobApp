@@ -306,7 +306,7 @@ export class AiSupportProcessor extends WorkerHost {
       sentimentScore === null &&
       sentimentLabel === null &&
       urgencyScore === null &&
-      !Array.isArray(sentiment?.emotions)
+      (!Array.isArray(sentiment?.emotions) || sentiment.emotions.length === 0)
         ? null
         : {
             score: sentimentScore,
