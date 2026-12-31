@@ -841,9 +841,10 @@ Package 8 delivery work is closed for the verified operational scope. Live evide
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
 
-
 ## Package 10 — AI ticket support
-- Ticket understanding is LLM-led, not limited to keyword/category rules: the model classifies free-form requests into the reporting taxonomy (including `other`) and may answer previously unseen, low-risk topics.
-- Billing/payment/refund, reports/complaints, security-sensitive requests, model-declared uncertainty, invalid structured output, low evidence, and provider failures are escalated to a human. The model must not claim account/payment state or actions it cannot verify.
-- The current implementation returns a structured category/priority/safety decision and Persian reply from the configured provider chain; confidence provenance distinguishes the mixed LLM-category/rule-evidence score. AI messages are persisted with provenance; no automatic ticket resolution.
-- QA state remains OPEN pending automated and live end-to-end verification.
+
+- Ticket understanding is LLM-led, not limited to keyword/category rules. Free-form requests are classified into the reporting taxonomy, including `other`; a reply is eligible only when the model explicitly permits a safe, grounded response.
+- Billing/payment/refund, reports/complaints, security-sensitive requests, uncertainty, invalid structured output, insufficient evidence, and provider failures escalate to human review. No fabricated category/reply fallback is used when semantic analysis is unavailable.
+- Safe replies are persisted in `support_tickets.aiSuggestions.autoResponse` with provider, model version, reason, source, and confidence-method provenance. The worker does not insert an AI/support message into `ticket_messages`, set `firstResponseAt`, or resolve the ticket.
+- Evidence: consolidated QA PASS (TypeScript, 20 Jest, 6 Python tests); isolated live technical scenario (#9) and sensitive billing scenario (#11) both PASS. Cloudflare Workers AI supplied the technical reply; billing was escalated without an auto-response.
+- Status: PARTIAL — backend and isolated live evidence pass; runtime image build was skipped due external package-mirror network failure, and Admin/Mobile full product-flow plus production verification remain open.
