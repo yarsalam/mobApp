@@ -10,8 +10,6 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { LessThan } from 'typeorm';
-import { HttpService } from '@nestjs/axios';
-import { firstValueFrom } from 'rxjs';
 import { SupportTicket, TicketStatus } from '../entities/ticket.entity';
 import { TicketMessage, MessageType } from '../entities/ticket-message.entity';
 import { TicketFeedback } from '../entities/ticket-feedback.entity';
@@ -20,14 +18,10 @@ import { CreateTicketDto } from '../dto/create-ticket.dto';
 import { User } from '../../users/entities/user.entity';
 import { UserEventService } from '../../user-event/user-event.service';
 import { EventType } from 'src/user-event/type/event-type.enum';
-import { DataSource } from 'typeorm';
 
 @Injectable()
 export class TicketService {
   private readonly logger = new Logger(TicketService.name);
-  private readonly aiServiceUrl =
-    process.env.AI_SUPPORT_URL || 'http://ai_support:8016';
-
   constructor(
     @InjectRepository(SupportTicket)
     private ticketRepo: Repository<SupportTicket>,
@@ -38,14 +32,7 @@ export class TicketService {
     @InjectRepository(TicketEvent) private eventRepo: Repository<TicketEvent>,
     @InjectQueue('ai-support') private aiQueue: Queue,
     private userEventService: UserEventService,
-    private httpService: HttpService,
-    private readonly dataSource: DataSource,
-  ) {
-    console.log(
-      'ENTITIES:',
-      this.dataSource.entityMetadatas.map((m) => m.name),
-    );
-  }
+  ) {}
 
   // ── Create ─────────────────────────────────────────────────────────────────
 
@@ -68,11 +55,7 @@ export class TicketService {
       status: TicketStatus.OPEN,
     });
 
-    this.logger.warn('STEP 1');
-
     const saved = await this.ticketRepo.save(ticket);
-
-    this.logger.warn('STEP 2');
 
     await this.messageRepo.save(
       this.messageRepo.create({
@@ -83,8 +66,6 @@ export class TicketService {
       }),
     );
 
-    this.logger.warn('STEP 3');
-
     await this.eventRepo.save(
       this.eventRepo.create({
         ticketId: saved.id,
@@ -92,8 +73,6 @@ export class TicketService {
         actorId: userId,
       }),
     );
-
-    this.logger.warn('STEP 4');
 
     await Promise.all([
       this.userEventService.log({
@@ -111,10 +90,11 @@ export class TicketService {
         userId,
         userTier: (user as any)?.tier ?? 'free',
         totalPurchases: (user as any)?.totalPurchases ?? 0,
+      }, {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
       }),
     ]);
-    this.logger.warn('STEP 5');
-
     return saved;
   }
 
@@ -182,12 +162,18 @@ export class TicketService {
       }),
     );
 
-    if (ticket.status === TicketStatus.OPEN) {
+    if (
+      type === MessageType.USER &&
+      (ticket.status === TicketStatus.OPEN || ticket.status === TicketStatus.ESCALATED)
+    ) {
       await this.aiQueue.add('analyze-ticket', {
         ticketId,
         content,
         userId,
         isUpdate: true,
+      }, {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
       });
     }
 
@@ -382,10 +368,10 @@ export class TicketService {
         this.ticketRepo
           .createQueryBuilder('t')
           .select(
-            `AVG(EXTRACT(EPOCH FROM (t."resolvedAt" - t."createdAt")) / 3600)`,
+            'AVG(TIMESTAMPDIFF(SECOND, t.createdAt, t.resolvedAt) / 3600)',
             'avgHours',
           )
-          .where('t."resolvedAt" IS NOT NULL')
+          .where('t.resolvedAt IS NOT NULL')
           .getRawOne(),
       ]);
 
@@ -394,20 +380,13 @@ export class TicketService {
       inProgress,
       resolved,
       slaBreached,
-      avgResolutionHours: parseFloat(avgResolution?.avgHours ?? '0').toFixed(1),
+      avgResolutionHours:
+        avgResolution?.avgHours == null
+          ? null
+          : Number(avgResolution.avgHours).toFixed(1),
     };
   }
 
-  async getSEOInsights(): Promise<any> {
-    try {
-      const { data } = await firstValueFrom(
-        this.httpService.get(`${this.aiServiceUrl}/api/seo-insights`),
-      );
-      return data;
-    } catch {
-      return null;
-    }
-  }
 
   // داخل TicketService:
 

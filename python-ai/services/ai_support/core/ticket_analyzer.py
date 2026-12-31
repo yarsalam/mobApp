@@ -1,47 +1,8 @@
 import logging
-import os
 import re
-from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 logger = logging.getLogger(__name__)
-
-_CATEGORIES = {
-    "technical": ["باگ", "خطا", "کرش", "ارور", "لود", "نمایش"],
-    "billing": ["پرداخت", "شارژ", "اعتبار", "بوست", "vip", "خرید"],
-    "account": ["اکانت", "ورود", "رمز", "شماره", "تأیید"],
-    "feature_request": ["اضافه", "کاش", "ای کاش", "ویژگی", "بتونه"],
-    "report": ["گزارش", "مزاحمت", "بلاک", "اسپم"],
-}
-
-_URGENT_KW = ["کرش", "نمیره", "پول", "حذف", "فوری"]
-_HIGH_KW = ["خطا", "مشکل", "نمیشه"]
-
-_TEMPLATES = {
-    "technical": "ممنون از گزارش‌تون. تیم فنی در حال بررسی مشکل هست.",
-    "billing": "ممنون از پیام‌تون. همکاران بخش مالی به زودی رسیدگی می‌کنند.",
-    "account": "برای راهنمایی حساب کاربری، لطفاً اطلاعات بیشتری بدید.",
-    "feature_request": "از پیشنهادتون ممنونیم. این موضوع رو برای تیم محصول ارسال کردیم.",
-    "report": "گزارش شما ثبت شد. تیم امنیت در اسرع وقت بررسی می‌کنه.",
-}
-
-_BASE_RESOLUTION_HOURS = {
-    "technical": 4,
-    "billing": 2,
-    "account": 1,
-    "feature_request": 24,
-    "report": 3,
-    "other": 2,
-}
-
-_REVENUE_IMPACT = {
-    "billing": -0.8,
-    "technical": -0.3,
-    "account": -0.2,
-    "feature_request": 0.2,
-    "report": -0.1,
-    "other": -0.1,
-}
 
 _SENTIMENT_MODEL = None
 
@@ -88,25 +49,27 @@ class AISupportEngine:
     # ── public API ─────────────────────────────────────────────────────────────
 
     def analyze_ticket(self, ticket_data: Dict) -> Dict:
+        """Return model-independent signals; semantic classification is owned by Nest LLM."""
         content: str = ticket_data.get("content", "")
-        category = self._classify(content)
-        priority = self._priority(content, ticket_data)
         sentiment = self._sentiment(content)
         keywords = self._keywords(content)
 
         return {
-            "suggested_category": category,
-            "suggested_priority": priority,
-            "confidence_score": 0.85,
+            "suggested_category": None,
+            "suggested_priority": None,
+            "confidence_score": None,
+            "confidence_method": "llm_semantic_pending",
             "sentiment": sentiment,
             "keywords": keywords,
             "similar_tickets": [],
-            "estimated_resolution_hours": self._resolution_time(
-                category, priority, sentiment
-            ),
-            "auto_response": self._auto_response(category, sentiment),
-            "urgency_score": self._urgency(sentiment, priority, ticket_data),
-            "revenue_impact": _REVENUE_IMPACT.get(category, -0.1),
+            "estimated_resolution_hours": None,
+            "auto_response": None,
+            "reply_mode": "pending",
+            "reply_provider": None,
+            "reply_model_version": None,
+            "reply_reason": "awaiting_backend_llm",
+            "urgency_score": None,
+            "revenue_impact": None,
             "seo_signals": self._seo_signals(content, keywords),
         }
 
@@ -115,43 +78,7 @@ class AISupportEngine:
         self.learning_rate *= 0.99
         return {"status": "learned"}
 
-    def get_seo_insights(self, days: int = 30) -> Dict:
-        return {
-            "top_issues": [
-                {"issue": "مشکل پرداخت", "count": 45, "trend": "+12%"},
-                {"issue": "فراموشی رمز", "count": 32, "trend": "-5%"},
-                {"issue": "سرعت پایین", "count": 28, "trend": "+8%"},
-            ],
-            "user_sentiment_trend": {
-                "positive": "45%",
-                "neutral": "35%",
-                "negative": "20%",
-            },
-            "feature_requests": [
-                {"feature": "چت گروهی", "requests": 23},
-                {"feature": "فیلتر پیشرفته", "requests": 18},
-            ],
-        }
-
     # ── private helpers ────────────────────────────────────────────────────────
-
-    def _classify(self, content: str) -> str:
-        text = content.lower()
-        scores = {
-            cat: sum(1 for kw in kws if kw in text) for cat, kws in _CATEGORIES.items()
-        }
-        best = max(scores, key=scores.get)
-        return best if scores[best] > 0 else "other"
-
-    def _priority(self, content: str, ticket_data: Dict) -> str:
-        text = content.lower()
-        if any(kw in text for kw in _URGENT_KW):
-            return "urgent"
-        if any(kw in text for kw in _HIGH_KW):
-            return "high"
-        if ticket_data.get("userTier") == "vip":
-            return "high"
-        return "medium"
 
     def _sentiment(self, content: str) -> Dict:
         model = _get_sentiment_model()
@@ -178,6 +105,8 @@ class AISupportEngine:
                 return {
                     "label": mapped,
                     "score": round(res["score"], 3),
+                    "confidence": round(float(res["score"]), 3),
+                    "method": "transformer_model",
                     "emotions": self._detect_emotions(content),
                 }
             except Exception as exc:
@@ -190,17 +119,29 @@ class AISupportEngine:
         neg = ["بد", "خراب", "مشکل", "ناراضی", "کرش"]
         pos = ["عالی", "ممنون", "خوب", "راضی"]
         text = content.lower()
-        neg_count = sum(1 for w in neg if w in text)
-        pos_count = sum(1 for w in pos if w in text)
+        neg_count = sum(1 for word in neg if word in text)
+        pos_count = sum(1 for word in pos if word in text)
+
         if neg_count > pos_count:
             label, score = "negative", min(1.0, neg_count * 0.3)
         elif pos_count > neg_count:
             label, score = "positive", min(1.0, pos_count * 0.3)
-        else:
+        elif neg_count or pos_count:
             label, score = "neutral", 0.5
+        else:
+            return {
+                "label": None,
+                "score": None,
+                "confidence": None,
+                "method": None,
+                "emotions": [],
+            }
+
         return {
             "label": label,
             "score": score,
+            "confidence": 0.35,
+            "method": "keyword_rules",
             "emotions": AISupportEngine._detect_emotions(content),
         }
 
@@ -227,26 +168,16 @@ class AISupportEngine:
         return result[:10]
 
     @staticmethod
-    def _resolution_time(category: str, priority: str, sentiment: Dict) -> float:
-        priority_factor = {"urgent": 0.25, "high": 0.5, "medium": 0.8, "low": 1.0}.get(
-            priority, 1.0
-        )
-        sentiment_factor = 1.2 if sentiment.get("label") == "negative" else 1.0
-        base = _BASE_RESOLUTION_HOURS.get(category, 2)
-        return round(base * priority_factor * sentiment_factor, 1)
-
-    @staticmethod
-    def _auto_response(category: str, sentiment: Dict) -> str:
-        base = _TEMPLATES.get(category, "ممنون از پیام‌تون. در اسرع وقت پاسخگو هستیم.")
-        if sentiment.get("label") == "negative":
-            base = "بابت تجربه ناخوشایند عذرخواهی می‌کنیم. " + base
-        return base
-
-    @staticmethod
     def _urgency(sentiment: Dict, priority: str, ticket_data: Dict) -> float:
-        score = {"urgent": 40, "high": 30, "medium": 15, "low": 5}.get(priority, 0)
-        if sentiment.get("label") == "negative":
-            score += 20 * sentiment.get("score", 0)
+        score = {"urgent": 40, "high": 30, "medium": 15, "low": 5}.get(
+            priority, 0
+        )
+        sentiment_score = sentiment.get("score")
+        if (
+            sentiment.get("label") == "negative"
+            and isinstance(sentiment_score, (int, float))
+        ):
+            score += 20 * max(0.0, min(1.0, sentiment_score))
         if ticket_data.get("userTier") == "vip":
             score += 15
         if (ticket_data.get("totalPurchases") or 0) > 5:

@@ -25,6 +25,11 @@ export class SafetyTicketsController {
     return this.ticketService.findAll({ status, priority });
   }
 
+  @Get('stats')
+  getStats() {
+    return this.ticketService.getDashboardStats();
+  }
+
   @Get(':id')
   getDetail(@Param('id', ParseIntPipe) id: number) {
     return this.ticketService.getTicketDetail(id);

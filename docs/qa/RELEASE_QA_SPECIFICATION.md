@@ -2226,3 +2226,11 @@ This bounded closure records completed delivery work while preserving the explic
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+## Package 10 — AI ticket support requirements
+
+The support workflow must understand free-form ticket content through LLM-led semantic classification and must not silently substitute a static keyword category when semantic analysis is unavailable. The model returns a validated reporting category (`technical`, `billing`, `account`, `feature_request`, `report`, or `other`), priority, explicit `can_auto_reply` decision, and a grounded Persian reply. Previously unseen low-risk topics may receive a response only when the model explicitly permits it.
+
+Billing/payment/refund, reports/complaints, security-sensitive content, model-declared uncertainty, invalid structured output, insufficient evidence, and provider failures must fail closed to human support. The system must not invent account or payment state. A safe generated response is persisted in `support_tickets.aiSuggestions.autoResponse` together with provider/model/reason/source/confidence-method provenance. It is a suggestion only: the worker must not insert it into `ticket_messages`, set `firstResponseAt`, send it as a support message, or automatically resolve the ticket. Confidence provenance must distinguish semantic LLM decisions from safety-rule decisions and must not imply calibrated probability.
+
+Package 10 evidence: consolidated backend QA passes TypeScript build, 20 Jest tests, 6 Python unit tests, Git diff checks, and read-only live assertions for an isolated technical ticket (#9) and sensitive billing ticket (#11). Cloudflare Workers AI generated the technical suggestion; the billing request was escalated with no auto-response. Runtime-image build was skipped because Debian package mirrors were unreachable. Release acceptance remains PARTIAL pending Admin/Mobile integrated product-flow verification and successful runtime-image build/scan.

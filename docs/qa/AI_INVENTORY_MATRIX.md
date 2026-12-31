@@ -840,3 +840,11 @@ Package 8 delivery work is closed for the verified operational scope. Live evide
 ## Package 8 — final disposition (2026-12-28)
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
+
+## Package 10 — AI ticket support
+
+- Ticket understanding is LLM-led, not limited to keyword/category rules. Free-form requests are classified into the reporting taxonomy, including `other`; a reply is eligible only when the model explicitly permits a safe, grounded response.
+- Billing/payment/refund, reports/complaints, security-sensitive requests, uncertainty, invalid structured output, insufficient evidence, and provider failures escalate to human review. No fabricated category/reply fallback is used when semantic analysis is unavailable.
+- Safe replies are persisted in `support_tickets.aiSuggestions.autoResponse` with provider, model version, reason, source, and confidence-method provenance. The worker does not insert an AI/support message into `ticket_messages`, set `firstResponseAt`, or resolve the ticket.
+- Evidence: consolidated QA PASS (TypeScript, 20 Jest, 6 Python tests); isolated live technical scenario (#9) and sensitive billing scenario (#11) both PASS. Cloudflare Workers AI supplied the technical reply; billing was escalated without an auto-response.
+- Status: PARTIAL — backend and isolated live evidence pass; runtime image build was skipped due external package-mirror network failure, and Admin/Mobile full product-flow plus production verification remain open.
