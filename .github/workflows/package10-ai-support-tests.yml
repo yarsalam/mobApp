@@ -1,0 +1,46 @@
+name: Package10 AI support tests
+
+on:
+  pull_request:
+    paths:
+      - "src/ai-support/**"
+      - "src/ai-assistant/llm/openrouter-client.service.ts"
+      - "python-ai/services/ai_support/**"
+      - ".github/workflows/package10-ai-support-tests.yml"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  backend-and-python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Build backend
+        run: npm run build
+
+      - name: Run Package10 processor tests
+        run: npx jest ai-support/processors/ai-support.processor.spec.ts --runInBand --no-coverage
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run AI support unit tests
+        env:
+          PYTHONPATH: python-ai
+        run: python -m unittest discover -s python-ai/services/ai_support/tests -p 'test_*.py' -v
