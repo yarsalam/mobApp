@@ -85,7 +85,7 @@ export class SupportTicket {
     suggestedCategory: string | null;
     suggestedPriority: string | null;
     similarTickets: number[];
-    estimatedResolutionTime: number;
+    estimatedResolutionTime: number | null;
     autoResponse?: string | null;
     replyMode?: 'auto' | 'human';
     replyProvider?: string | null;
