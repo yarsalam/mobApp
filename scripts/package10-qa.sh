@@ -49,7 +49,13 @@ fi
 
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   run_step "GIT_WORKTREE_DIFF_CHECK" git diff --check
-  run_step "GIT_HEAD_COMMIT_CHECK" git show --check --oneline HEAD
+  if [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" ]]; then
+    QA_BRANCH_HEAD="$(git rev-parse HEAD^2)"
+  else
+    QA_BRANCH_HEAD="HEAD"
+  fi
+  run_step "GIT_QA_PATCH_PREVIOUS_COMMIT_CHECK" git show --check --oneline "${QA_BRANCH_HEAD}^"
+  run_step "GIT_QA_PATCH_HEAD_COMMIT_CHECK" git show --check --oneline "${QA_BRANCH_HEAD}"
 else
   echo "RESULT[GIT_CHECKS]=SKIP (not a Git worktree)"
 fi
