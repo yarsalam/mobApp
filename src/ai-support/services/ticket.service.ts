@@ -368,10 +368,10 @@ export class TicketService {
         this.ticketRepo
           .createQueryBuilder('t')
           .select(
-            `AVG(EXTRACT(EPOCH FROM (t."resolvedAt" - t."createdAt")) / 3600)`,
+            'AVG(TIMESTAMPDIFF(SECOND, t.createdAt, t.resolvedAt) / 3600)',
             'avgHours',
           )
-          .where('t."resolvedAt" IS NOT NULL')
+          .where('t.resolvedAt IS NOT NULL')
           .getRawOne(),
       ]);
 
