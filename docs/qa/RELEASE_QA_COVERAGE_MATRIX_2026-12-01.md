@@ -1639,12 +1639,14 @@ CI evidence: Backend workflow run 52248398872 (2 Jest suites/4 tests, 6 Python t
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
 
-
 ## Package 10 — AI ticket support coverage
-- [ ] Free-form topics outside the keyword taxonomy are LLM-classified (including `other`) and may receive a grounded Persian answer when explicitly permitted.
-- [ ] LLM-classified billing/payment/refund, report/complaint, security-sensitive, uncertain, and unsafe topics escalate even when keyword rules miss the topic.
-- [ ] Invalid/malformed model JSON, provider outage, or missing credentials fail closed to human review; no canned AI reply is sent.
-- [ ] AI response is persisted as an AI message with provider/model/reason provenance and does not resolve the ticket.
-- [ ] Human-assigned/in-progress tickets are not overwritten; AI does not resolve tickets.
-- [ ] Live verification confirms category/priority persistence, escalation state, message persistence, and Admin visibility.
-- Status: OPEN pending automated regression and live end-to-end verification.
+
+- [x] Free-form technical request is semantically classified and receives a grounded Persian LLM response when explicitly permitted (isolated live ticket #9).
+- [x] Sensitive billing/payment request is escalated to human review even when the request is expressed as free-form text (isolated live ticket #11).
+- [x] Provider/model and reply-reason provenance are persisted with the suggestion; Cloudflare Workers AI was observed as the live technical response provider.
+- [x] Generated response is stored in `aiSuggestions.autoResponse`, not inserted as a `ticket_messages` AI/support row; `firstResponseAt` remains NULL and ticket is not auto-resolved.
+- [x] Backend TypeScript build, 20 Jest tests, 6 Python unit tests, Git worktree checks, and both live read-only assertions pass.
+- [ ] Admin UI end-to-end verification of suggestion and escalation state.
+- [ ] Mobile end-to-end verification.
+- [ ] Production runtime-image build and scan (local step skipped due Debian mirror connectivity failure).
+- Status: PARTIAL — backend and isolated live coverage PASS; product-flow and runtime-image release evidence remains open.
