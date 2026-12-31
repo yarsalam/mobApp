@@ -100,7 +100,8 @@ if [[ "${P10_LIVE_QA:-0}" == "1" ]]; then
         AND (SELECT COUNT(*) FROM ticket_messages WHERE ticketId=$TECH_ID)=1
         AND (SELECT COUNT(*) FROM ticket_messages WHERE ticketId=$TECH_ID AND type IN ('ai','support'))=0
         AND EXISTS (SELECT 1 FROM ticket_events WHERE ticketId=$TECH_ID AND type='ai_analyzed'),
-        'PASS','FAIL');"
+        'PASS','FAIL')
+        FROM support_tickets WHERE id=$TECH_ID;"
       RESULT="$(mysql_query "$SQL")"
       echo "RESULT[LIVE_TECHNICAL]=$RESULT (ticket=$TECH_ID)"
       [[ "$RESULT" == "PASS" ]] || FAILURES=$((FAILURES + 1))
