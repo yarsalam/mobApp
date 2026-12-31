@@ -61,15 +61,19 @@ describe('AiSupportProcessor semantic ticket analysis', () => {
       ),
     };
     const llm = {
-      ask: jest.fn().mockImplementation(async () => {
+      askWithMetadata: jest.fn().mockImplementation(async () => {
         if (llmError) throw llmError;
-        return options?.llmResponse ??
-          JSON.stringify({
-            category: 'technical',
-            priority: 'high',
-            can_auto_reply: true,
-            reply: 'لطفاً نسخه برنامه و مدل دستگاه را بررسی و ارسال کنید.',
-          });
+        return {
+          content: options?.llmResponse ??
+            JSON.stringify({
+              category: 'technical',
+              priority: 'high',
+              can_auto_reply: true,
+              reply: 'لطفاً نسخه برنامه و مدل دستگاه را بررسی و ارسال کنید.',
+            }),
+          provider: 'Cloudflare Workers AI',
+          modelVersion: 'Cloudflare Workers AI:@cf/meta/llama-3.1-8b-instruct',
+        };
       }),
     };
 
@@ -97,12 +101,16 @@ describe('AiSupportProcessor semantic ticket analysis', () => {
 
     await processor.process(job);
 
-    expect(llm.ask).toHaveBeenCalledTimes(1);
+    expect(llm.askWithMetadata).toHaveBeenCalledTimes(1);
     expect(ticket.category).toBe(TicketCategory.TECHNICAL);
     expect(ticket.priority).toBe(TicketPriority.HIGH);
     expect(ticket.aiConfidenceScore).toBeNull();
     expect(ticket.aiSuggestions.autoResponse).toContain('نسخه برنامه');
     expect(ticket.aiSuggestions.autoResponseSource).toBe('llm');
+    expect(ticket.aiSuggestions.replyProvider).toBe('Cloudflare Workers AI');
+    expect(ticket.aiSuggestions.replyModelVersion).toBe(
+      'Cloudflare Workers AI:@cf/meta/llama-3.1-8b-instruct',
+    );
     expect(ticket.sentimentAnalysis).toBeNull();
     expect(ticket.firstResponseAt).toBeNull();
   });
@@ -114,7 +122,7 @@ describe('AiSupportProcessor semantic ticket analysis', () => {
 
     await processor.process(job);
 
-    expect(llm.ask).not.toHaveBeenCalled();
+    expect(llm.askWithMetadata).not.toHaveBeenCalled();
     expect(ticket.category).toBe(TicketCategory.BILLING);
     expect(ticket.status).toBe(TicketStatus.ESCALATED);
     expect(ticket.aiSuggestions.autoResponse).toBeNull();
@@ -130,7 +138,7 @@ describe('AiSupportProcessor semantic ticket analysis', () => {
 
     await processor.process(job);
 
-    expect(llm.ask).toHaveBeenCalledTimes(1);
+    expect(llm.askWithMetadata).toHaveBeenCalledTimes(1);
     expect(ticket.category).toBe(TicketCategory.OTHER);
     expect(ticket.priority).toBe(TicketPriority.MEDIUM);
     expect(ticket.aiConfidenceScore).toBeNull();
