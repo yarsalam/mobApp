@@ -1157,10 +1157,11 @@ The Package 8 implementation/delivery milestone is closed for the bounded scope 
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
 
-
 ## Package 10 — AI ticket support (2026-12-29)
-- Ticket understanding is LLM-led for free-form content, including topics absent from the keyword taxonomy; the model returns a validated reporting category (`technical`, `billing`, `account`, `feature_request`, `report`, or `other`), priority, safety decision, and Persian reply.
-- Previously unseen low-risk topics may receive a grounded answer when the model explicitly permits it; answer eligibility is not restricted to the fixed keyword categories.
-- Billing/payment/refund, reports/complaints, security-sensitive requests, model-declared uncertainty, invalid structured output, insufficient evidence, and provider failures escalate to human review.
-- AI replies are persisted as AI ticket messages; they do not close or resolve tickets and must not invent payment/refund/transaction/account state. Confidence provenance is LLM category plus rule-derived evidence, not calibrated probability.
-- Acceptance status: OPEN; automated regression and backend/mobile/admin live end-to-end checks remain pending.
+
+- Ticket understanding is LLM-led for free-form content. The validated output includes reporting category (`technical`, `billing`, `account`, `feature_request`, `report`, or `other`), priority, explicit reply-safety decision, and Persian response.
+- Billing/payment/refund, reports/complaints, security-sensitive requests, model-declared uncertainty, invalid structured output, insufficient evidence, and provider failures fail closed to human review. No static keyword classifier substitutes for unavailable semantic analysis.
+- A safe generated reply is stored in `support_tickets.aiSuggestions.autoResponse` with `replyProvider`, `replyModelVersion`, `autoResponseSource`, `replyReason`, and `confidenceMethod` provenance. It is not inserted as an AI/support row in `ticket_messages`; it does not set `firstResponseAt` or resolve the ticket.
+- Confidence provenance is explicit (`llm_semantic_v1` for semantic decisions and `safety_rules_v1` for safety escalations); it is not represented as a calibrated probability.
+- Evidence: consolidated local QA PASS (TypeScript build, 20 Jest tests, 6 Python unit tests, Git diff checks); isolated live technical ticket #9 received a Cloudflare Workers AI response, and isolated billing ticket #11 escalated to human review with no auto-response. Both live read-only assertions PASS.
+- Acceptance status: PARTIAL. Backend code and the two isolated live scenarios pass. Runtime-image build was skipped because the environment could not reach Debian package mirrors; full Admin/Mobile product-flow verification and production deployment evidence remain outstanding.
