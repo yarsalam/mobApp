@@ -525,8 +525,6 @@ services:
     container_name: ai_support
     ports:
       - "127.0.0.1:8016:8016"
-    env_file:
-      - .env
     environment:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
