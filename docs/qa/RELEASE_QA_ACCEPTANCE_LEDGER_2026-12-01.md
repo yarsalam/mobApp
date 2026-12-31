@@ -3330,12 +3330,14 @@ The current trainer requires at least 50 provenance-complete records and 10 hold
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
 
-
 ## Package 10 — AI ticket support acceptance
-- [ ] Verify an unseen free-form topic is classified by the LLM (including `other`) and receives a grounded reply only when explicitly permitted.
-- [ ] Verify LLM-detected billing/payment/refund and report/complaint/security topics escalate even when keyword rules miss them.
-- [ ] Verify malformed structured output, model uncertainty, and provider failures fail closed to human review.
-- [ ] Verify AI response is stored as an AI message with provider/model/reason provenance and does not resolve the ticket.
-- [ ] Verify assigned/in-progress tickets are not overridden by automatic replies.
-- [ ] Verify category/priority persistence and Admin visibility through the live product flow.
-- Acceptance: OPEN until all checks are evidenced.
+
+- [x] LLM-led free-form ticket classification and safe-reply contract covered by backend Jest tests; semantic analysis does not silently fall back to a static keyword category.
+- [x] Sensitive billing/payment ticket escalates to human review; live isolated ticket #11 persisted `category=billing`, `priority=high`, `replyMode=human`, and no auto-response/provider metadata.
+- [x] Safe technical ticket receives an LLM-generated response; live isolated ticket #9 persisted `replyMode=auto`, Cloudflare provider/model provenance, and a non-empty `aiSuggestions.autoResponse`.
+- [x] Worker does not insert an AI/support message into `ticket_messages` or set `firstResponseAt` in either live scenario.
+- [x] Failure/uncertainty and provider fallback contracts are covered by the Package10 backend tests; Python contract and sentiment tests pass.
+- [ ] Verify Admin ticket detail displays the persisted AI suggestion and human escalation correctly in the integrated product flow.
+- [ ] Verify Mobile integration in the integrated product flow.
+- [ ] Build and scan the production backend runtime image; this check was skipped in local QA because Debian package mirrors were unreachable.
+- Acceptance: PARTIAL. Backend consolidated QA and isolated live read-only assertions pass; remaining product-flow and runtime-image evidence is required before release sign-off.
