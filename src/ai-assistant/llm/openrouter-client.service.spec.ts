@@ -127,6 +127,45 @@ describe('OpenRouterClientService.askStrict', () => {
     }
   });
 
+  it('returns provider metadata while preserving ask prompt and fallback behavior', async () => {
+    const service = createService();
+    const first = {
+      name: 'Cloudflare Workers AI',
+      modelVersion: '@cf/meta/llama-3.1-8b-instruct',
+      available: () => true,
+      chat: jest.fn<(...args: any[]) => Promise<string>>()
+        .mockRejectedValue(new Error('unavailable')),
+      classify: async () => null,
+    };
+    const second = {
+      name: 'Groq',
+      modelVersion: 'llama-3.1-8b-instant',
+      available: () => true,
+      chat: jest.fn<(...args: any[]) => Promise<string>>()
+        .mockResolvedValue('{"category":"technical"}'),
+      classify: async () => null,
+    };
+    jest.spyOn(service as any, 'getProviders').mockReturnValue([first, second]);
+
+    await expect(service.askWithMetadata({
+      ...request,
+      systemPrompt: 'Ticket-specific semantic JSON prompt',
+      maxTokens: 400,
+    })).resolves.toEqual({
+      content: '{"category":"technical"}',
+      provider: 'Groq',
+      modelVersion: 'Groq:llama-3.1-8b-instant',
+    });
+
+    expect(first.chat).toHaveBeenCalledTimes(1);
+    expect(second.chat).toHaveBeenCalledTimes(1);
+    expect(second.chat.mock.calls[0][1]).toBe(400);
+    expect(second.chat.mock.calls[0][0][0]).toEqual({
+      role: 'system',
+      content: 'Ticket-specific semantic JSON prompt',
+    });
+  });
+
   it('falls through to the next provider in ask', async () => {
     const service = createService();
     const first = {

@@ -111,6 +111,17 @@ export class OpenRouterClientService {
   // ─── Public API ───────────────────────────────────────────────────────────
 
   async ask(req: LLMRequest): Promise<string> {
+    const result = await this.askWithMetadata(req);
+    return result.content;
+  }
+
+  /**
+   * Same prompt construction and provider fallback as ask(), while exposing
+   * which provider/model actually produced the successful response.
+   */
+  async askWithMetadata(
+    req: LLMRequest,
+  ): Promise<{ content: string; provider: string; modelVersion: string }> {
     const providers = this.getProviders();
     if (!providers.length) {
       this.logger.warn('No LLM provider configured for assistant response');
@@ -142,7 +153,12 @@ export class OpenRouterClientService {
 
     for (const provider of providers) {
       try {
-        return await provider.chat(messages, req.maxTokens ?? 300);
+        const content = await provider.chat(messages, req.maxTokens ?? 300);
+        return {
+          content,
+          provider: provider.name,
+          modelVersion: `${provider.name}:${provider.modelVersion}`,
+        };
       } catch (err) {
         const details = this.getSafeProviderErrorDetails(err);
         this.logger.error(

@@ -1,244 +1,172 @@
+import { of, throwError } from 'rxjs';
 import { AiSupportProcessor } from './ai-support.processor';
-import { throwError } from 'rxjs';
+import {
+  TicketCategory,
+  TicketPriority,
+  TicketStatus,
+} from '../entities/ticket.entity';
 
-describe('AiSupportProcessor AI reply lifecycle', () => {
-  it('posts a safe AI reply as a ticket message and records its provider', async () => {
-    const ticket = {
-      id: 12,
-      aiSuggestions: null,
-      sentimentAnalysis: null,
-      firstResponseAt: null,
-      slaDeadline: null,
-    };
-    const ticketRepo = {
-      findOne: jest.fn().mockResolvedValue(ticket),
-      save: jest.fn().mockImplementation(async (value) => value),
-      update: jest.fn(),
-    };
-    const eventRepo = {
-      create: jest.fn((value) => value),
-      save: jest.fn().mockResolvedValue({}),
-    };
-    const messageRepo = {
-      findOne: jest.fn().mockResolvedValue(null),
-      create: jest.fn((value) => value),
-      save: jest.fn().mockImplementation(async (value) => value),
-    };
-    const http = {};
-    const processor = new AiSupportProcessor(ticketRepo as any, eventRepo as any, messageRepo as any, http as any);
-    await (processor as any).applyAnalysis(12, {
-      suggested_category: 'technical',
-      suggested_priority: 'medium',
-      confidence_score: 0.6,
-      confidence_method: 'weighted_rule_evidence_v1',
-      auto_response: 'پاسخ پیشنهادی',
-      reply_mode: 'auto',
-      reply_provider: 'groq',
-      reply_model_version: 'llama-3.1-8b-instant',
-      reply_reason: 'low_risk_supported_topic',
-      sentiment: { label: 'neutral', score: 0.5, confidence: 0.35, method: 'keyword_heuristic' },
-    });
+describe('AiSupportProcessor semantic ticket analysis', () => {
+  const baseAnalysis = {
+    suggested_category: null,
+    suggested_priority: null,
+    confidence_score: null,
+    confidence_method: 'llm_semantic_pending',
+    sentiment: {
+      label: null,
+      score: null,
+      emotions: [],
+      method: null,
+    },
+    keywords: ['برنامه'],
+    estimated_resolution_hours: null,
+    urgency_score: null,
+  };
 
-    expect(ticketRepo.save).toHaveBeenCalledWith(expect.objectContaining({
-      aiSuggestions: expect.objectContaining({
-        autoResponse: 'پاسخ پیشنهادی',
-        replyMode: 'auto',
-        replyProvider: 'groq',
-      }),
-    }));
-    expect(messageRepo.save).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'ai',
-      content: 'پاسخ پیشنهادی',
-      isAIGenerated: true,
-    }));
-    expect(ticketRepo.update).not.toHaveBeenCalled();
-    expect(eventRepo.save).toHaveBeenCalled();
-  });
-  it('escalates tickets when AI requires a human', async () => {
-    const ticket = {
-      id: 13,
+  const createHarness = (options?: {
+    content?: string;
+    llmResponse?: string;
+    llmError?: Error;
+    httpError?: Error;
+  }) => {
+    const httpError = options?.httpError;
+    const llmError = options?.llmError;
+    const ticket: any = {
+      id: 101,
+      category: TicketCategory.OTHER,
+      priority: TicketPriority.MEDIUM,
+      status: TicketStatus.OPEN,
       assignedToId: null,
-      status: 'open',
+      firstResponseAt: null,
+      aiConfidenceScore: null,
       aiSuggestions: null,
       sentimentAnalysis: null,
-      firstResponseAt: null,
+      keywords: [],
       slaDeadline: null,
     };
+
     const ticketRepo = {
       findOne: jest.fn().mockResolvedValue(ticket),
       save: jest.fn().mockImplementation(async (value) => value),
     };
     const eventRepo = {
-      create: jest.fn((value) => value),
+      create: jest.fn().mockImplementation((value) => value),
       save: jest.fn().mockResolvedValue({}),
     };
-    const messageRepo = {
-      findOne: jest.fn().mockResolvedValue(null),
-      create: jest.fn((value) => value),
-      save: jest.fn().mockImplementation(async (value) => value),
-    };
-    const processor = new AiSupportProcessor(
-      ticketRepo as any, eventRepo as any, messageRepo as any, {} as any,
-    );
-
-    await (processor as any).applyAnalysis(13, {
-      suggested_category: 'billing',
-      suggested_priority: 'high',
-      confidence_score: 0.7,
-      confidence_method: 'weighted_rule_evidence_v1',
-      auto_response: null,
-      reply_mode: 'human',
-      reply_reason: 'sensitive_or_human_review',
-      sentiment: { label: 'negative', score: 0.8, confidence: 0.35, method: 'keyword_heuristic' },
-    });
-
-    expect(ticketRepo.save).toHaveBeenCalledWith(expect.objectContaining({
-      status: 'escalated',
-      aiSuggestions: expect.objectContaining({ replyMode: 'human' }),
-    }));
-    expect(messageRepo.save).not.toHaveBeenCalled();
-    expect(eventRepo.save).toHaveBeenCalled();
-  });
-
-  it('rethrows Python API failures so BullMQ can retry the job', async () => {
     const http = {
       post: jest.fn().mockReturnValue(
-        throwError(() => new Error('python unavailable')),
+        httpError
+          ? throwError(() => httpError)
+          : of({ data: { analysis: baseAnalysis } }),
       ),
     };
+    const llm = {
+      askWithMetadata: jest.fn().mockImplementation(async () => {
+        if (llmError) throw llmError;
+        return {
+          content: options?.llmResponse ??
+            JSON.stringify({
+              category: 'technical',
+              priority: 'high',
+              can_auto_reply: true,
+              reply: 'لطفاً نسخه برنامه و مدل دستگاه را بررسی و ارسال کنید.',
+            }),
+          provider: 'Cloudflare Workers AI',
+          modelVersion: 'Cloudflare Workers AI:@cf/meta/llama-3.1-8b-instruct',
+        };
+      }),
+    };
+
     const processor = new AiSupportProcessor(
-      {} as any, {} as any, {} as any, http as any,
+      ticketRepo as any,
+      eventRepo as any,
+      http as any,
+      llm as any,
     );
 
-    await expect((processor as any).analyzeTicket({
-      data: { ticketId: 14, content: 'مشکل ورود', userId: 2 },
-    })).rejects.toThrow('python unavailable');
-    expect(http.post).toHaveBeenCalledWith(
-      expect.stringContaining('/api/analyze'),
-      expect.objectContaining({ ticketId: 14, userId: 2 }),
+    const job: any = {
+      name: 'analyze-ticket',
+      data: {
+        ticketId: 101,
+        content: options?.content ?? 'برنامه هنگام باز شدن بسته می‌شود',
+        userId: 7,
+      },
+    };
+
+    return { processor, ticket, ticketRepo, eventRepo, http, llm, job };
+  };
+
+  it('uses semantic LLM output instead of Python keyword categories', async () => {
+    const { processor, ticket, llm, job } = createHarness();
+
+    await processor.process(job);
+
+    expect(llm.askWithMetadata).toHaveBeenCalledTimes(1);
+    expect(ticket.category).toBe(TicketCategory.TECHNICAL);
+    expect(ticket.priority).toBe(TicketPriority.HIGH);
+    expect(ticket.aiConfidenceScore).toBeNull();
+    expect(ticket.aiSuggestions.autoResponse).toContain('نسخه برنامه');
+    expect(ticket.aiSuggestions.autoResponseSource).toBe('llm');
+    expect(ticket.aiSuggestions.replyProvider).toBe('Cloudflare Workers AI');
+    expect(ticket.aiSuggestions.replyModelVersion).toBe(
+      'Cloudflare Workers AI:@cf/meta/llama-3.1-8b-instruct',
     );
+    expect(ticket.sentimentAnalysis).toBeNull();
+    expect(ticket.firstResponseAt).toBeNull();
   });
 
-  it('does not save the same latest AI response twice', async () => {
-    const ticket = {
-      id: 15,
-      aiSuggestions: null,
-      sentimentAnalysis: null,
-      slaDeadline: null,
-    };
-    const ticketRepo = {
-      findOne: jest.fn().mockResolvedValue(ticket),
-      save: jest.fn().mockImplementation(async (value) => value),
-    };
-    const eventRepo = {
-      create: jest.fn((value) => value),
-      save: jest.fn().mockResolvedValue({}),
-    };
-    const messageRepo = {
-      findOne: jest.fn().mockResolvedValue({ content: 'پاسخ یکسان' }),
-      create: jest.fn((value) => value),
-      save: jest.fn(),
-    };
-    const processor = new AiSupportProcessor(
-      ticketRepo as any, eventRepo as any, messageRepo as any, {} as any,
-    );
-
-    await (processor as any).applyAnalysis(15, {
-      suggested_category: 'other',
-      suggested_priority: 'medium',
-      auto_response: 'پاسخ یکسان',
-      reply_mode: 'auto',
-      reply_provider: 'cloudflare',
+  it('routes sensitive billing tickets to a human without calling the LLM', async () => {
+    const { processor, ticket, llm, job } = createHarness({
+      content: 'پول از حساب بانکی من کسر شده است',
     });
 
-    expect(messageRepo.save).not.toHaveBeenCalled();
-    expect(eventRepo.create).toHaveBeenCalledTimes(1);
+    await processor.process(job);
+
+    expect(llm.askWithMetadata).not.toHaveBeenCalled();
+    expect(ticket.category).toBe(TicketCategory.BILLING);
+    expect(ticket.status).toBe(TicketStatus.ESCALATED);
+    expect(ticket.aiSuggestions.autoResponse).toBeNull();
+    expect(ticket.aiSuggestions.replyReason).toBe(
+      'sensitive_or_human_review',
+    );
   });
 
-  it('does not escalate or overwrite the status of an assigned ticket', async () => {
-    const ticket = {
-      id: 16,
-      assignedToId: 77,
-      status: 'in_progress',
-      aiSuggestions: null,
-      sentimentAnalysis: null,
-      slaDeadline: null,
-    };
-    const ticketRepo = {
-      findOne: jest.fn().mockResolvedValue(ticket),
-      save: jest.fn().mockImplementation(async (value) => value),
-    };
-    const eventRepo = {
-      create: jest.fn((value) => value),
-      save: jest.fn().mockResolvedValue({}),
-    };
-    const messageRepo = {
-      findOne: jest.fn().mockResolvedValue(null),
-      create: jest.fn((value) => value),
-      save: jest.fn(),
-    };
-    const processor = new AiSupportProcessor(
-      ticketRepo as any, eventRepo as any, messageRepo as any, {} as any,
-    );
-
-    await (processor as any).applyAnalysis(16, {
-      suggested_category: 'billing',
-      suggested_priority: 'high',
-      auto_response: null,
-      reply_mode: 'human',
-      reply_reason: 'model_escalation_required',
+  it('does not fabricate classification or reply when LLM is unavailable', async () => {
+    const { processor, ticket, llm, job } = createHarness({
+      llmError: new Error('provider unavailable'),
     });
 
-    expect(ticketRepo.save).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'in_progress', assignedToId: 77 }),
-    );
-    expect(messageRepo.save).not.toHaveBeenCalled();
+    await processor.process(job);
+
+    expect(llm.askWithMetadata).toHaveBeenCalledTimes(1);
+    expect(ticket.category).toBe(TicketCategory.OTHER);
+    expect(ticket.priority).toBe(TicketPriority.MEDIUM);
+    expect(ticket.aiConfidenceScore).toBeNull();
+    expect(ticket.aiSuggestions.suggestedCategory).toBeNull();
+    expect(ticket.aiSuggestions.suggestedPriority).toBeNull();
+    expect(ticket.aiSuggestions.autoResponse).toBeNull();
+    expect(ticket.aiSuggestions.confidenceMethod).toBe('llm_unavailable');
+    expect(ticket.status).toBe(TicketStatus.ESCALATED);
   });
 
-  it('does not post an automatic AI reply over an assigned ticket', async () => {
-    const ticket = {
-      id: 17,
-      assignedToId: 77,
-      status: 'in_progress',
-      aiSuggestions: null,
-      sentimentAnalysis: null,
-      slaDeadline: null,
-    };
-    const ticketRepo = {
-      findOne: jest.fn().mockResolvedValue(ticket),
-      save: jest.fn().mockImplementation(async (value) => value),
-    };
-    const eventRepo = {
-      create: jest.fn((value) => value),
-      save: jest.fn().mockResolvedValue({}),
-    };
-    const messageRepo = {
-      findOne: jest.fn().mockResolvedValue(null),
-      create: jest.fn((value) => value),
-      save: jest.fn(),
-    };
-    const processor = new AiSupportProcessor(
-      ticketRepo as any, eventRepo as any, messageRepo as any, {} as any,
-    );
+  it('stores the generated suggestion without posting an AI message or setting firstResponseAt', async () => {
+    const { processor, ticket, ticketRepo, job } = createHarness();
 
-    await (processor as any).applyAnalysis(17, {
-      suggested_category: 'technical',
-      suggested_priority: 'medium',
-      auto_response: 'پاسخ خودکار',
-      reply_mode: 'auto',
-      reply_provider: 'cloudflare',
+    await processor.process(job);
+
+    expect(ticketRepo.save).toHaveBeenCalledTimes(1);
+    expect(ticket.firstResponseAt).toBeNull();
+    expect(ticket.aiSuggestions.autoResponseGenerated).toBe(true);
+  });
+
+  it('rethrows Python analysis errors so BullMQ can retry', async () => {
+    const { processor, http, job } = createHarness({
+      httpError: new Error('AI analysis endpoint unavailable'),
     });
 
-    expect(ticketRepo.save).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'in_progress', assignedToId: 77 }),
+    await expect(processor.process(job)).rejects.toThrow(
+      'AI analysis endpoint unavailable',
     );
-    expect(messageRepo.save).not.toHaveBeenCalled();
-    expect(eventRepo.save).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'ai_analyzed' }),
-    );
-    expect(eventRepo.save).not.toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'ai_replied' }),
-    );
+    expect(http.post).toHaveBeenCalledTimes(1);
   });
-
 });
