@@ -3345,9 +3345,13 @@ The current trainer requires at least 50 provenance-complete records and 10 hold
 - **Tests added:** evidence-sensitive confidence, bounded confidence, and transformer confidence propagation.
 - **Not verified:** real model availability/calibration, live provider behavior, Admin ticket analytics, and deployed behavior.
 
-### Package 11 — Revenue/Monetization
-- **Preserved:** existing RevenueScorer separation and tests that prevent LTV/purchase/trust values from changing compatibility ranking. No duplicate scoring implementation was introduced.
-- **Open:** refund/chargeback reconciliation, acquisition-source missingness, actual purchase cohort reconciliation, and experiment runtime evidence. No PASS status is claimed.
+### Package 11 — Revenue/Monetization (bounded implementation follow-up — 2027-01-01)
+- **Preserved:** the existing RevenueScorer separation and regression tests that prevent LTV/purchase/trust values from changing compatibility ranking. No duplicate scoring implementation or compatibility change was introduced.
+- **Changed:** the Admin `product/experiments/run-ab` endpoint now validates the user and distinct variants, loads that user's feature snapshot through `FeatureService`, rejects missing/non-finite features, sends the populated feature set to `ai_monetization`, and returns an explicit unavailable error when feature/provider calls fail. It no longer sends an empty feature object or converts provider failure to a successful null result.
+- **Tests authored:** `experiments.controller.spec.ts` covers populated feature forwarding, invalid variants, unknown users, missing features, feature-store failure and provider failure. `revenue-attribution.service.spec.ts` covers unknown acquisition source, paid-only attribution and currency separation. `revenue-analytics.service.spec.ts` now covers cohort revenue sourced only from fulfilled commercial purchase events, not deposits or wallet debits.
+- **Verified source contract:** missing acquisition source already resolves to `unknown`; LTV attribution counts only `paid` records and keeps each currency separate; cohort reporting joins successful commercial `PURCHASE` events after signup and applies maturity censoring.
+- **Still blocked:** `PaymentStatus` has no refund/chargeback states or linked adjustment ledger, so net revenue cannot be reconciled from current source data. The AI Revenue model still lacks a product training callsite and a configured persistent model volume; several model features remain unavailable. The separate Growth Monetization demo UI still has hardcoded sample inputs and must not be treated as runtime evidence.
+- **Evidence boundary:** tests are authored but have not yet been executed in this environment. Package 11 remains PARTIAL; no PASS or net-revenue claim is made.
 
 ### Package 12 — AI Ops/Configuration
 - **Changed:** default health registry URLs for AEO Tracker, Backlink Quality, and AI Support now match the current Compose service names/internal ports.
