@@ -20,6 +20,7 @@ import { FeatureService } from 'src/user-metrics/feature.service';
 @Controller('admin-api/product/experiments')
 @UseGuards(AdminApiGuard)
 export class ExperimentsController {
+  private readonly supportedVariants = new Set(['vip', 'boost', 'credit', 'profile']);
   private readonly logger = new Logger(ExperimentsController.name);
   private readonly aiMonUrl: string;
 
@@ -46,9 +47,11 @@ export class ExperimentsController {
       !body.variantA.trim() ||
       typeof body.variantB !== 'string' ||
       !body.variantB.trim() ||
-      body.variantA.trim() === body.variantB.trim()
+      body.variantA.trim() === body.variantB.trim() ||
+      !this.supportedVariants.has(body.variantA.trim()) ||
+      !this.supportedVariants.has(body.variantB.trim())
     ) {
-      throw new BadRequestException('A valid user and two distinct variants are required');
+      throw new BadRequestException('A valid user and two supported, distinct variants are required');
     }
 
     const user = await this.userRepo.findOne({ where: { id: body.userId } });
