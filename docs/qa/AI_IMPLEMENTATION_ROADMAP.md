@@ -1164,7 +1164,7 @@ Bounded implementation work has been added on the feature branches for Backend, 
 
 - Package 9: Forecast provenance/error handling, persisted AEO history/Admin view, no automatic generic AEO calls, and truthful recommender/backlink availability. AI-012 and AI-015 remain open for source/integration reasons.
 - Package 10: Safe AI replies are stored as visible AI ticket messages with an AI_REPLIED event; cases requiring human review are escalated to an operator. Confidence/sentiment method metadata and existing aggregate ticket analytics are retained.
-- Package 11: Unknown attribution source is preserved; unsupported CAC/payback remain null. Refund/chargeback reconciliation is blocked by the current payment contract.
+- Package 11: Unknown attribution source is preserved; unsupported CAC/payback remain null; fulfilled-purchase cohort logic is covered by a focused regression test; Admin product experiments now loads real user features and surfaces dependency failure. Refund/chargeback reconciliation remains blocked by the current Payment contract; LTV training provenance/persistence and the separate hardcoded Growth Monetization demo remain open.
 - Package 12: Health endpoint URL corrections from earlier changes remain; full AI Ops configuration and lifecycle controls remain open.
 - Package 13: Privacy-suppressed aggregate audience metrics and Admin display added; detailed profile-step funnel and sequential behavior funnel are not available from current events.
 - Package 14: AI-022 public reason contract, AI-023 consent-gated self-profile analysis, AI-027 optional non-sensitive guidance, with existing AI-024/025/026/028 consumers retained.
