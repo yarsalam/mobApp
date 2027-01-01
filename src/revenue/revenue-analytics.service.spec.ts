@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { RevenueAnalyticsService } from './revenue-analytics.service';
+import { EventType } from '../user-event/type/event-type.enum';
 
 describe('RevenueAnalyticsService forecast accuracy', () => {
   const createService = () =>
@@ -225,5 +226,56 @@ describe('RevenueAnalyticsService historical gender attribution', () => {
     expect(result.fulfilledPurchaseLegacyGenderFallbackCount).toBe(1);
     expect(result.fulfilledPurchaseSnapshotCoveragePercent).toBe(50);
     expect(result.walletDebitGenderBasis).toContain('current user profile');
+  });
+});
+
+
+describe('RevenueAnalyticsService fulfilled purchase cohorts', () => {
+  it('reconciles cohort revenue from fulfilled commercial purchase events only', async () => {
+    const builder: any = {};
+    for (const method of ['leftJoin', 'select', 'addSelect', 'where', 'groupBy', 'orderBy']) {
+      builder[method] = jest.fn(() => builder);
+    }
+    builder.getRawMany = jest.fn(async () => [
+      {
+        cohort: '2020-01',
+        users: '10',
+        revenue30d: '100000',
+        revenue60d: '150000',
+        revenue90d: '175000',
+        revenue180d: '200000',
+      },
+    ]);
+    const users: any = {
+      createQueryBuilder: jest.fn(() => builder),
+    };
+    const service = new RevenueAnalyticsService(
+      {} as any,
+      users,
+      {} as any,
+      {} as any,
+    );
+
+    const result = await service.cohort('IRT', 12);
+    const join = builder.leftJoin.mock.calls[0];
+
+    expect(join[0]).toBe('u.userEvents');
+    expect(join[1]).toBe('e');
+    expect(join[2]).toContain('e.type = :eventType');
+    expect(join[2]).toContain("isCommercialPurchase");
+    expect(join[2]).toContain("currency");
+    expect(join[2]).toContain('e.createdAt >= u.createdAt');
+    expect(join[3]).toEqual({ eventType: EventType.PURCHASE });
+    expect(join[2]).not.toContain('CREDITS_SPENT');
+    expect(join[2]).not.toContain('payments');
+    expect(result.source).toContain('successfully fulfilled commercial purchase events');
+    expect(result.cohorts[0]).toMatchObject({
+      cohort: '2020-01',
+      users: 10,
+      revenue30d: 100000,
+      revenue60d: 150000,
+      revenue90d: 175000,
+      revenue180d: 200000,
+    });
   });
 });

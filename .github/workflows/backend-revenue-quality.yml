@@ -94,6 +94,8 @@ jobs:
         run: >-
           npm test -- --runInBand
           revenue-analytics.service.spec.ts
+          revenue-attribution.service.spec.ts
+          admin-api/controllers/product/experiments.controller.spec.ts
           personality.service.spec.ts
           app.controller.spec.ts
           payments.service.spec.ts
