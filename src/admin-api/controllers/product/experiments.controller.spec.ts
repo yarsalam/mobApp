@@ -70,11 +70,15 @@ describe('ExperimentsController — populated and fail-visible experiment contra
     );
   });
 
-  it('rejects invalid or duplicate variants before loading features', async () => {
+  it('rejects unsupported or duplicate variants before loading features', async () => {
     const h = createController();
 
     await expect(
       h.controller.runAB({ userId: 42, variantA: 'vip', variantB: 'vip' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    await expect(
+      h.controller.runAB({ userId: 42, variantA: 'off1', variantB: 'off2' }),
     ).rejects.toBeInstanceOf(BadRequestException);
 
     expect(h.featureService.getUserFeatures).not.toHaveBeenCalled();
