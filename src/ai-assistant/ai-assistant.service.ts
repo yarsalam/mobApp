@@ -77,7 +77,8 @@ export class AiAssistantService {
       guidanceMessage: string;
       planActions: string[];
     } | null = null;
-    let generatedModelVersion = 'assistant-advice-baseline-v1';
+    let outputId: string | null = null;
+    let modelVersion: string | null = null;
 
     const prompt = [
       'برای کاربر یارسلام یک مشاوره واقعاً شخصی‌سازی‌شده و کاربردی بنویس.',
@@ -108,16 +109,8 @@ export class AiAssistantService {
       'زمینه معتبر کاربر در پیام سیستم ارائه شده است.',
     ].join('\n');
 
-    try {
-      const modelResponse = await this.openRouter.askStrictWithMetadata({
-        userMessage: prompt,
-        contextString: this.userContextService.toPromptString(context),
-        maxTokens: 900,
-      });
-      const raw = modelResponse.content;
-      generatedModelVersion = modelResponse.modelVersion;
-
-      const normalized = raw
+    const parseAndValidateAdvice = (content: string) => {
+      const normalized = content
         .trim()
         .replace(/^```(?:json)?\s*/i, '')
         .replace(/\s*```$/, '');
@@ -141,6 +134,7 @@ export class AiAssistantService {
         if (parsed.problems.length !== topProblems.length) {
           validationErrors.push('problems_count_mismatch');
         }
+
         if (
           !parsed.problems.every(
             (item) =>
@@ -163,6 +157,7 @@ export class AiAssistantService {
             `plan_actions_count_mismatch_expected_${plan.steps.length}_received_${parsed.planActions.length}`,
           );
         }
+
         if (!parsed.planActions.every(validText)) {
           validationErrors.push('invalid_plan_action_text');
         }
@@ -174,11 +169,91 @@ export class AiAssistantService {
         );
       }
 
-      const validated = parsed as {
+      return parsed as {
         problems: Array<{ description: string; impact: string }>;
         guidanceMessage: string;
         planActions: string[];
       };
+    };
+
+    try {
+      const adviceSchema = {
+        type: 'json_schema' as const,
+        json_schema: {
+          name: 'yarsalam_personalized_advice',
+          strict: true,
+          schema: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['problems', 'guidanceMessage', 'planActions'],
+            properties: {
+              problems: {
+                type: 'array',
+                minItems: topProblems.length,
+                maxItems: topProblems.length,
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['description', 'impact'],
+                  properties: {
+                    description: {
+                      type: 'string',
+                      minLength: 1,
+                      maxLength: 250,
+                    },
+                    impact: {
+                      type: 'string',
+                      minLength: 1,
+                      maxLength: 250,
+                    },
+                  },
+                },
+              },
+              guidanceMessage: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 250,
+              },
+              planActions: {
+                type: 'array',
+                minItems: plan.steps.length,
+                maxItems: plan.steps.length,
+                items: {
+                  type: 'string',
+                  minLength: 1,
+                  maxLength: 250,
+                },
+              },
+            },
+          },
+        },
+      };
+
+      const outputTokenBudget = Math.min(
+        1800,
+        Math.max(
+          900,
+          300 + topProblems.length * 150 + plan.steps.length * 120,
+        ),
+      );
+
+      const modelResult = await this.openRouter.askStrictWithMetadata({
+        userMessage: prompt,
+        contextString: this.userContextService.toPromptString(context),
+        maxTokens: outputTokenBudget,
+        responseFormat: adviceSchema,
+        validateResponse: (content) => {
+          parseAndValidateAdvice(content);
+        },
+      });
+
+      const validated = parseAndValidateAdvice(modelResult.content);
+
+      const candidateModelVersion = modelResult.modelVersion;
+
+      if (candidateModelVersion.length > 100) {
+        throw new Error('Model provenance exceeds the database limit');
+      }
 
       generatedAdvice = {
         problems: validated.problems.map((item) => ({
@@ -188,6 +263,8 @@ export class AiAssistantService {
         guidanceMessage: validated.guidanceMessage.trim(),
         planActions: validated.planActions.map((item) => item.trim()),
       };
+      outputId = randomUUID();
+      modelVersion = candidateModelVersion;
     } catch (error) {
       this.logger.warn(
         `Personalized advice generation unavailable for user ${userId}: ${
@@ -227,12 +304,11 @@ export class AiAssistantService {
 
     return {
       userId,
-      outputId: randomUUID(),
-      modelVersion: generatedAdvice
-        ? generatedModelVersion
-        : 'assistant-advice-baseline-v1',
       timestamp: new Date().toISOString(),
       generationStatus: generatedAdvice ? 'personalized' : 'unavailable',
+      ...(generatedAdvice && outputId && modelVersion
+        ? { outputId, modelVersion }
+        : {}),
       summary: {
         problemsCount: problems.length,
         hasCriticalProblem: problems.some((p) => p.severity === 'critical'),

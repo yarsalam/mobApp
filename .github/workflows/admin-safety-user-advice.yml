@@ -1,4 +1,4 @@
-name: Backend Safety, Package 7 and Package 10 Contracts
+name: Backend Safety and Package 7 Contracts
 
 on:
   pull_request:
@@ -8,8 +8,6 @@ on:
       - "src/admin-api/controllers/verification/**"
       - "src/admin-api/services/admin-image-moderation.service.*"
       - "src/ai-image/**"
-      - "src/ai-support/**"
-      - "python-ai/services/ai_support/**"
       - "src/verification/**"
       - "src/user_images/**"
       - "src/user-event/**"
@@ -28,7 +26,6 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/admin-safety-user-advice.yml"
-      - ".github/workflows/backend-safety-contracts.yml"
 
 permissions:
   contents: read
@@ -43,9 +40,6 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
       - name: Install locked backend dependencies
         run: npm ci
       - name: Run Backend safety, image and verification contracts
@@ -55,7 +49,6 @@ jobs:
           suggestion/retrieval/vector-search.service.spec.ts
           ai-image/ai-image.service.spec.ts
           ai-image/ai-image.processor.spec.ts
-          ai-support/processors/ai-support.processor.spec.ts
           verification/verification.controller.spec.ts
           verification/verification.service.spec.ts
           user_images/user-image-visibility.c.spec.ts
@@ -69,10 +62,5 @@ jobs:
           admin-api/controllers/safety/admin-image-moderation.controller.spec.ts
           admin-api/services/admin-image-moderation.service.spec.ts
           admin-api/controllers/verification/admin-api-verification.controller.spec.ts
-      - name: Run Package 10 Python AI support contracts
-        working-directory: python-ai/services/ai_support
-        run: |
-          env PYTHONPATH=../.. python tests/test_ticket_classifier_contract.py
-          env PYTHONPATH=../.. python tests/test_ticket_sentiment.py
       - name: Build NestJS backend
         run: npm run build

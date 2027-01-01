@@ -143,7 +143,7 @@ QA باید عملکرد واقعی مسیرهای محصول را بررسی ک
 - AI-023 شامل تحلیل خوداظهاری و زیرقابلیت اختیاری Profile Rewriter است؛ Profile Completeness جریان مستقل AI-027 است.
 - AI-028 یک قابلیت Message Rewrite با دو محل مصرف (نگارش عادی و اصلاح محترمانه در Moderation) است؛ دو مسیر مصرف تست مستقل دارند، نه دو سرویس موازی.
 - Training Pipeline زیرقابلیت AI-007 است و دوباره‌شماری نمی‌شود.
-- AI-029، AI-030 و AI-031 به‌ترتیب Ticket Reply، Confidence/Provenance و Ticket Analytics هستند.
+- AI-029، AI-030 و AI-031 به‌ترتیب Ticket Reply، Confidence/Provenance و Ticket Analytics هستند. پاسخ AI در حالت امن مستقیماً به‌صورت پیام قابل مشاهده در تیکت ثبت می‌شود؛ موارد نیازمند بررسی انسانی به اپراتور ارجاع می‌شوند و تأیید اپراتور پیش‌شرط پاسخ امن نیست.
 - Audience Intelligence با شناسه‌های AUD-001..AUD-005 ثبت می‌شود؛ همه خروجی‌ها باید تجمیعی/ناشناس، دارای حداقل اندازه گروه و فاقد تحلیل پنهانی محتوای پیام خصوصی باشند.
 - شناسه‌های افزوده AI-022..AI-036 شامل ۱۳ مورد OPEN و دو مورد PARTIAL (AI-025 و AI-035) هستند؛ AUD-001..AUD-005 همگی OPEN هستند. وضعیت‌ها باید با Coverage Matrix همسان بمانند. ثبت Inventory به‌تنهایی تست یا PASS جدید ایجاد نمی‌کند.
 
@@ -2227,10 +2227,20 @@ This bounded closure records completed delivery work while preserving the explic
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
 
-## Package 10 — AI ticket support requirements
 
-The support workflow must understand free-form ticket content through LLM-led semantic classification and must not silently substitute a static keyword category when semantic analysis is unavailable. The model returns a validated reporting category (`technical`, `billing`, `account`, `feature_request`, `report`, or `other`), priority, explicit `can_auto_reply` decision, and a grounded Persian reply. Previously unseen low-risk topics may receive a response only when the model explicitly permits it.
+## Package 9–15 implementation note — 2026-12-29
 
-Billing/payment/refund, reports/complaints, security-sensitive content, model-declared uncertainty, invalid structured output, insufficient evidence, and provider failures must fail closed to human support. The system must not invent account or payment state. A safe generated response is persisted in `support_tickets.aiSuggestions.autoResponse` together with provider/model/reason/source/confidence-method provenance. It is a suggestion only: the worker must not insert it into `ticket_messages`, set `firstResponseAt`, send it as a support message, or automatically resolve the ticket. Confidence provenance must distinguish semantic LLM decisions from safety-rule decisions and must not imply calibrated probability.
+The implementation branch contains bounded changes aligned to the existing acceptance criteria. These changes do not alter the acceptance standard: a feature is not accepted solely because a route, service, UI element, or unit test exists.
 
-Package 10 evidence: consolidated backend QA passes TypeScript build, 20 Jest tests, 6 Python unit tests, Git diff checks, and read-only live assertions for an isolated technical ticket (#9) and sensitive billing ticket (#11). Cloudflare Workers AI generated the technical suggestion; the billing request was escalated with no auto-response. Runtime-image build was skipped because Debian package mirrors were unreachable. Release acceptance remains PARTIAL pending Admin/Mobile integrated product-flow verification and successful runtime-image build/scan.
+Acceptance still requires local automated tests, NestJS/Python contract checks, persistence and failure-path checks, Admin/mobile consumer verification, and live evidence where required. No test result or package PASS status is inferred from source changes alone.
+
+Known evidence limitations are recorded in the acceptance ledger: AI-012 has no verified training data/trigger; AI-015 has no verified backlink graph; payment data cannot reconcile refunds/chargebacks; audience data lacks profile-step events and sequential funnel instrumentation; AI Ops configuration/lifecycle remains incomplete.
+
+
+## Additional source-integrity rule — 2026-12-29
+
+For SEO and revenue acceptance, missing provider credentials, missing source data, and invalid responses must remain unavailable/null or explicit errors. They must not be replaced with mock records, zero-valued placeholder fields, fixed growth assumptions, or cross-currency totals. The 2026-12-29 implementation removes such fallbacks from the current SEO provider, technical, campaign, competitor, and legacy dashboard paths.
+
+## Package 9 execution reference — 2026-12-29
+
+Package 9 is limited to AI-011, AI-012, AI-013, and AI-015. Its detailed test prerequisites, assertions, source/provenance requirements, failure-state expectations, and evidence gates are tracked in `docs/qa/PACKAGE_9_EXECUTION_PLAN_2026-12-29.md`. The package remains IN PROGRESS until each applicable criterion has verified evidence; CI, health, or source presence alone is not acceptance.

@@ -46,9 +46,9 @@ jobs:
           file: ./Dockerfile
           load: true
           push: false
-          build-args: |
-            APT_REFRESH=${{ github.run_id }}
           tags: yarsalam-backend:ci-${{ github.sha }}
+          build-args: |
+            DEBIAN_SECURITY_REFRESH=${{ github.run_id }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

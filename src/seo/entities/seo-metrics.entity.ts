@@ -22,7 +22,7 @@ export class SEOMetrics {
   data: Record<string, any>;
 
   @Column({ type: 'float', nullable: true })
-  score: number;
+  score: number | null;
 
   @Column({ type: 'float', nullable: true })
   ltv: number; // Lifetime Value

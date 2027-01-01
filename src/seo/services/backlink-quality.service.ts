@@ -41,7 +41,7 @@ export class BacklinkQualityService {
       return null;
     }
 
-    const cacheKey = `backlink:trust-flow:${this.hashEdges(edges, trustedSeeds)}`;
+    const cacheKey = `backlink:trust-flow:v2:${this.hashEdges(edges, trustedSeeds)}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
 
@@ -74,12 +74,17 @@ export class BacklinkQualityService {
   async getTopicSimilarity(
     sourceText: string,
     targetText: string,
-  ): Promise<number> {
-    if (!sourceText?.trim() || !targetText?.trim()) return 0;
+  ): Promise<number | null> {
+    if (!sourceText?.trim() || !targetText?.trim()) return null;
 
-    const cacheKey = `backlink:topic-sim:${this.hashText(sourceText)}:${this.hashText(targetText)}`;
+    const cacheKey = `backlink:topic-sim:v2:${this.hashText(sourceText)}:${this.hashText(targetText)}`;
     const cached = await this.redis.get(cacheKey);
-    if (cached) return parseFloat(cached);
+    if (cached) {
+      const cachedValue = Number(cached);
+      return Number.isFinite(cachedValue) && cachedValue >= 0 && cachedValue <= 1
+        ? cachedValue
+        : null;
+    }
 
     try {
       const response = await firstValueFrom(
@@ -89,7 +94,8 @@ export class BacklinkQualityService {
           { timeout: 10000 },
         ),
       );
-      const similarity = response.data?.similarity ?? 0;
+      const similarity = response.data?.similarity;
+      if (typeof similarity !== 'number' || !Number.isFinite(similarity) || similarity < 0 || similarity > 1) return null;
       await this.redis.set(
         cacheKey,
         similarity.toString(),
@@ -100,7 +106,7 @@ export class BacklinkQualityService {
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Topic similarity failed: ${message}`);
-      return 0;
+      return null;
     }
   }
 
@@ -114,13 +120,14 @@ export class BacklinkQualityService {
     ourText: string,
     knownEdges: [string, string][],
     trustedSeeds: string[],
-  ): Promise<{ trustScore: number; topicRelevance: number; combined: number }> {
+  ): Promise<{ trustScore: number; topicRelevance: number; combined: number } | null> {
     const [trustFlow, topicRelevance] = await Promise.all([
       this.calculateTrustFlow(knownEdges, trustedSeeds),
       this.getTopicSimilarity(sourceText, ourText),
     ]);
 
-    const trustScore = trustFlow?.[sourceDomain] ?? 0;
+    const trustScore = trustFlow?.[sourceDomain];
+    if (typeof trustScore !== 'number' || !Number.isFinite(trustScore) || topicRelevance === null) return null;
     // وزن‌دهی: trust بیشتر اهمیت دارد اما relevance موضوعی هم مهم است
     const combined = trustScore * 0.6 + topicRelevance * 0.4;
 

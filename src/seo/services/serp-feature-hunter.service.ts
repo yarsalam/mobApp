@@ -1,33 +1,20 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ExternalSEOToolsService } from './external-seo-tools.service';
 
 @Injectable()
 export class SERPFeatureHunterService {
-  private readonly logger = new Logger(SERPFeatureHunterService.name);
-
   constructor(private readonly externalTools: ExternalSEOToolsService) {}
 
   async huntFeatures(keyword: string): Promise<any> {
-    const serpData = await this.externalTools.getLiveSerpRanking(keyword, '');
-
-    // تحلیل ساختار SERP (در نسخه واقعی باید از SerpAPI استفاده کنید که خروجی کامل دارد)
-    const features = {
-      featuredSnippet: serpData?.featured_snippet || false,
-      peopleAlsoAsk: serpData?.people_also_ask || [],
-      videoCarousel: serpData?.video_carousel || false,
-    };
-
-    // پیشنهاد محتوا بر اساس ویژگی‌ها
-    if (!features.featuredSnippet) {
-      return {
-        opportunity: 'تصاحب Featured Snippet',
-        recommendation: `ایجاد محتوای جامع و ساختاریافته برای "${keyword}" که بتواند جایگاه صفر را تصاحب کند.`,
-      };
-    }
-
+    if (!keyword?.trim()) return { status: 'invalid_input', data: null };
+    const serpData = await this.externalTools.getLiveSerpRanking(keyword.trim(), '');
+    if (!serpData) return { status: 'unavailable', data: null, reason: 'SERP provider data is not available.' };
     return {
-      message:
-        'در حال حاضر Featured Snippet وجود دارد، می‌توانید آن را بهینه کنید.',
+      status: 'partial', keyword: keyword.trim(),
+      position: serpData.position ?? null,
+      peopleAlsoAsk: Array.isArray(serpData.peopleAlsoAsk) ? serpData.peopleAlsoAsk : null,
+      featuredSnippet: null, videoCarousel: null,
+      limitations: ['Provider response does not supply verified Featured Snippet or video-carousel fields.'],
     };
   }
 }

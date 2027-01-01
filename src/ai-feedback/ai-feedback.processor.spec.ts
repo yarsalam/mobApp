@@ -11,7 +11,7 @@ describe('AiFeedbackProcessor', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    process.env.PYTHON_AI_URL = 'http://ai-feedback:8005';
+    process.env.AI_FEEDBACK_URL = 'http://ai_feedback:8004';
     (axios.post as jest.Mock).mockResolvedValue({ status: 200, data: { status: 'ok' } });
   });
 
@@ -30,7 +30,7 @@ describe('AiFeedbackProcessor', () => {
     await processor.process({ name: 'new_feedback', data: feedback } as any);
 
     expect(axios.post).toHaveBeenCalledWith(
-      'http://ai-feedback:8005/feedback/train_incremental',
+      'http://ai_feedback:8004/feedback/train_incremental',
       expect.objectContaining({
         feedbackId: '17',
         userId: 8,
@@ -60,7 +60,7 @@ describe('AiFeedbackProcessor', () => {
     } as any);
 
     expect(axios.post).toHaveBeenCalledWith(
-      'http://ai-feedback:8005/feedback/train_batch',
+      'http://ai_feedback:8004/feedback/train_batch',
       feedbacks,
       { timeout: 30000 },
     );

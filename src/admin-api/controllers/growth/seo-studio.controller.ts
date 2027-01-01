@@ -6,6 +6,8 @@ import {
   Body,
   UseGuards,
   Logger,
+  BadRequestException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
 import { ContentOpportunityService } from '../../../seo/services/intelligence/content-opportunity.service';
@@ -13,16 +15,13 @@ import { SEOService } from '../../../seo/services/seo.service';
 import { ExternalSEOToolsService } from '../../../seo/services/external-seo-tools.service';
 import { SERPFeatureHunterService } from '../../../seo/services/serp-feature-hunter.service';
 import { CompetitorSEOService } from '../../../seo/services/competitor-seo.service';
-import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
-import { firstValueFrom } from 'rxjs';
 import { SEOCollectorService } from 'src/seo/services/seo-collector.service';
 import { SEOScoreEngine } from 'src/seo/services/seo-score-engine.service';
 
 @Controller('admin-api/growth/seo-studio')
 @UseGuards(AdminApiGuard)
 export class SeoStudioController {
-  private aiSeoUrl: string;
   private readonly logger = new Logger(SeoStudioController.name);
   constructor(
     private readonly contentOpportunity: ContentOpportunityService,
@@ -30,20 +29,20 @@ export class SeoStudioController {
     private readonly externalTools: ExternalSEOToolsService,
     private readonly serpHunter: SERPFeatureHunterService,
     private readonly competitorSEO: CompetitorSEOService,
-    private readonly http: HttpService,
     private readonly config: ConfigService,
     private readonly seoCollectorService: SEOCollectorService,
     private readonly seoScoreEngine: SEOScoreEngine,
   ) {
-    this.aiSeoUrl = this.config.get('AI_SEO_URL') || 'http://ai_seo:8021';
   }
 
   @Get('content-ideas')
   async getContentIdeas(): Promise<any[]> {
     try {
       return await this.contentOpportunity.generateContentIdeas();
-    } catch {
-      return [];
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Content ideas provider failed: ${message}`);
+      throw new ServiceUnavailableException('Content ideas are unavailable');
     }
   }
 
@@ -51,8 +50,10 @@ export class SeoStudioController {
   async getHighIntentContent() {
     try {
       return await this.contentOpportunity.generateHighIntentContent();
-    } catch {
-      return [];
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`High-intent content provider failed: ${message}`);
+      throw new ServiceUnavailableException('High-intent content is unavailable');
     }
   }
 
@@ -60,38 +61,51 @@ export class SeoStudioController {
   async getBehavioralKeywords() {
     try {
       return await this.seoService.discoverBehavioralKeywords();
-    } catch {
-      return [];
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Behavioral keyword provider failed: ${message}`);
+      throw new ServiceUnavailableException('Behavioral keywords are unavailable');
     }
   }
 
   @Get('keyword-rankings')
   async getKeywordRankings(@Query('keyword') keyword?: string) {
-    console.log('keywd', keyword);
-    try {
-      const domain = this.config.get('APP_DOMAIN') || 'https://yarsalam.top/';
-      const searchKeyword = keyword || 'default keyword';
-      return await this.externalTools.getLiveSerpRanking(searchKeyword, domain);
-    } catch {
-      return [];
-    }
+    if (!keyword?.trim()) throw new BadRequestException('keyword is required');
+    const domain = this.config.get<string>('APP_DOMAIN');
+    if (!domain) return { status: 'unavailable', data: null, reason: 'APP_DOMAIN is not configured.' };
+    const data = await this.externalTools.getLiveSerpRanking(keyword.trim(), domain);
+    return data ? { status: 'available', data } : { status: 'unavailable', data: null, reason: 'SERP provider data is unavailable.' };
   }
-
   @Get('serp-features')
   async getSERPFeatures(@Query('keyword') keyword: string) {
+    if (!keyword?.trim()) throw new BadRequestException('keyword is required');
     try {
-      return await this.serpHunter.huntFeatures(keyword);
+      const data = await this.serpHunter.huntFeatures(keyword.trim());
+      return Array.isArray(data) && data.length > 0
+        ? { status: 'available', data }
+        : { status: 'no_data', data: [] };
     } catch {
-      return [];
+      return {
+        status: 'unavailable',
+        data: null,
+        reason: 'SERP feature provider is unavailable.',
+      };
     }
   }
 
   @Get('competitor-analysis')
   async getCompetitorAnalysis() {
     try {
-      return await this.competitorSEO.analyzeCompetitors();
+      const data = await this.competitorSEO.analyzeCompetitors();
+      return data
+        ? { status: 'available', data }
+        : {
+            status: 'unavailable',
+            data: null,
+            reason: 'No verified competitor data provider is connected.',
+          };
     } catch {
-      return [];
+      throw new ServiceUnavailableException('Competitor analysis is unavailable');
     }
   }
 
@@ -100,20 +114,17 @@ export class SeoStudioController {
     try {
       return await this.competitorSEO.detectCompetitorChanges();
     } catch {
-      return [];
+      throw new ServiceUnavailableException('Competitor change history is unavailable');
     }
   }
 
   @Get('ai-recommendations')
   async getAIRecommendations() {
-    try {
-      const { data } = await firstValueFrom(
-        this.http.get(`${this.aiSeoUrl}/teach-admin`),
-      );
-      return data;
-    } catch {
-      return [];
-    }
+    return {
+      status: 'not_ready',
+      data: null,
+      reason: 'AI-012 collaborative recommender is not connected to a verified SEO content-interaction source or training lifecycle.',
+    };
   }
 
   @Get('google-trends')
@@ -121,22 +132,31 @@ export class SeoStudioController {
     @Query('keyword') keyword: string,
     @Query('geo') geo = 'IR',
   ) {
+    if (!keyword?.trim()) throw new BadRequestException('keyword is required');
     try {
-      return await this.externalTools.getGoogleTrends(keyword, geo);
-    } catch {
-      return null;
+      return await this.externalTools.getGoogleTrends(keyword.trim(), geo);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Google Trends provider failed: ${message}`);
+      throw new ServiceUnavailableException('Google Trends data is unavailable');
     }
   }
 
   @Post('keyword-gap')
   async getKeywordGap(@Body() body: { domain: string; competitors: string[] }) {
+    if (!body?.domain?.trim()) throw new BadRequestException('domain is required');
+    if (!Array.isArray(body.competitors) || body.competitors.length === 0) {
+      throw new BadRequestException('at least one competitor is required');
+    }
     try {
       return await this.externalTools.getKeywordGap(
-        body.domain,
+        body.domain.trim(),
         body.competitors,
       );
-    } catch {
-      return [];
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Keyword gap provider failed: ${message}`);
+      throw new ServiceUnavailableException('Keyword gap data is unavailable');
     }
   }
 
@@ -153,18 +173,20 @@ export class SeoStudioController {
         overall: score.overall,
         breakdown: score.breakdown,
         status:
-          score.overall >= 70
-            ? 'good'
-            : score.overall >= 40
-              ? 'warning'
-              : 'critical',
+          score.overall === null
+            ? 'unavailable'
+            : score.overall >= 70
+              ? 'good'
+              : score.overall >= 40
+                ? 'warning'
+                : 'critical',
         nextAction: recommendation,
       };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`health-summary failed: ${message}`);
       return {
-        overall: 0,
+        overall: null,
         breakdown: {},
         status: 'unknown',
         nextAction: null,

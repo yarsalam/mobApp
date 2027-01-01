@@ -14,19 +14,19 @@ const MICROSERVICE_REGISTRY: Record<string, string> = {
   ai_seo: process.env.AI_SEO_URL ?? 'http://ai_seo:8021',
   ai_monetization:
     process.env.AI_MONETIZATION_URL ?? 'http://ai_monetization:8015',
-  ai_feedback: process.env.AI_FEEDBACK_URL ?? 'http://ai_feedback:8005',
+  ai_feedback: process.env.AI_FEEDBACK_URL ?? 'http://ai_feedback:8004',
   ai_assistant: process.env.AI_ASSISTANT_URL ?? 'http://ai_assistant:8000',
   ai_seo_recommender:
     process.env.AI_SEO_RECOMMENDER_URL ?? 'http://ai_seo_recommender:8033',
   ai_aeo_tracker:
-    process.env.AI_AEO_TRACKER_URL ?? 'http://ai_aeo_tracker:8000',
+    process.env.AEO_TRACKER_URL ?? 'http://aeo_tracker:8030',
   ai_backlink_quality:
-    process.env.AI_BACKLINK_QUALITY_URL ?? 'http://ai_backlink_quality:8000',
+    process.env.AI_BACKLINK_QUALITY_URL ?? 'http://ai_backlink_quality:8032',
   ai_image: process.env.AI_IMAGE_URL ?? 'http://ai_image:8000',
   ai_moderation: process.env.AI_MODERATION_URL ?? 'http://ai_moderation:8000',
   ai_ops: process.env.AI_OPS_URL ?? 'http://ai_ops:8025',
   ai_revenue: process.env.AI_REVENUE_URL ?? 'http://ai_revenue:8000',
-  ai_support: process.env.AI_SUPPORT_URL ?? 'http://ai_support:8000',
+  ai_support: process.env.AI_SUPPORT_URL ?? 'http://ai_support:8016',
   ai_uplift: process.env.AI_UPLIFT_URL ?? 'http://ai_uplift:8000',
   ai_verification:
     process.env.AI_VERIFICATION_URL ?? 'http://ai_verification:8000',

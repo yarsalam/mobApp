@@ -132,6 +132,12 @@ describe('AiAssistantService getAdvice', () => {
       'قابل پیش‌بینی نیست',
     );
     expect(h.openRouter.askStrictWithMetadata).toHaveBeenCalledTimes(1);
+    expect(result.outputId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+    expect(result.modelVersion).toBe(
+      'Cloudflare Workers AI:@cf/meta/llama-3.1-8b-instruct',
+    );
     expect(h.userContextService.toPromptString).toHaveBeenCalled();
   });
 
@@ -140,7 +146,8 @@ describe('AiAssistantService getAdvice', () => {
     const result = await h.service.getAdvice(7);
 
     expect(result.generationStatus).toBe('unavailable');
-    expect(result.modelVersion).toBe('assistant-advice-baseline-v1');
+    expect(result).not.toHaveProperty('outputId');
+    expect(result).not.toHaveProperty('modelVersion');
     expect(result.topProblems).toEqual(h.problems);
     expect(result.nextGuidance).not.toBeNull();
     expect(result.nextGuidance?.message).toContain(

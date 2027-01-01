@@ -1,10 +1,12 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   Logger,
   Post,
   Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
@@ -22,9 +24,9 @@ import { MoreThan, Repository } from 'typeorm';
 import { SEOMetrics } from 'src/seo/entities/seo-metrics.entity';
 import { User } from 'src/users/entities/user.entity';
 import { Payment } from 'src/payments/entities/payment.entity';
+import { PartitionedEvent } from 'src/user-event/entities/partitioned-event.entity';
 import { SEOScoreEngine } from 'src/seo/services/seo-score-engine.service';
 import { SeoRecommenderService } from 'src/seo/services/seo-recommender.service';
-import { BacklinkQualityService } from 'src/seo/services/backlink-quality.service';
 
 @Controller('admin-api/seo')
 @UseGuards(AdminApiGuard)
@@ -44,7 +46,6 @@ export class AdminApiSeoController {
     private readonly externalTools: ExternalSEOToolsService,
     private readonly seoScoreEngine: SEOScoreEngine,
     private readonly recommenderService: SeoRecommenderService,
-    private readonly backlinkQualityService: BacklinkQualityService,
 
     @InjectRepository(SEOMetrics)
     private readonly seoMetricsRepo: Repository<SEOMetrics>,
@@ -54,10 +55,92 @@ export class AdminApiSeoController {
 
     @InjectRepository(Payment)
     private readonly paymentRepo: Repository<Payment>,
+
+    @InjectRepository(PartitionedEvent)
+    private readonly eventRepo: Repository<PartitionedEvent>,
   ) {
     this.aiSeoUrl = this.config.get('AI_SEO_URL') || 'http://ai_seo:8021';
   }
 
+  @Get('audience-overview')
+  async getAudienceOverview(@Query('days') daysQuery?: string) {
+    const days = Number(daysQuery ?? 30);
+    if (!Number.isInteger(days) || days < 7 || days > 90) {
+      throw new BadRequestException('days must be an integer from 7 to 90');
+    }
+    const minimumCohortSize = 20;
+    const since = new Date(Date.now() - days * 86_400_000);
+    const [registered, completed, eventRows, paymentRows] = await Promise.all([
+      this.userRepo.createQueryBuilder('u').where('u.createdAt >= :since', { since }).getCount(),
+      this.userRepo.createQueryBuilder('u').where('u.createdAt >= :since', { since }).andWhere('u.isCompleted = :completed', { completed: true }).getCount(),
+      this.eventRepo.createQueryBuilder('e')
+        .select('e.type', 'type')
+        .addSelect('COUNT(*)', 'eventCount')
+        .addSelect('COUNT(DISTINCT e.userId)', 'userCount')
+        .where('e.createdAt >= :since', { since })
+        .groupBy('e.type')
+        .getRawMany<{ type: string; eventCount: string; userCount: string }>(),
+      this.paymentRepo.createQueryBuilder('p')
+        .select('p.currency', 'currency')
+        .addSelect('COUNT(*)', 'paymentCount')
+        .addSelect('COUNT(DISTINCT p.userId)', 'userCount')
+        .addSelect('SUM(p.amount)', 'grossAmountStoredUnits')
+        .where('p.status = :status', { status: 'paid' })
+        .andWhere('p.createdAt >= :since', { since })
+        .groupBy('p.currency')
+        .getRawMany<{ currency: string; paymentCount: string; userCount: string; grossAmountStoredUnits: string }>(),
+    ]);
+    const eventMap = new Map(eventRows.map((row) => [row.type, row]));
+    const aggregate = (type: string) => {
+      const row = eventMap.get(type);
+      const users = Number(row?.userCount ?? 0);
+      if (!row) return { status: 'no_data', users: null, events: null };
+      if (users < minimumCohortSize) return { status: 'suppressed', users: null, events: null };
+      return { status: 'available', users, events: Number(row?.eventCount ?? 0) };
+    };
+    const profileCompletion = registered === 0
+      ? { status: 'no_data', registered: null, completed: null, rate: null }
+      : registered < minimumCohortSize || completed < minimumCohortSize
+        ? { status: 'suppressed', registered: null, completed: null, rate: null }
+      : { status: 'available', registered, completed, rate: registered > 0 ? Math.round((completed / registered) * 1000) / 1000 : null };
+    const paidPurchasesByCurrency = paymentRows.map((row) => {
+      const users = Number(row.userCount ?? 0);
+      return users < minimumCohortSize
+        ? { currency: row.currency, status: 'suppressed', users: null, payments: null, grossAmountStoredUnits: null, amountUnit: null }
+        : { currency: row.currency, status: 'available', users, payments: Number(row.paymentCount), grossAmountStoredUnits: Number(row.grossAmountStoredUnits), amountUnit: row.currency === 'IRT' ? 'ریال' : row.currency === 'USDT' ? 'سنت USDT' : row.currency === 'BTC' ? 'ساتوشی' : 'واحد ذخیره‌شده' };
+    });
+    return {
+      windowDays: days, minimumCohortSize,
+      profileCompletion,
+      behavioralFunnel: [
+        { step: 'app_open', label: 'بازکردن برنامه', ...aggregate('app_open') },
+        { step: 'login', label: 'ورود', ...aggregate('login') },
+        { step: 'profile_view', label: 'بازدید پروفایل', ...aggregate('profile_view') },
+        { step: 'like', label: 'علاقه‌مندی', ...aggregate('like') },
+        { step: 'match', label: 'تطابق', ...aggregate('match') },
+        { step: 'message_sent', label: 'ارسال پیام', ...aggregate('message_sent') },
+      ],
+      interactionOutcomes: {
+        like: aggregate('like'), superlike: aggregate('superlike'),
+        skip: aggregate('skip'), match: aggregate('match'),
+      },
+      featureAdoption: {
+        aiSuggestionShown: aggregate('ai_suggestion_shown'),
+        aiSuggestionAccepted: aggregate('ai_suggestion_accepted'),
+        aiChatStarted: aggregate('ai_chat_started'),
+        promotionShown: aggregate('promotion_shown'),
+        promotionClicked: aggregate('promotion_clicked'),
+        notificationClicked: aggregate('notification_clicked'),
+      },
+      paidPurchasesByCurrency,
+      limitations: [
+        'قیف رفتاری شمارش کاربران یکتا در هر رویداد است و به‌معنی مسیر ترتیبی یا نرخ تبدیل مرحله‌به‌مرحله نیست.',
+        'مرحله‌های جزئی تکمیل پروفایل در رویدادها ذخیره نشده‌اند؛ فقط وضعیت isCompleted گزارش می‌شود.',
+        'PaymentStatus فعلی وضعیت refund/chargeback ندارد؛ مبالغ gross paid و در کوچک‌ترین واحد ذخیره‌سازی هر ارز هستند و درآمد خالص یا قابل‌مقایسه بین ارزها محسوب نمی‌شوند.',
+        'هر گروه با کمتر از حداقل cohort به‌صورت کامل سرکوب می‌شود.',
+      ],
+    };
+  }
   @Get('dashboard')
   async getDashboard() {
     const metrics = await this.seoCollector.collectAllMetrics();
@@ -72,7 +155,7 @@ export class AdminApiSeoController {
       return score.recommendations;
     } catch (error: unknown) {
       this.logger.error('SEO recommendations failed', error);
-      return [];
+      throw new ServiceUnavailableException('SEO recommendations are temporarily unavailable');
     }
   }
 
@@ -80,123 +163,55 @@ export class AdminApiSeoController {
   async getFunnel() {
     try {
       const since = new Date(Date.now() - 30 * 86_400_000);
-
-      const organicSources = ['organic', 'google', 'bing', 'yahoo', 'search'];
-
-      const [searchConsole, registrations, paidUsers, revenueRow] =
-        await Promise.all([
-          // Google Search Console
-          this.externalTools
-            .getSearchConsoleData(process.env.GOOGLE_SEARCH_CONSOLE_SITE, 30)
-            .catch(() => null),
-
-          // Organic registrations
-          this.userRepo
-            .createQueryBuilder('u')
-            .where('u.acquisitionSource IN (:...sources)', {
-              sources: organicSources,
-            })
-            .andWhere('u.createdAt > :since', {
-              since,
-            })
-            .getCount()
-            .catch(() => 0),
-
-          // Organic paying users
-          this.userRepo
-            .createQueryBuilder('u')
-            .where('u.acquisitionSource IN (:...sources)', {
-              sources: organicSources,
-            })
-            .andWhere('u.tier != :tier', {
-              tier: 'free',
-            })
-            .andWhere('u.createdAt > :since', {
-              since,
-            })
-            .getCount()
-            .catch(() => 0),
-
-          // Organic revenue
-          this.paymentRepo
-            .createQueryBuilder('p')
-            .innerJoin('p.user', 'u')
-            .where('u.acquisitionSource IN (:...sources)', {
-              sources: organicSources,
-            })
-            .andWhere('p.status = :status', {
-              status: 'paid',
-            })
-            .andWhere('p.createdAt > :since', {
-              since,
-            })
-            .select('COALESCE(SUM(p.amount),0)', 'total')
-            .getRawOne()
-            .catch(() => ({
-              total: '0',
-            })),
-        ]);
-
+      const organicSources = ['organic'];
+      const [searchConsole, registrations, paidUsers, revenueRows] = await Promise.all([
+        this.externalTools.getSearchConsoleData(process.env.GOOGLE_SEARCH_CONSOLE_SITE, 30),
+        this.userRepo.createQueryBuilder('u')
+          .where('u.acquisitionSource IN (:...sources)', { sources: organicSources })
+          .andWhere('u.createdAt > :since', { since })
+          .getCount(),
+        this.paymentRepo.createQueryBuilder('p')
+          .innerJoin('p.user', 'u')
+          .where('u.acquisitionSource IN (:...sources)', { sources: organicSources })
+          .andWhere('p.status = :status', { status: 'paid' })
+          .andWhere('p.createdAt > :since', { since })
+          .select('COUNT(DISTINCT u.id)', 'count')
+          .getRawOne(),
+        this.paymentRepo.createQueryBuilder('p')
+          .innerJoin('p.user', 'u')
+          .where('u.acquisitionSource IN (:...sources)', { sources: organicSources })
+          .andWhere('p.status = :status', { status: 'paid' })
+          .andWhere('p.createdAt > :since', { since })
+          .select('p.currency', 'currency')
+          .addSelect('SUM(p.amount)', 'grossAmountStoredUnits')
+          .groupBy('p.currency')
+          .getRawMany(),
+      ]);
       return {
+        status: 'available',
+        windowDays: 30,
         steps: [
-          {
-            step: 'impressions',
-            label: 'نمایش در جستجو',
-            count: searchConsole?.totalImpressions ?? 0,
-          },
-          {
-            step: 'clicks',
-            label: 'کلیک',
-            count: searchConsole?.totalClicks ?? 0,
-          },
-          {
-            step: 'registrations',
-            label: 'ثبت‌نام (منبع ارگانیک)',
-            count: registrations,
-          },
-          {
-            step: 'paid',
-            label: 'کاربر پرداخت‌کننده',
-            count: paidUsers,
-          },
+          { step: 'impressions', label: 'نمایش در جستجو', count: searchConsole?.dataAvailable ? searchConsole.totalImpressions : null, status: searchConsole?.dataAvailable ? 'available' : 'no_data' },
+          { step: 'clicks', label: 'کلیک', count: searchConsole?.dataAvailable ? searchConsole.totalClicks : null, status: searchConsole?.dataAvailable ? 'available' : 'no_data' },
+          { step: 'registrations', label: 'ثبت‌نام با منبع ارگانیک ثبت‌شده', count: registrations, status: 'available' },
+          { step: 'paid', label: 'کاربر دارای پرداخت موفق با منبع ارگانیک ثبت‌شده', count: Number(paidUsers?.count ?? 0), status: 'available' },
         ],
-
-        revenue30d: Number(revenueRow?.total || 0),
-
-        impressionsClicksEstimated: !process.env.GOOGLE_API_KEY,
+        revenue30dByCurrency: revenueRows.map((row) => ({
+          currency: row.currency,
+          grossAmountStoredUnits: Number(row.grossAmountStoredUnits),
+          amountUnit: row.currency === 'IRT' ? 'ریال' : row.currency === 'USDT' ? 'سنت USDT' : row.currency === 'BTC' ? 'ساتوشی' : 'واحد ذخیره‌شده',
+        })),
+        limitations: [
+          'نمایش و کلیک فقط در صورت اتصال Search Console گزارش می‌شود؛ نبود اتصال به صفر تبدیل نمی‌شود.',
+          'منبع ارگانیک فقط از acquisitionSource ثبت‌شده محاسبه می‌شود؛ مقدار نامشخص به‌صورت ارگانیک فرض نمی‌شود.',
+          'مبالغ به تفکیک ارز و در واحد ذخیره‌سازی هستند؛ بین ارزها جمع یا تبدیل نمی‌شوند.',
+        ],
       };
     } catch (error) {
       this.logger.error('SEO funnel failed', error);
-
-      return {
-        steps: [
-          {
-            step: 'impressions',
-            label: 'نمایش در جستجو',
-            count: 0,
-          },
-          {
-            step: 'clicks',
-            label: 'کلیک',
-            count: 0,
-          },
-          {
-            step: 'registrations',
-            label: 'ثبت‌نام (منبع ارگانیک)',
-            count: 0,
-          },
-          {
-            step: 'paid',
-            label: 'کاربر پرداخت‌کننده',
-            count: 0,
-          },
-        ],
-        revenue30d: 0,
-        impressionsClicksEstimated: true,
-      };
+      throw new ServiceUnavailableException('SEO funnel data is temporarily unavailable');
     }
   }
-
   @Get('trends-mom')
   async getTrendsMoM() {
     try {
@@ -218,12 +233,14 @@ export class AdminApiSeoController {
 
       const currentScore = this.seoScoreEngine.calculateOverallScore(current);
 
-      const pctDelta = (curr: number, prev?: number | null) =>
-        prev ? Math.round(((curr - prev) / prev) * 1000) / 10 : null;
+      const pctDelta = (curr: number | null, prev?: number | null) =>
+        curr !== null && prev != null && prev !== 0
+          ? Math.round(((curr - prev) / prev) * 1000) / 10
+          : null;
 
-      const currCampaignRevenue = current?.campaign?.totalRevenue ?? 0;
-      const prevCampaignRevenue =
-        (prevCampaign?.data as any)?.totalRevenue ?? null;
+      // Campaign revenue is unavailable: SEOActivity has no verified currency contract.
+      const currCampaignRevenue = null;
+      const prevCampaignRevenue = null;
       const currTechnicalScore = currentScore?.breakdown?.technical ?? 0;
 
       return {
@@ -265,7 +282,7 @@ export class AdminApiSeoController {
       }));
     } catch (error: unknown) {
       this.logger.error('Traffic proxy history failed', error);
-      return [];
+      throw new ServiceUnavailableException('Traffic proxy history is temporarily unavailable');
     }
   }
 
@@ -339,13 +356,12 @@ export class AdminApiSeoController {
           brokenLinks: overall?.technical?.brokenLinks ?? 0,
         },
         campaigns: {
-          totalRevenue: campaign?.totalRevenue ?? 0,
-          avgROI: campaign?.avgROI ?? 0,
-          growthRate: campaign?.growthRate ?? 0,
-          totalSpent: campaign?.totalSpent ?? 0,
+          activityCount: campaign?.activityCount ?? null,
+          financialMetricsStatus: campaign?.financialMetricsStatus ?? 'unavailable',
         },
         competitors: {
-          threats: competitor?.threats ?? [],
+          status: 'unavailable_no_verified_source',
+          threats: null,
         },
       },
       retentionByKeyword: retention,
@@ -366,12 +382,12 @@ export class AdminApiSeoController {
   }
 
   @Get('competitor-analysis')
-  async getCompetitorAnalysis() {
-    // موقتاً mock – بعداً می‌توان از سرویس واقعی استفاده کرد
-    return [
-      { competitor: 'رقیب ۱', overlap: 30, strength: ['بک‌لینک', 'سرعت'] },
-      { competitor: 'رقیب ۲', overlap: 20, strength: ['محتوا'] },
-    ];
+  getCompetitorAnalysis() {
+    return {
+      status: 'unavailable',
+      data: null,
+      reason: 'No verified competitor traffic/backlink provider is connected; placeholder competitor data is disabled.',
+    };
   }
 
   // @Get('competitor-changes')
@@ -461,8 +477,12 @@ export class AdminApiSeoController {
 
   @Get('backlink-quality')
   async getBacklinkQuality(@Query('domain') domain: string) {
-    const data = await this.backlinkQualityService.health();
-    return { success: true, data };
+    return {
+      success: false,
+      status: 'quality_unavailable',
+      data: null,
+      reason: 'A verified backlink graph and source provenance are not connected yet.',
+    };
   }
 
   @Get('google-trends')
@@ -480,38 +500,42 @@ export class AdminApiSeoController {
 
   @Get('keywords-ranking')
   async getKeywordsRanking(@Query('keyword') keyword?: string) {
-    // به جای Serper، از GSC استفاده میکنیم
-    try {
-      const gscData = await this.externalTools.getSearchConsoleData(
-        process.env.GOOGLE_SEARCH_CONSOLE_SITE,
-        90, // 90 روز گذشته
-      );
+    // Search Console remains the source of truth for Google keyword rankings.
+    const gscData = await this.externalTools.getSearchConsoleData(
+      process.env.GOOGLE_SEARCH_CONSOLE_SITE,
+      90,
+    );
 
-      if (!gscData?.rows?.length) return [];
-
-      // تبدیل فرمت GSC به فرمت keyword ranking
-      const rows = gscData.rows as any[];
-
-      // فیلتر بر اساس keyword اگر داده شده
-      const filtered = keyword
-        ? rows.filter((r: any) => r.keys?.[0]?.includes(keyword))
-        : rows;
-
-      return filtered
-        .slice(0, 50)
-        .map((r: any) => ({
-          keyword: r.keys?.[0] ?? '',
-          page: r.keys?.[1] ?? '',
-          position: Math.round(r.position ?? 100),
-          volume: r.impressions ?? 0,
-          clicks: r.clicks ?? 0,
-          ctr: r.ctr ?? 0,
-          trend: r.position < 15 ? 'up' : r.position > 30 ? 'down' : 'stable',
-          difficulty: undefined, // از DataForSEO میاد — اختیاری
-        }))
-        .sort((a: any, b: any) => a.position - b.position);
-    } catch {
-      return [];
+    // A provider error (for example HTTP 403) is not the same as a successful
+    // query with no rows. Preserve that distinction for the Admin UI.
+    if (gscData === null || gscData === undefined) {
+      throw new ServiceUnavailableException('Google Search Console data is unavailable');
     }
+    if (!Array.isArray(gscData.rows)) {
+      throw new ServiceUnavailableException('Google Search Console returned an invalid response');
+    }
+    if (gscData.rows.length === 0) return [];
+
+    const rows = gscData.rows as any[];
+    const normalizedKeyword = keyword?.trim().toLocaleLowerCase();
+    const filtered = normalizedKeyword
+      ? rows.filter((r: any) =>
+          String(r.keys?.[0] ?? '').toLocaleLowerCase().includes(normalizedKeyword),
+        )
+      : rows;
+
+    return filtered
+      .slice(0, 50)
+      .map((r: any) => ({
+        keyword: r.keys?.[0] ?? '',
+        page: r.keys?.[1] ?? '',
+        position: Math.round(r.position ?? 100),
+        volume: r.impressions ?? 0,
+        clicks: r.clicks ?? 0,
+        ctr: r.ctr ?? 0,
+        trend: r.position < 15 ? 'up' : r.position > 30 ? 'down' : 'stable',
+        difficulty: undefined,
+      }))
+      .sort((a: any, b: any) => a.position - b.position);
   }
 }

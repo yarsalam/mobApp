@@ -163,7 +163,7 @@ Financial integration tests must use an isolated synthetic environment. No real 
 | AI-026 | Compatibility Explainer | مقایسه شباهت‌ها/تفاوت‌ها و موضوعات قابل گفتگو میان دو پروفایل؛ اولویت: P1 | مستقل از AI-022؛ فقط داده مجاز/قابل نمایش، شواهد هر گزاره و عدم استنباط حساس | OPEN |
 | AI-027 | Profile Completeness Intelligence | تشخیص بخش‌های ناقص پروفایل و پیشنهاد تکمیل اختیاری؛ اولویت: P1 | مصرف‌کننده Mobile، معیار completeness، عدم فشار به افشای داده حساس و حالت داده ناکافی | OPEN |
 | AI-028 | Message Rewrite / Polite Rewrite | بازنویسی اختیاری پیام با حفظ معنا؛ composer و moderation correction؛ اولویت: P2 | مصرف‌کننده چت موجود؛ consumer دوم در Moderation و دو تست مستقل هنوز اثبات نشده؛ عدم ساخت واقعیت و عدم دور زدن high/critical | PARTIAL |
-| AI-029 | AI Ticket Reply | پیش‌نویس پاسخ برای اپراتور پشتیبانی؛ اولویت: P1 | تأیید انسانی، audit، عدم ارسال خودکار و رفتار خطا | OPEN |
+| AI-029 | AI Ticket Reply | پاسخ قابل مشاهده خودکار در حالت امن؛ ارجاع موارد حساس یا نیازمند بررسی به اپراتور؛ اولویت: P1 | ثبت پیام AI و رویداد AI_REPLIED، جلوگیری از پیام تکراری و حفظ مسیر ارجاع انسانی | OPEN |
 | AI-030 | Ticket Confidence & Provenance | confidence قابل تفسیر و منشأ تحلیل تیکت؛ اولویت: P1 | calibration/provenance/version/insufficient data؛ confidence کاذب نمایش داده نشود | OPEN |
 | AI-031 | Ticket Analytics | تحلیل تجمیعی تیکت برای Admin؛ اولویت: P1 | تعریف شاخص، بازه زمانی، تطبیق با Ticket records و حداقل‌سازی داده شخصی | OPEN |
 | AI-032 | Model Lifecycle / Drift / Rollback | مدیریت نسخه، پایش drift و بازگشت مدل؛ اولویت: P2 | Feedback Registry/versioning/drift در محیط زنده تأیید شد؛ backup و named volume حفظ شدند؛ Admin rollback rehearsal ثبت شد. Candidate جدید به‌علت ناکافی‌بودن ارزیابی promotion-blocked ماند. Uplift/ml_service lifecycle و ارزیابی کافی هنوز اثبات نشده‌اند. | PARTIAL |
@@ -1639,14 +1639,45 @@ CI evidence: Backend workflow run 52248398872 (2 Jest suites/4 tests, 6 Python t
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
 
-## Package 10 — AI ticket support coverage
 
-- [x] Free-form technical request is semantically classified and receives a grounded Persian LLM response when explicitly permitted (isolated live ticket #9).
-- [x] Sensitive billing/payment request is escalated to human review even when the request is expressed as free-form text (isolated live ticket #11).
-- [x] Provider/model and reply-reason provenance are persisted with the suggestion; Cloudflare Workers AI was observed as the live technical response provider.
-- [x] Generated response is stored in `aiSuggestions.autoResponse`, not inserted as a `ticket_messages` AI/support row; `firstResponseAt` remains NULL and ticket is not auto-resolved.
-- [x] Backend TypeScript build, 20 Jest tests, 6 Python unit tests, Git worktree checks, and both live read-only assertions pass.
-- [ ] Admin UI end-to-end verification of suggestion and escalation state.
-- [ ] Mobile end-to-end verification.
-- [ ] Production runtime-image build and scan (local step skipped due Debian mirror connectivity failure).
-- Status: PARTIAL — backend and isolated live coverage PASS; product-flow and runtime-image release evidence remains open.
+## Implementation status addendum — 2026-12-29 (not acceptance PASS)
+
+| Requirement | Current implementation evidence | Remaining acceptance gap |
+|---|---|---|
+| AI-011 SEO Forecast | Input validation, explicit 503 on provider failure, source/model provenance, Admin provenance display | Proxy is registrations, not organic search visits; backtest and live provider verification pending |
+| AI-012 SEO Recommender | Admin no longer labels score-engine actions as collaborative recommendations | No verified interaction source, training trigger/status, persistence, or real consumer |
+| AI-013 AEO Tracker | Persisted history API and Admin history view; generic automatic checks removed | Provider/Redis live verification and explicit operator check workflow pending |
+| AI-015 Backlink Quality | Provider failures distinct from zero; health not scored as quality | No verified backlink graph/source collector or real scoring consumer |
+| AI-029/030/031 Support | Visible AI ticket reply for safe cases; operator escalation when human review is needed; evidence-method metadata and aggregate ticket statistics | Live provider/model behavior, deployed behavior and remaining Admin analytics verification pending |
+| Revenue/Monetization | Unknown source preserved; unsupported CAC/payback remain null | Refund/chargeback data model and reconciliation absent |
+| AI Ops | Service endpoint defaults fixed in earlier branch changes | Full config authorization/audit/rollback and lifecycle remain open |
+| AUD-001..005 | Privacy-suppressed event, completion, adoption, interaction, and paid-purchase aggregates | Completion has no step events; funnel is not sequential; more cohort evidence and live checks pending |
+| AI-022 | Public evidence reasons capped at three; internal score components withheld | Mobile/API contract tests and live feed verification pending |
+| AI-023 | Consent-gated self-profile analysis with source filtering and mobile consumer | Mobile/backend tests and provider failure-path verification pending |
+| AI-024..026 | Existing backend and mobile consumers retained | Live access, privacy, and consent verification pending |
+| AI-027 | Optional non-sensitive completion guidance and mobile consumer | Mobile/backend tests and UX verification pending |
+| AI-028 | Existing draft-only rewrite flow and mobile consumer retained | End-to-end moderation and draft-send verification pending |
+| Package 15 final gate | Evidence ledger updated | Not PASS until all applicable package evidence and laptop/live tests are complete |
+
+
+## Additional implementation status — 2026-12-29
+
+| Area | Additional correction | Acceptance status |
+|---|---|---|
+| SEO source provenance | Removed mock fallbacks for GSC, GA4, PageSpeed, SERP, and DataForSEO; old cache keys bypassed | IMPLEMENTED / TEST PENDING |
+| Technical SEO | Only measured Lighthouse SEO-category score can contribute; absent fields remain null | IMPLEMENTED / TEST PENDING |
+| User SEO signals | Hardcoded geography/engagement/content metrics disabled until a verified source exists | GAP / SOURCE REQUIRED |
+| Campaign SEO | Removed placeholder model inputs and AI predictions; no financial ROI aggregation without a currency contract | PARTIAL |
+| Competitor SEO | Static competitors and snapshots without provenance disabled | GAP / SOURCE REQUIRED |
+| Legacy SEO dashboards | Removed fixed growth/seasonal forecast, fixed server load, and hardcoded learning/impact claims | IMPLEMENTED / TEST PENDING |
+| Revenue forecast | Insufficient history returns null growth; heuristic range explicitly marked non-calibrated | PARTIAL |
+
+
+## Additional acceptance boundaries — 2026-12-29
+
+- SERP features: provider unavailable is distinct from a real empty result; no default keyword/domain and no inferred Featured Snippet/video carousel.
+- Backlink quality: embedding failures/PageRank non-convergence are explicit unavailable states, not zero or uniform scores. No verified backlink graph source exists, so AI-015 remains open.
+- Revenue funnel: organic acquisition requires explicit `organic` provenance; payment totals are per currency and stored unit; ambiguous Google referrers are not organic.
+- Revenue forecast: minimum 14 daily observations and positive baseline; heuristic range is explicitly non-calibrated.
+- AEO history provider failure is distinct from no persisted snapshot.
+- All newly authored tests remain pending local execution; no package status is promoted to PASS.

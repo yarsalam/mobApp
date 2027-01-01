@@ -9,6 +9,7 @@ import {
 } from './scoring/revenue-scorer.service';
 import { DiversityOptimizerService } from './optimization/diversity-optimizer.service';
 import { SuggestionEntity } from './entities/suggestion.entity';
+import { mapPublicSuggestionReasons } from './suggestion-reason.mapper';
 import { RelationStatusService } from 'src/relation-status/relation-status.service';
 import { UserImageAccessService } from 'src/user_images/access/user-image-access.service';
 import { UserImage } from 'src/user_images/entities/user_image.entity';
@@ -19,6 +20,15 @@ import {
   calculateFreshnessBoost,
   calculateTrustMultiplier,
 } from '../moderation/moderation.utils';
+
+export interface PublicSuggestionReasonComponents {
+  mutualPreferenceIncluded: boolean;
+  profileIncluded: boolean;
+  personalityIncluded: boolean;
+  personalitySignalType: 'tier_c' | 'text_estimate_uncalibrated' | 'combined' | null;
+  behaviorIncluded: boolean;
+  geoIncluded: boolean;
+}
 
 export interface EnrichedSuggestion extends SuggestionEntity {
   /** امتیاز درآمدی؛ برای تحلیل و یادگیری، نه رتبه‌بندی اصلی */
@@ -36,7 +46,7 @@ export interface EnrichedSuggestion extends SuggestionEntity {
   trustScore: number;
   trustMultiplier: number;
   freshnessBoost: number;
-  scoreComponents: RevenueScore['components'];
+  scoreComponents: PublicSuggestionReasonComponents;
   isOnline?: boolean;
   relation?: unknown;
 }
@@ -374,7 +384,7 @@ export class SuggestionService {
         trustScore,
         trustMultiplier,
         freshnessBoost,
-        scoreComponents: score.components,
+        scoreComponents: mapPublicSuggestionReasons(score.components),
         isOnline:
           user.devices?.some((device: { isOnline?: boolean }) =>
             Boolean(device.isOnline),

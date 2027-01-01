@@ -51,7 +51,7 @@
 | AI-026 | Compatibility Explainer | Matching | Mobile profile comparison / suggestion detail | قابلیت محصولی مستقل از Why Recommended در سورس/مصرف‌کننده اثبات نشده | OPEN | P1 | شباهت/تفاوت و موضوعات قابل گفتگو با شواهد؛ این شناسه جایگزین AI-022 نیست |
 | AI-027 | Profile Completeness Intelligence | Self-Presentation | Mobile profile + Backend | قابلیت مستقل و معیار تکمیل هوشمند در source review اثبات نشده | OPEN | P1 | شکاف اطلاعاتی قابل اقدام، بدون فشار به افشای داده حساس |
 | AI-028 | Message Rewrite / Polite Rewrite | Safety / Conversation | Mobile composer + Moderation correction flow | محل مصرف در چت وجود دارد؛ اتصال/مصرف دوم در Moderation و پذیرش مستقل آن هنوز اثبات نشده | PARTIAL | P2 | یک قابلیت بازنویسی با دو consumer test: نگارش عادی و اصلاح پیام medium؛ حفظ معنا، بدون دور زدن high/critical |
-| AI-029 | AI Ticket Reply | Support | Admin ticket review + Backend Ticket | تحلیل/پیشنهاد پاسخ در processor به‌عنوان قابلیت قابل ارسال اثبات نشده | OPEN | P1 | پاسخ پیشنهادی فقط draft برای اپراتور؛ تأیید انسانی و audit |
+| AI-029 | AI Ticket Reply | Support | Backend Ticket | Worker در حالت امن پیام واقعی AI را در تیکت ثبت می‌کند؛ موارد حساس یا نیازمند بررسی به اپراتور ارجاع می‌شوند | OPEN | P1 | ثبت پاسخ قابل مشاهده، جلوگیری از پاسخ تکراری و ارجاع موارد نیازمند بررسی انسانی |
 | AI-030 | Ticket Confidence & Provenance | Support | Backend Ticket + Admin | confidence field در pipeline ذخیره می‌شود؛ calibration/provenance/نمایش قابل تفسیر اثبات نشده | OPEN | P1 | معنای confidence، نسخه مدل، کمبود داده و عدم نمایش confidence کاذب |
 | AI-031 | Ticket Analytics | Support / Audience | Admin Support Analytics | داشبورد end-to-end متصل به داده تیکت و تعریف شاخص‌ها اثبات نشده | OPEN | P1 | شمارش قابل تطبیق، بازه زمانی، دسته/اولویت و حذف داده شخصی غیرضروری |
 | AI-032 | Model Lifecycle / Drift / Rollback | AI Ops | Admin AI Ops + Backend model runtime | Feedback registry/versioning، drift و Admin rollback در محیط زنده تأیید؛ backup/volume حفظ شد؛ candidate gate به‌علت ارزیابی ناکافی Promotion را مسدود کرد؛ Uplift و ml_service lifecycle کامل اثبات نشده | PARTIAL | P2 | ارزیابی معتبر Feedback با داده کافی و تکمیل/اثبات lifecycle برای Uplift و ml_service |
@@ -82,7 +82,7 @@
 | Training Pipeline | AI-007 | زیرساخت/زیرقابلیت Feedback/Learning؛ با AI-007 دوباره شمرده نشود؛ no consent gate per 2026-12-28 product decision؛ provenance و دسترسی محدود حفظ شود |
 | AI-022 Why Recommended | AI-022 | توضیح علت نمایش یک پیشنهاد مشخص؛ به داده و سیگنال همان ranking مستند باشد |
 | Compatibility Explainer | AI-026 | مقایسه شباهت/تفاوت دو پروفایل؛ محصول و معیار پذیرش جدا از Why Recommended |
-| Ticket Reply / Confidence / Analytics | AI-029 / AI-030 / AI-031 | سه خروجی متمایز؛ پیشنهاد پاسخ نیازمند تأیید انسانی است |
+| Ticket Reply / Confidence / Analytics | AI-029 / AI-030 / AI-031 | پاسخ خودکار در حالت امن؛ ارجاع موارد نیازمند بررسی به اپراتور؛ confidence/provenance و آمار تیکت به‌عنوان خروجی‌های جداگانه |
 | Pricing / Conversion Experiments | AI-034 | از Monetization scoring و Campaign Uplift متمایز؛ کنترل/درمان و actual conversion لازم |
 
 ## 5. Pack inventory — ۱۷ جزء موجود و مرز آن‌ها
@@ -841,10 +841,33 @@ Package 8 delivery work is closed for the verified operational scope. Live evide
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
 
-## Package 10 — AI ticket support
 
-- Ticket understanding is LLM-led, not limited to keyword/category rules. Free-form requests are classified into the reporting taxonomy, including `other`; a reply is eligible only when the model explicitly permits a safe, grounded response.
-- Billing/payment/refund, reports/complaints, security-sensitive requests, uncertainty, invalid structured output, insufficient evidence, and provider failures escalate to human review. No fabricated category/reply fallback is used when semantic analysis is unavailable.
-- Safe replies are persisted in `support_tickets.aiSuggestions.autoResponse` with provider, model version, reason, source, and confidence-method provenance. The worker does not insert an AI/support message into `ticket_messages`, set `firstResponseAt`, or resolve the ticket.
-- Evidence: consolidated QA PASS (TypeScript, 20 Jest, 6 Python tests); isolated live technical scenario (#9) and sensitive billing scenario (#11) both PASS. Cloudflare Workers AI supplied the technical reply; billing was escalated without an auto-response.
-- Status: PARTIAL — backend and isolated live evidence pass; runtime image build was skipped due external package-mirror network failure, and Admin/Mobile full product-flow plus production verification remain open.
+## Implementation evidence addendum — 2026-12-29 (Packages 9–15)
+
+- AI-011: Forecast input validation, explicit provider failure, and source/model provenance were added. Automatic data is daily registration count as a proxy, not Search Console organic visits; operator-supplied data is labelled unverified.
+- AI-012: Admin now distinguishes SEOScoreEngine actions from collaborative recommender output. The recommender remains unavailable until a provenance-backed interaction dataset, training trigger/status, and persistent model storage are verified.
+- AI-013: AEO history is read from persisted snapshots and displayed in SEO Studio. Broad dashboard collection no longer launches generic external-provider prompts.
+- AI-015: Backlink topic/provider failures now return unavailable (null), not a valid zero. Health is no longer treated as backlink quality; verified backlink graph/source data remains absent.
+- AI-029/030/031: In safe cases, the worker creates a visible AI ticket message and records AI_REPLIED; cases requiring human review are escalated to an operator. Confidence and sentiment methods are surfaced, and aggregate ticket counts and resolution metrics are exposed.
+- Revenue attribution: missing acquisition source is `unknown`; CAC/payback remain null where cost units or source mapping are not proven. Payment status has no refund/chargeback representation.
+- Audience: aggregate user-event, interaction, feature-adoption, and paid-purchase metrics are exposed with a minimum cohort size of 20. Profile completion is binary only; event counts are not a sequential conversion funnel.
+- AI-022: Mobile receives a maximum of three evidence-presence reasons; internal trust, phase, probability, and revenue component values are not exposed.
+- AI-023: Own-profile analysis requires explicit per-request consent and filters model claims to populated profile fields.
+- AI-024/025/026/028: Existing backend features and mobile consumers were retained; profile explanation and comparison are limited to visible fields, conversation summary requires explicit consent, and rewriting remains draft-only.
+- AI-027: Optional profile guidance uses only about-me, interests, values, and partner-expectation fields; private/sensitive fields are excluded and no completeness penalty is calculated.
+- AI-036 and full AI Ops configuration/lifecycle remain incomplete and require further design/verification.
+
+
+## SEO source-integrity update — 2026-12-29
+
+Further source cleanup was completed to preserve the project's earlier decision to remove unused/synthetic SEO output:
+- External Search Console, GA4, PageSpeed, SERP, and DataForSEO methods now return null/unavailable when configuration/provider data is missing; their former mock fallbacks were removed and cache keys versioned to avoid old mock cache entries.
+- Technical SEO uses measured Lighthouse SEO-category score only; missing audit/CrUX/Search Console fields remain null. User SEO signals remain unavailable until a verified source is connected.
+- Campaign analytics no longer synthesize default keyword difficulty/content length/conversion days or AI predictions. Since SEOActivity does not carry a currency contract, campaign monetary aggregates/ROI are not calculated or treated as an SEO score.
+- Competitor analysis and historical changes are unavailable until a verified provider/source provenance exists; static competitor fixtures and unproven snapshots are not consumed.
+- Legacy revenue dashboard no longer supplies a fixed 10% growth forecast, fixed peak seasons, or hardcoded scaling load/learning claims.
+- Revenue source remains unknown when absent; LTV/paid amounts remain separated by currency. Forecasts with insufficient history return null growth and expose their heuristic, non-calibrated range method.
+
+## Package 9 execution reference — 2026-12-29
+
+The active execution checklist and acceptance gates for AI-011, AI-012, AI-013, and AI-015 are maintained in `docs/qa/PACKAGE_9_EXECUTION_PLAN_2026-12-29.md`. Inventory dispositions remain unchanged: AI-011/012/013 PARTIAL and AI-015 SOURCE GAP until their respective evidence is complete.

@@ -3330,14 +3330,110 @@ The current trainer requires at least 50 provenance-complete records and 10 hold
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
 
-## Package 10 — AI ticket support acceptance
+## Package 9–15 continuation — 2026-12-29 — bounded implementation evidence
 
-- [x] LLM-led free-form ticket classification and safe-reply contract covered by backend Jest tests; semantic analysis does not silently fall back to a static keyword category.
-- [x] Sensitive billing/payment ticket escalates to human review; live isolated ticket #11 persisted `category=billing`, `priority=high`, `replyMode=human`, and no auto-response/provider metadata.
-- [x] Safe technical ticket receives an LLM-generated response; live isolated ticket #9 persisted `replyMode=auto`, Cloudflare provider/model provenance, and a non-empty `aiSuggestions.autoResponse`.
-- [x] Worker does not insert an AI/support message into `ticket_messages` or set `firstResponseAt` in either live scenario.
-- [x] Failure/uncertainty and provider fallback contracts are covered by the Package10 backend tests; Python contract and sentiment tests pass.
-- [ ] Verify Admin ticket detail displays the persisted AI suggestion and human escalation correctly in the integrated product flow.
-- [ ] Verify Mobile integration in the integrated product flow.
-- [ ] Build and scan the production backend runtime image; this check was skipped in local QA because Debian package mirrors were unreachable.
-- Acceptance: PARTIAL. Backend consolidated QA and isolated live read-only assertions pass; remaining product-flow and runtime-image evidence is required before release sign-off.
+**Branch:** `feat/package-9-15-minimum-acceptance-20261229`
+
+### Package 9 — SEO/AEO
+- **Changed:** AEO provider failures now return `status: error` and `mentioned: null`; mention-rate calculation excludes failed provider calls and reports unavailable when every check fails.
+- **Changed:** AEO API now returns `data_available`, `checked_count`, `failed_count`, and nullable `mention_rate`.
+- **Tests added:** provider failure classification, exclusion of failed checks from mention-rate, and all-failed unavailable behavior.
+- **Not verified:** Python test execution, live provider behavior, Redis persistence/history, Admin consumption, recommender training/callsite, backlink data/callsite, and SEO forecast runtime.
+
+### Package 10 — Support Intelligence
+- **Changed:** removed the fixed `0.85` ticket confidence. Confidence is now derived from observed category, priority, and sentiment evidence; the response identifies the calculation method and sentiment source.
+- **Tests added:** evidence-sensitive confidence, bounded confidence, and transformer confidence propagation.
+- **Not verified:** real model availability/calibration, live provider behavior, Admin ticket analytics, and deployed behavior.
+
+### Package 11 — Revenue/Monetization
+- **Preserved:** existing RevenueScorer separation and tests that prevent LTV/purchase/trust values from changing compatibility ranking. No duplicate scoring implementation was introduced.
+- **Open:** refund/chargeback reconciliation, acquisition-source missingness, actual purchase cohort reconciliation, and experiment runtime evidence. No PASS status is claimed.
+
+### Package 12 — AI Ops/Configuration
+- **Changed:** default health registry URLs for AEO Tracker, Backlink Quality, and AI Support now match the current Compose service names/internal ports.
+- **Tests added:** health registry endpoint contract coverage in `system-health.qa-05.spec.ts`.
+- **Not verified:** Jest execution, deployed container health, secret isolation, rollback, and full AI Pack Control Center authorization.
+
+### Package 10 — removal of unused fabricated output
+- **Removed:** the unconsumed `/api/seo-insights` endpoint and its hardcoded sample metrics from AI Support, plus the unused NestJS proxy and its HTTP-module dependency. Repository search found no other in-repository consumer of this method/endpoint.
+- **Not verified:** external consumers, Python tests, and Backend TypeScript/Jest execution.
+
+### Package 13 — Audience foundations
+- **Removed:** the unused `UserEventService.getUserStats()` compatibility stub that returned hardcoded zero metrics. Repository search found no in-repository callsite; canonical user-level metrics remain in `UserMetricsService`.
+- **Not implemented:** Admin aggregate audience/funnel/cohort consumer, minimum cohort enforcement, event reconciliation, and privacy acceptance. No AUD identifier is marked PASS.
+
+### Package 14 — Advanced product features
+- **Existing source/test evidence:** AI-024 public-profile explanation, AI-025 approved-message conversation summary, and AI-026 visible-field compatibility explanation are implemented in `AiProductFeaturesService`; targeted tests already exist in `ai-product-features.service.spec.ts`.
+- **Existing endpoint evidence:** AI-028 rewrite-message endpoint is present and documented as returning a draft, never sending it.
+- **Open:** AI-022 ranking-grounded reasons, AI-023 own-profile analysis, AI-027 profile completion guidance, Mobile consumption, and execution of the existing targeted tests. No overall AI-022..028 PASS is claimed.
+
+### Package 15 — Full Acceptance
+- **Open:** complete release gate across AI-001..AI-036, AUD-001..AUD-005, and all 17 Packs. Existing historical PASS evidence remains unchanged.
+
+**Evidence boundary:** Source changes and test cases were committed to the branch through GitHub. No Python/Jest/TypeScript command or deployed HTTP test was run in this environment. These additions are implementation/test artifacts only; they do not establish PASS. Existing historical PASS evidence remains unchanged.
+
+
+## Package 9–15 execution record — 2026-12-29
+
+### Changes recorded
+- AI-011: Forecast requires at least 14 daily observations, validates the requested horizon, times out the Python call, returns an explicit unavailable error, and records whether the series is the registration proxy or operator-supplied. Admin displays provenance.
+- AI-013: AEO history is exposed through NestJS and shown in Admin SEO Studio. SEO metric collection reads the latest persisted snapshot instead of generating generic provider calls during every dashboard refresh.
+- AI-015: Topic similarity and combined backlink scoring distinguish missing/provider-failed data from a valid zero. Admin health is not presented as a backlink quality score.
+- AI-029: In safe cases, the worker stores the generated reply in `aiSuggestions.autoResponse` and creates a visible `MessageType.AI` ticket message with an `AI_REPLIED` event. `firstResponseAt` is set after the message is saved. Duplicate retries do not create another AI message. Sensitive or human-review cases are escalated to an operator instead of receiving an automatic reply.
+- AI-030: Rule-evidence confidence and sentiment method/confidence are stored and labelled as non-calibrated evidence, not model probability.
+- AI-031: Aggregate support ticket counts and average resolution time are exposed; absent resolution history is null, not zero.
+- Revenue attribution: absent source becomes `unknown`; unused source-weight reads were removed from LTV aggregation. CAC and payback remain null.
+- Audience intelligence: aggregate event and payment metrics are exposed with minimum cohort size 20 and explicit limitations. No user-level records are returned.
+- AI-022: Public suggestion response now returns allowlisted evidence-presence flags and personality signal type only; ranking, trust, phase, probability, and commercial components remain server-side. Mobile explanation shows at most three reasons.
+- AI-023: Added explicit-consent own-profile analysis with source-allowlisted evidence and optional suggestions; mobile consumer added.
+- AI-027: Added optional guidance based only on non-sensitive profile fields; mobile consumer added.
+- Existing AI-024/025/026/028 mobile consumers and backend implementations were retained; they were not replaced with static output.
+
+### Tests authored or extended (not executed)
+- `python-ai/services/ai_aeo_tracker/test_aeo_tracker.py`
+- `python-ai/services/ai_support/test_ticket_analyzer.py`
+- `src/admin-api/controllers/system-health.qa-05.spec.ts`
+- `src/seo/services/seo-score-engine.service.spec.ts`
+- `src/seo/services/seo-collector.service.spec.ts`
+- `src/suggestion/suggestion-reason.mapper.spec.ts`
+- `src/ai-support/processors/ai-support.processor.spec.ts`
+- `src/ai-assistant/ai-product-features.service.spec.ts` (AI-023 and AI-027 cases added)
+- Mobile `src/utils/suggestionReason.test.ts` (public contract/max-three case added)
+
+### Remaining blockers / no false PASS
+- AI-012: no provenance-backed SEO content interaction dataset, training trigger/completion contract, or verified persistent model volume.
+- AI-015: no verified backlink graph, trusted-seed provenance, or live source collector.
+- Revenue: PaymentStatus does not represent refund/chargeback; no net revenue reconciliation is possible from current entity contract.
+- Audience: only binary `isCompleted` exists; per-step profile funnel events are absent. Event counts are per-step distinct-user counts, not sequential conversion rates.
+- AI Ops: full authorized configuration management, secret isolation, audit, and rollback remain open.
+- Package 15 remains OPEN; all tests above are authored only and have not been run. No deployment, migration, PR, merge, or live provider/Redis/database/Admin/mobile QA was performed.
+
+
+### Additional SEO/revenue cleanup — 2026-12-29
+- Removed mock fallbacks from `ExternalSEOToolsService` for Search Console, GA4, PageSpeed, SERP, and DataForSEO; cache keys were versioned so older cached mock payloads are not reused.
+- `TechnicalSEOService` now returns null when there is no measured provider data and only exposes a measured Lighthouse SEO-category score as its SEO score.
+- `UserSEOSignalsService` no longer returns hardcoded geographic/engagement/content metrics; it remains unavailable until a verified event source is connected.
+- `CampaignSEOService` no longer injects default keyword difficulty, content length, conversion days, hardcoded domain, or unverified AI predictions. Financial totals/ROI are withheld because the SEO activity schema has no currency field.
+- `CompetitorSEOService` no longer creates mock competitors or reuses snapshots without source provenance; Admin shows the source gap.
+- Legacy SEO dashboard fixed growth/peak-season/server-load and hardcoded recommendation/learning claims were removed.
+- Revenue source fallback in both attribution services is `unknown`; LTV/paid purchase totals stay per currency and raw stored units; revenue forecast without history returns null growth and declares its non-calibrated heuristic range.
+
+### Additional tests authored (not executed)
+- `src/seo/services/external-seo-tools.service.spec.ts`
+- `src/seo/services/user-seo-signals.service.spec.ts`
+- `src/seo/services/campaign-seo.service.spec.ts`
+- `src/seo/services/competitor-seo.service.spec.ts`
+- `src/revenue/revenue-intelligence.service.spec.ts`
+
+These additions remain implementation evidence only; no local TypeScript/Jest/Python run or CI check is recorded.
+
+
+### Final source-boundary corrections — 2026-12-29
+- AEO history transport failures now remain unavailable rather than being presented as an empty successful history; the collector records a separate `aeo_history_unavailable` reason.
+- SERP feature detection no longer creates a Featured Snippet recommendation when the provider is unavailable; unreturned SERP feature fields remain null. Default `default keyword` and hardcoded domain fallbacks were removed.
+- Backlink embedding failures and PageRank non-convergence now raise provider errors rather than returning similarity `0` or uniform synthetic TrustFlow scores. Backlink health checks the embedding dependency and old zero-score cache entries are bypassed.
+- Organic funnel counts now use only the explicit `organic` acquisition source; ambiguous `google` referrers are not classified as organic. Paid buyers are counted from successful payments, and revenue remains separated by currency and stored units.
+- Revenue forecast now requires at least 14 daily observations and a positive baseline; insufficient history returns an empty forecast and null growth instead of zero growth.
+- The unused private CAC calculation and unused source-weight lookup in LTV reporting were removed; CAC/payback remain unavailable until currency-aware cost evidence exists.
+
+Additional tests authored (not executed): `src/seo/services/serp-feature-hunter.service.spec.ts` and `python-ai/services/ai_backlink_quality/test_backlink_quality.py`.

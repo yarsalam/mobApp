@@ -31,6 +31,7 @@ describe('OpenRouterClientService.askStrict', () => {
     const service = createService();
     const provider = {
       name: 'TestProvider',
+      modelVersion: 'test-model',
       available: () => true,
       chat: jest.fn<(...args: any[]) => Promise<string>>()
         .mockRejectedValue(new Error('provider unavailable')),
@@ -50,6 +51,7 @@ describe('OpenRouterClientService.askStrict', () => {
     const service = createService();
     const provider = {
       name: 'TestProvider',
+      modelVersion: 'test-model',
       available: () => true,
       chat: jest.fn<(...args: any[]) => Promise<string>>()
         .mockResolvedValue('{"scores":{}}'),
@@ -64,11 +66,62 @@ describe('OpenRouterClientService.askStrict', () => {
     expect(provider.chat.mock.calls[0][1]).toBe(900);
   });
 
+  it('returns provider and model metadata for the successful strict provider', async () => {
+    const service = createService();
+    const provider = {
+      name: 'Cloudflare Workers AI',
+      modelVersion: '@cf/meta/test-model',
+      available: () => true,
+      chat: jest.fn<(...args: any[]) => Promise<string>>()
+        .mockResolvedValue('{"result":"ok"}'),
+      classify: async () => null,
+    };
+
+    jest.spyOn(service as any, 'getStrictProviders').mockReturnValue([provider]);
+
+    await expect(service.askStrictWithMetadata(request)).resolves.toEqual({
+      content: '{"result":"ok"}',
+      provider: 'Cloudflare Workers AI',
+      modelVersion: 'Cloudflare Workers AI:@cf/meta/test-model',
+    });
+  });
+
+  it('returns metadata from the fallback provider after the first provider fails', async () => {
+    const service = createService();
+    const first = {
+      name: 'First',
+      modelVersion: 'first-model',
+      available: () => true,
+      chat: jest.fn<(...args: any[]) => Promise<string>>()
+        .mockRejectedValue(new Error('unavailable')),
+      classify: async () => null,
+    };
+    const second = {
+      name: 'Second',
+      modelVersion: 'second-model',
+      available: () => true,
+      chat: jest.fn<(...args: any[]) => Promise<string>>()
+        .mockResolvedValue('{"result":"fallback"}'),
+      classify: async () => null,
+    };
+
+    jest.spyOn(service as any, 'getStrictProviders').mockReturnValue([first, second]);
+
+    await expect(service.askStrictWithMetadata(request)).resolves.toEqual({
+      content: '{"result":"fallback"}',
+      provider: 'Second',
+      modelVersion: 'Second:second-model',
+    });
+    expect(first.chat).toHaveBeenCalledTimes(1);
+    expect(second.chat).toHaveBeenCalledTimes(1);
+  });
+
   it('uses Cloudflare first and excludes Gemini in askStrict', async () => {
     const service = createService();
 
     const makeProvider = (name: string, answer: string) => ({
       name,
+      modelVersion: 'test-model',
       available: () => true,
       chat: jest.fn<(...args: any[]) => Promise<string>>()
         .mockResolvedValue(answer),
@@ -127,49 +180,11 @@ describe('OpenRouterClientService.askStrict', () => {
     }
   });
 
-  it('returns provider metadata while preserving ask prompt and fallback behavior', async () => {
-    const service = createService();
-    const first = {
-      name: 'Cloudflare Workers AI',
-      modelVersion: '@cf/meta/llama-3.1-8b-instruct',
-      available: () => true,
-      chat: jest.fn<(...args: any[]) => Promise<string>>()
-        .mockRejectedValue(new Error('unavailable')),
-      classify: async () => null,
-    };
-    const second = {
-      name: 'Groq',
-      modelVersion: 'llama-3.1-8b-instant',
-      available: () => true,
-      chat: jest.fn<(...args: any[]) => Promise<string>>()
-        .mockResolvedValue('{"category":"technical"}'),
-      classify: async () => null,
-    };
-    jest.spyOn(service as any, 'getProviders').mockReturnValue([first, second]);
-
-    await expect(service.askWithMetadata({
-      ...request,
-      systemPrompt: 'Ticket-specific semantic JSON prompt',
-      maxTokens: 400,
-    })).resolves.toEqual({
-      content: '{"category":"technical"}',
-      provider: 'Groq',
-      modelVersion: 'Groq:llama-3.1-8b-instant',
-    });
-
-    expect(first.chat).toHaveBeenCalledTimes(1);
-    expect(second.chat).toHaveBeenCalledTimes(1);
-    expect(second.chat.mock.calls[0][1]).toBe(400);
-    expect(second.chat.mock.calls[0][0][0]).toEqual({
-      role: 'system',
-      content: 'Ticket-specific semantic JSON prompt',
-    });
-  });
-
   it('falls through to the next provider in ask', async () => {
     const service = createService();
     const first = {
       name: 'First',
+      modelVersion: 'test-model',
       available: () => true,
       chat: jest.fn<(...args: any[]) => Promise<string>>()
         .mockRejectedValue(new Error('unavailable')),
@@ -177,6 +192,7 @@ describe('OpenRouterClientService.askStrict', () => {
     };
     const second = {
       name: 'Second',
+      modelVersion: 'test-model',
       available: () => true,
       chat: jest.fn<(...args: any[]) => Promise<string>>()
         .mockResolvedValue('Cloudflare answer'),
@@ -194,6 +210,7 @@ describe('OpenRouterClientService.askStrict', () => {
     const service = createService();
     const first = {
       name: 'First',
+      modelVersion: 'test-model',
       available: () => true,
       chat: jest.fn<(...args: any[]) => Promise<string>>()
         .mockRejectedValue(new Error('unavailable')),
@@ -201,6 +218,7 @@ describe('OpenRouterClientService.askStrict', () => {
     };
     const second = {
       name: 'Second',
+      modelVersion: 'test-model',
       available: () => true,
       chat: jest.fn<(...args: any[]) => Promise<string>>()
         .mockResolvedValue('{"scores":{}}'),
@@ -239,6 +257,7 @@ describe('OpenRouterClientService.askStrict', () => {
     const service = createService();
     const first = {
       name: 'First',
+      modelVersion: 'test-model',
       available: () => true,
       chat: async () => '',
       classify: jest.fn<() => Promise<string | null>>()
@@ -246,6 +265,7 @@ describe('OpenRouterClientService.askStrict', () => {
     };
     const second = {
       name: 'Second',
+      modelVersion: 'test-model',
       available: () => true,
       chat: async () => '',
       classify: jest.fn<() => Promise<string | null>>()

@@ -2,9 +2,6 @@ FROM node:22-bookworm-slim AS builder
 
 WORKDIR /app
 
-# Refresh Debian package indexes on each CI build; avoid reusing stale security layers.
-ARG APT_REFRESH=local
-
 # Native build dependency for sharp.
 RUN apt-get update \
   && apt-get upgrade -y --no-install-recommends \
@@ -21,15 +18,17 @@ RUN npm prune --omit=dev --legacy-peer-deps
 
 FROM node:22-bookworm-slim AS runner
 
-# Keep the runtime package layer fresh even when BuildKit cache is enabled.
-ARG APT_REFRESH=local
+# Invalidate the OS-package layer on each CI image build so apt security fixes
+# are not hidden behind a cached apt-get update/upgrade layer.
+ARG DEBIAN_SECURITY_REFRESH=0
 
 ENV NODE_ENV=production
 ENV PORT=5000
 WORKDIR /app
 
 # Runtime shared library for sharp only; no compiler/build toolchain in this stage.
-RUN apt-get update \
+RUN printf '%s' "$DEBIAN_SECURITY_REFRESH" >/dev/null \
+  && apt-get update \
   && apt-get upgrade -y --no-install-recommends \
   && apt-get install -y --no-install-recommends libvips42 \
   && rm -rf /var/lib/apt/lists/* \

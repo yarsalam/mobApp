@@ -57,6 +57,7 @@ class AEOVisibilityTracker:
             client = redis.Redis(
                 host=os.getenv("REDIS_HOST", "redis"),
                 port=int(os.getenv("REDIS_PORT", 6379)),
+                password=os.getenv("REDIS_PASSWORD") or None,
                 decode_responses=True,
                 socket_connect_timeout=2,
             )
@@ -110,6 +111,7 @@ class AEOVisibilityTracker:
                     "prompt": original_prompt,
                     "engine": self.provider.name,
                     "mentioned": mentioned,
+                    "status": "ok",
                     "sentiment": await self._analyze_sentiment(text, brand),
                     "response_preview": text[:200],
                     "checked_at": datetime.now(timezone.utc).isoformat(),
@@ -124,7 +126,8 @@ class AEOVisibilityTracker:
         return {
             "prompt": original_prompt,
             "engine": self.provider.name,
-            "mentioned": False,
+            "mentioned": None,
+            "status": "error",
             "sentiment": "unknown",
             "error": str(last_error),
             "checked_at": datetime.now(timezone.utc).isoformat(),
@@ -159,11 +162,35 @@ class AEOVisibilityTracker:
         digest = hashlib.sha256(f"{brand}:{rendered_prompt}".encode()).hexdigest()[:16]
         return f"aeo:cache:{self.provider.name}:{digest}"
 
+    @staticmethod
+    def summarize_results(results: List[Dict]) -> Dict:
+        # Legacy cached failures may not have a status field but include an error.
+        valid_results = [
+            result
+            for result in results
+            if result.get("status") != "error" and not result.get("error")
+        ]
+        failed_count = len(results) - len(valid_results)
+        return {
+            "data_available": bool(valid_results),
+            "checked_count": len(valid_results),
+            "failed_count": failed_count,
+            "mention_rate": (
+                round(
+                    sum(1 for result in valid_results if result.get("mentioned"))
+                    / len(valid_results),
+                    3,
+                )
+                if valid_results
+                else None
+            ),
+        }
+
     def _save_snapshot(self, brand: str, results: List[Dict]) -> None:
         key = HISTORY_REDIS_KEY_FMT.format(brand=brand)
         snapshot = {
             "date": datetime.now(timezone.utc).date().isoformat(),
-            "mention_rate": sum(1 for r in results if r.get("mentioned")) / max(len(results), 1),
+            **self.summarize_results(results),
             "results": results,
         }
         try:
@@ -175,11 +202,17 @@ class AEOVisibilityTracker:
         except Exception as exc:
             logger.warning("Could not save AEO history: %s", exc)
 
-    def get_history(self, brand: str) -> List[Dict]:
+    def get_history(self, brand: str) -> Optional[List[Dict]]:
+        # An empty list means Redis was queried successfully and no snapshot exists.
+        # None means history storage is unavailable or returned an invalid payload.
         if not self._redis:
-            return []
+            return None
         try:
             raw = self._redis.get(HISTORY_REDIS_KEY_FMT.format(brand=brand))
-            return json.loads(raw) if raw else []
-        except Exception:
-            return []
+            if not raw:
+                return []
+            history = json.loads(raw)
+            return history if isinstance(history, list) else None
+        except Exception as exc:
+            logger.warning("Could not read AEO history: %s", exc)
+            return None

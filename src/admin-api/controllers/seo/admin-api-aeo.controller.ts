@@ -1,8 +1,8 @@
-import { Controller, Post, Body, UseGuards, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Body, UseGuards, Get, Query } from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
+import { ConfigService } from '@nestjs/config';
 import { AEOTrackerService } from '../../../seo/services/intelligence/aeo-tracker.service';
 import { SeoRecommenderService } from 'src/seo/services/seo-recommender.service';
-import { BacklinkQualityService } from 'src/seo/services/backlink-quality.service';
 import { SEOScoreEngine } from 'src/seo/services/seo-score-engine.service';
 import { SEOCollectorService } from 'src/seo/services/seo-collector.service';
 
@@ -12,9 +12,9 @@ export class AdminApiAeoController {
   constructor(
     private readonly aeoTracker: AEOTrackerService,
     private readonly recommenderService: SeoRecommenderService,
-    private readonly backlinkQualityService: BacklinkQualityService,
     private readonly seoScoreEngine: SEOScoreEngine,
     private readonly seoCollectorService: SEOCollectorService,
+    private readonly config: ConfigService,
   ) {}
 
   /**
@@ -38,19 +38,43 @@ export class AdminApiAeoController {
       return { success: false, data: null };
     }
   }
+  @Get('history')
+  async getHistory() {
+    const brand = this.config.get<string>('BRAND_NAME')?.trim();
+    if (!brand) {
+      return { status: 'unavailable', reason: 'brand_not_configured', data: [] };
+    }
+    const history = await this.aeoTracker.getHistory(brand);
+    if (history === null) return { status: 'unavailable', brand, data: [] };
+    return { status: history.length > 0 ? 'available' : 'no_data', brand, data: history };
+  }
+
   // backend/src/admin-api/controllers/seo/admin-api-seo.controller.ts
 
   @Get('recommendations')
   async getRecommendations(@Query('userId') userId: string) {
-    const result = await this.recommenderService.recommend(userId, 5);
-    return { success: true, data: result };
+    if (!userId?.trim()) throw new BadRequestException('userId is required');
+    const result = await this.recommenderService.recommend(userId.trim(), 5);
+    if (result === null || result === undefined) {
+      return {
+        success: false,
+        status: 'not_ready',
+        reason: 'The collaborative recommender has no verified trained model or recommendation data.',
+        data: null,
+      };
+    }
+    return { success: true, status: 'ready', data: result };
   }
 
   @Get('backlink-quality')
-  async getBacklinkQuality(@Query('domain') domain: string) {
+  async getBacklinkQuality() {
     // فرض: یک متد ساده‌تر برای گرفتن امتیاز یک دامنه، از health/cache موجود
-    const health = await this.backlinkQualityService.health();
-    return { success: true, data: health };
+    return {
+      success: false,
+      status: 'quality_unavailable',
+      data: null,
+      reason: 'A verified backlink graph and source provenance are not connected yet.',
+    };
   }
 
   @Get('full-score')

@@ -37,7 +37,7 @@ export class TicketEvent {
   @Column({ type: 'json', nullable: true })
   meta: Record<string, any>;
 
-  @Column({ nullable: true })
+  @Column({ type: 'int', nullable: true })
   actorId: number | null;
 
   @CreateDateColumn()

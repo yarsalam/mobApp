@@ -39,8 +39,6 @@ class TrustFlowCalculator:
             pr = nx.pagerank(G, personalization=personalization, alpha=0.85)
         except nx.PowerIterationFailedConvergence as exc:
             logger.error("PageRank did not converge: %s", exc)
-            # fallback: توزیع یکنواخت به‌جای کرش کامل سرویس
-            n = len(G.nodes())
-            return {node: 1.0 / n for node in G.nodes()} if n else {}
+            raise RuntimeError('trust_flow_not_converged') from exc
 
         return pr

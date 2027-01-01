@@ -69,7 +69,7 @@ Status meanings:
 | AI-026 | Compatibility Explainer | Generic text compare exists; independent profile comparison consumer not established | Build distinct from AI-022; compare only authorized profile attributes; evidence for each similarity/difference; insufficient-data handling | Mobile comparison/suggestion detail; field authorization and explanation tests |
 | AI-027 | Profile Completeness Intelligence | Existing profile completion/validation flows; independent intelligent guidance not established | Define non-sensitive completeness rubric and optional suggestions; do not pressure disclosure; no completeness penalty for private/sensitive fields | Mobile profile completion; rubric and privacy tests |
 | AI-028 | Message Rewrite / Polite Rewrite | Moderation and assistant foundations; two distinct consumer flows not proven | Implement one rewrite capability with two separately tested consumers: normal composer and medium-warning correction; preserve meaning; never rewrite around high/critical policy | Mobile composer + moderation correction; two consumer suites, semantic preservation and policy tests |
-| AI-029 | AI Ticket Reply | Ticket analysis and template response foundations; operator-approved AI draft not established | Generate reply draft from authorized ticket context; human approval required; audit prompt/model/draft; never auto-send | Admin ticket detail; approval, audit and data isolation tests |
+| AI-029 | AI Ticket Reply | Backend ticket analysis and AI response worker | In safe cases, create a user-visible AI ticket message; route sensitive or human-review cases to an operator | Worker tests for visible AI reply, duplicate prevention and human escalation |
 | AI-030 | Ticket Confidence & Provenance | Ticket analyzer currently exposes fixed `confidence_score` in reviewed source | Replace fixed confidence with calibrated model confidence or clearly labeled heuristic score; include model/rule version, source, coverage and insufficient-data state | Admin ticket UI; calibration, provenance and no-fake-confidence tests |
 | AI-031 | Ticket Analytics | Ticket records/events and Admin ticket views exist; end-to-end audience analytics not established | Define metrics/denominators/time windows; reconcile to ticket records; aggregate/anonymize; remove hardcoded sample trends | Admin Support Analytics; SQL reconciliation and small-cohort privacy tests |
 | AI-032 | Model Lifecycle / Drift / Rollback | AI Ops and pack-control foundations; Feedback registry/versioning, drift, candidate gate and deployed Admin rollback verified; Uplift/ml_service lifecycle and sufficient-data evaluation remain incomplete | Preserve immutable artifact/version, evaluation gate, drift alert and auditable rollback; do not promote candidates with insufficient evaluation | Live Admin rollback rehearsal and Registry audit PASS; candidate promotion blocked; 50 complete provenance records required for evaluation |
@@ -120,7 +120,7 @@ IDs: AI-006, AI-008, AI-009, AI-010, AI-025, AI-028.
 ### Workstream 4 — Support and learning loop
 IDs: AI-007, AI-016, AI-029, AI-030, AI-031, AI-033.
 - Correct ticket analysis quality/confidence/provenance.
-- Add operator-approved ticket reply drafts and aggregate analytics.
+- Generate and store AI ticket replies for safe cases; route cases requiring human review to an operator. Retain the existing ticket analytics.
 - Complete mobile feedback with output/model linkage and consent.
 - Connect feedback ingestion to a traceable, evaluated training pipeline.
 
@@ -1157,11 +1157,24 @@ The Package 8 implementation/delivery milestone is closed for the bounded scope 
 
 **Status: PARTIAL.** The live dataset has 10 provenance-complete feedback records, below the required 50-record evaluation threshold. Therefore the candidate evaluation remains insufficient and model promotion is blocked. Keep Package 8 recorded as PARTIAL for this sample-count reason; do not claim model-quality PASS or promote the candidate. Proceed to Package 9 with this limitation documented.
 
-## Package 10 — AI ticket support (2026-12-29)
 
-- Ticket understanding is LLM-led for free-form content. The validated output includes reporting category (`technical`, `billing`, `account`, `feature_request`, `report`, or `other`), priority, explicit reply-safety decision, and Persian response.
-- Billing/payment/refund, reports/complaints, security-sensitive requests, model-declared uncertainty, invalid structured output, insufficient evidence, and provider failures fail closed to human review. No static keyword classifier substitutes for unavailable semantic analysis.
-- A safe generated reply is stored in `support_tickets.aiSuggestions.autoResponse` with `replyProvider`, `replyModelVersion`, `autoResponseSource`, `replyReason`, and `confidenceMethod` provenance. It is not inserted as an AI/support row in `ticket_messages`; it does not set `firstResponseAt` or resolve the ticket.
-- Confidence provenance is explicit (`llm_semantic_v1` for semantic decisions and `safety_rules_v1` for safety escalations); it is not represented as a calibrated probability.
-- Evidence: consolidated local QA PASS (TypeScript build, 20 Jest tests, 6 Python unit tests, Git diff checks); isolated live technical ticket #9 received a Cloudflare Workers AI response, and isolated billing ticket #11 escalated to human review with no auto-response. Both live read-only assertions PASS.
-- Acceptance status: PARTIAL. Backend code and the two isolated live scenarios pass. Runtime-image build was skipped because the environment could not reach Debian package mirrors; full Admin/Mobile product-flow verification and production deployment evidence remain outstanding.
+## Package 9–15 implementation progress — 2026-12-29
+
+Bounded implementation work has been added on the feature branches for Backend, Admin, and Mobile. The focus is minimum acceptance behavior, data provenance, explicit failure states, and real consumers; no new model training or synthetic data source was introduced.
+
+- Package 9: Forecast provenance/error handling, persisted AEO history/Admin view, no automatic generic AEO calls, and truthful recommender/backlink availability. AI-012 and AI-015 remain open for source/integration reasons.
+- Package 10: Safe AI replies are stored as visible AI ticket messages with an AI_REPLIED event; cases requiring human review are escalated to an operator. Confidence/sentiment method metadata and existing aggregate ticket analytics are retained.
+- Package 11: Unknown attribution source is preserved; unsupported CAC/payback remain null. Refund/chargeback reconciliation is blocked by the current payment contract.
+- Package 12: Health endpoint URL corrections from earlier changes remain; full AI Ops configuration and lifecycle controls remain open.
+- Package 13: Privacy-suppressed aggregate audience metrics and Admin display added; detailed profile-step funnel and sequential behavior funnel are not available from current events.
+- Package 14: AI-022 public reason contract, AI-023 consent-gated self-profile analysis, AI-027 optional non-sensitive guidance, with existing AI-024/025/026/028 consumers retained.
+- Package 15: Final acceptance gate remains OPEN pending laptop tests, live integration evidence, and closure of source/configuration blockers.
+
+
+## SEO/revenue source-integrity corrections — 2026-12-29
+
+Removed the remaining synthetic SEO provider fallbacks and legacy dashboard placeholders. Unconfigured external data sources now return unavailable/null; campaign financial metrics remain unavailable without currency metadata; competitor data requires provenance; user SEO signals require a verified source. Revenue attribution no longer assumes organic for unknown source, and forecasts without history return null growth. These changes do not close the source gaps for AI-012, AI-015, or monetization refund/chargeback reconciliation.
+
+## Package 9 execution checklist — 2026-12-29
+
+The current bounded implementation and remaining acceptance gates for AI-011, AI-012, AI-013, and AI-015 are tracked in `docs/qa/PACKAGE_9_EXECUTION_PLAN_2026-12-29.md`. This checklist preserves the existing source-gap and partial dispositions; it does not create a Package 9 PASS.

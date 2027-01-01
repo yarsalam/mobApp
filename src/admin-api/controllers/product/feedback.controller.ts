@@ -16,7 +16,7 @@ export class FeedbackController {
     private readonly config: ConfigService,
   ) {
     this.aiFeedbackUrl =
-      this.config.get('AI_FEEDBACK_URL') || 'http://ai_feedback:8005';
+      this.config.get('AI_FEEDBACK_URL') || 'http://ai_feedback:8004';
   }
 
   @Get('metrics')

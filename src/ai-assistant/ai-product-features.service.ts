@@ -66,6 +66,93 @@ export class AiProductFeaturesService {
     };
   }
 
+  async getProfileCompletenessGuidance(userId: number) {
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      throw new BadRequestException('Invalid authenticated user');
+    }
+    const user = await this.users.findOne({
+      where: { id: userId, status: 'active' },
+      select: ['id', 'aboutme', 'hobbies_self', 'values_self', 'partner_about'],
+    });
+    if (!user) throw new NotFoundException('Profile not found');
+    const sections = [
+      { field: 'aboutme', label: 'معرفی کوتاه', filled: typeof user.aboutme === 'string' && user.aboutme.trim().length > 0, suggestion: 'یک معرفی کوتاه و واقعی درباره علایق یا سبک زندگی دلخواهتان بنویسید.' },
+      { field: 'hobbies_self', label: 'علایق', filled: Array.isArray(user.hobbies_self) && user.hobbies_self.length > 0, suggestion: 'چند علاقه یا فعالیتی را اضافه کنید که دوست دارید درباره‌شان گفتگو کنید.' },
+      { field: 'values_self', label: 'ارزش‌ها', filled: Array.isArray(user.values_self) && user.values_self.length > 0, suggestion: 'در صورت تمایل، ارزش‌هایی را که برایتان مهم‌اند مشخص کنید.' },
+      { field: 'partner_about', label: 'انتظارات از رابطه', filled: typeof user.partner_about === 'string' && user.partner_about.trim().length > 0, suggestion: 'در صورت تمایل، انتظارات کلی و محترمانه‌تان از رابطه را توضیح دهید.' },
+    ];
+    const completed = sections.filter((section) => section.filled).map((section) => section.label);
+    const suggestions = sections.filter((section) => !section.filled).map(({ field, label, suggestion }) => ({ field, label, suggestion }));
+    return {
+      status: suggestions.length ? 'optional_gaps' : 'complete',
+      completedSections: completed,
+      optionalSuggestions: suggestions,
+      note: 'این راهنما اختیاری است؛ هیچ بخش خصوصی یا حساس در معیار تکمیل وارد نمی‌شود و خالی گذاشتن آن‌ها امتیاز یا جریمه‌ای ندارد.',
+    };
+  }
+  async analyzeOwnProfile(userId: number) {
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      throw new BadRequestException('Invalid authenticated user');
+    }
+    const user = await this.users.findOne({
+      where: { id: userId, status: 'active' },
+      select: ['id', 'aboutme', 'partner_about', 'hobbies_self', 'values_self'],
+    });
+    if (!user) throw new NotFoundException('Profile not found');
+    const profile = {
+      aboutme: user.aboutme, partner_about: user.partner_about,
+      hobbies_self: user.hobbies_self, values_self: user.values_self,
+    };
+    const populated = Object.entries(profile).filter(([, value]) =>
+      Array.isArray(value) ? value.length > 0 : typeof value === 'string' && value.trim().length > 0,
+    );
+    if (populated.length < 2) {
+      return { status: 'insufficient_data', summary: null, evidence: [], suggestions: [],
+        limitations: ['برای تحلیل قابل اتکا، دست‌کم دو بخش متنی یا علایق/ارزش‌های ثبت‌شده لازم است.'] };
+    }
+    const allowed = new Set(populated.map(([key]) => key));
+    try {
+      const raw = await this.openRouter.askStrict({
+        userMessage: [
+          'پروفایل خود کاربر را برای بهبود خوداظهاری و وضوح معرفی، به فارسی تحلیل کن.',
+          'فقط JSON معتبر با ساختار {"summary":"...","evidence":[{"observation":"...","source":"field"}],"suggestions":[{"suggestion":"...","source":"field"}],"limitations":["..."]} برگردان.',
+          'هر مشاهده و پیشنهاد باید به یکی از فیلدهای ورودی ارجاع دهد؛ حداکثر سه مورد از هر نوع.',
+          'هیچ ویژگی شخصیتی، سلامت، مذهب، قومیت، گرایش، وضعیت مالی یا نیت رابطه‌ای استنباط نکن.',
+          'واقعیت تازه نساز؛ داده خالی را حدس نزن؛ پیام خصوصی یا داده خارج از همین پروفایل وجود ندارد.',
+        ].join('\n'),
+        contextString: JSON.stringify(profile),
+        maxTokens: 350,
+      });
+      const parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+      const clean = (items: any) => Array.isArray(items) ? items.filter((item: any) =>
+        typeof item?.source === 'string' && allowed.has(item.source) &&
+        typeof item?.observation === 'string' && item.observation.trim(),
+      ).slice(0, 3) : [];
+      const evidence = clean(parsed.evidence);
+      if (!evidence.length) return {
+        status: 'insufficient_data', summary: null, evidence: [], suggestions: [],
+        limitations: ['مدل نتوانست مشاهده‌ای با منبع قابل تأیید از فیلدهای پروفایل ارائه کند.'],
+      };
+      const suggestions = Array.isArray(parsed.suggestions) ? parsed.suggestions.filter((item: any) =>
+        typeof item?.source === 'string' && allowed.has(item.source) &&
+        typeof item?.suggestion === 'string' && item.suggestion.trim(),
+      ).slice(0, 3) : [];
+      if (typeof parsed.summary !== 'string' || !parsed.summary.trim()) throw new Error('Invalid profile analysis');
+      return {
+        status: 'ready',
+        uncertainty: 'qualitative_not_calibrated',
+        summary: parsed.summary.trim().slice(0, 600),
+        evidence: evidence.map((item: any) => ({ observation: item.observation.trim().slice(0, 240), source: item.source })),
+        suggestions: suggestions.map((item: any) => ({ suggestion: item.suggestion.trim().slice(0, 240), source: item.source })),
+        limitations: [
+          ...(Array.isArray(parsed.limitations) ? parsed.limitations.filter((x: unknown) => typeof x === 'string').slice(0, 2) : []),
+          'این تحلیل کیفی و غیرتشخیصی است و امتیاز یا احتمال کالیبره‌شده محسوب نمی‌شود.',
+        ],
+      };
+    } catch {
+      throw new ServiceUnavailableException('Self profile analysis is temporarily unavailable');
+    }
+  }
   async explainProfile(viewerId: number, targetId: number) {
     const profile = await this.getVisibleProfile(viewerId, targetId);
     const evidence = Object.entries(profile).filter(([, value]) =>

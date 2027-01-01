@@ -66,17 +66,42 @@ export class SEOCollectorService {
   }
 
   private async collectAEOMetrics() {
-    try {
-      const result = await this.aeoTracker.getMentions(
-        this.configService.get('BRAND_NAME') || 'YourBrand',
-        ['بهترین اپ همسریابی ایران چیست؟', 'اپ‌های دوستیابی معتبر کدامند؟'],
-      );
-      return result;
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`AEO metrics collection failed: ${message}`);
-      return null;
+    // Broad dashboard collection must not trigger paid provider calls with generic prompts.
+    // AEO checks are explicit/on-demand; this collector only reads the latest persisted snapshot.
+    const brand = this.configService.get('BRAND_NAME');
+    if (!brand || !brand.trim()) {
+      return {
+        data_available: false,
+        mention_rate: null,
+        checked_count: 0,
+        failed_count: 0,
+        reason: 'brand_not_configured',
+      };
     }
+    const history = await this.aeoTracker.getHistory(brand.trim());
+    if (history === null) {
+      return { data_available: false, mention_rate: null, checked_count: 0, failed_count: 0, reason: 'aeo_history_unavailable' };
+    }
+    const latest = history.length ? history[history.length - 1] : null;
+    if (!latest) {
+      return {
+        data_available: false,
+        mention_rate: null,
+        checked_count: 0,
+        failed_count: 0,
+        reason: 'no_persisted_aeo_snapshot',
+      };
+    }
+    return {
+      data_available: latest.data_available === true,
+      mention_rate:
+        typeof latest.mention_rate === 'number' && Number.isFinite(latest.mention_rate)
+          ? latest.mention_rate
+          : null,
+      checked_count: Number(latest.checked_count ?? 0),
+      failed_count: Number(latest.failed_count ?? 0),
+      checked_at: latest.date ?? null,
+    };
   }
 
   private async collectRecommenderMetrics() {

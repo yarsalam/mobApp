@@ -26,10 +26,25 @@ export class SuggestionController {
         ? parsedLimit
         : undefined;
 
-    return await this.suggestionService.getSuggestionsForUser(userId, {
+    const suggestions = await this.suggestionService.getSuggestionsForUser(userId, {
       limit: safeLimit,
       city,
     });
+
+    // Keep ranking internals, trust values and commercial signals on the server.
+    return suggestions.map((item) => ({
+      id: item.id,
+      nickname: item.nickname,
+      age: item.age,
+      gender: item.gender,
+      city: item.city,
+      avatar: item.avatar,
+      hobbies: item.hobbies,
+      values: item.values,
+      compatibilityScore: item.compatibilityScore,
+      isOnline: item.isOnline,
+      scoreComponents: item.scoreComponents,
+    }));
   }
 
   @Post('accept-suggestion')
