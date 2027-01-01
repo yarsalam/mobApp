@@ -2,7 +2,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, DeepPartial, Repository } from 'typeorm';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -12,6 +12,7 @@ import {
   TicketStatus,
 } from '../entities/ticket.entity';
 import { TicketEvent, TicketEventType } from '../entities/ticket-event.entity';
+import { TicketMessage, MessageType } from '../entities/ticket-message.entity';
 import { OpenRouterClientService } from '../../ai-assistant/llm/openrouter-client.service';
 
 type SemanticCategory =
@@ -36,6 +37,9 @@ export class AiSupportProcessor extends WorkerHost {
     private readonly ticketRepo: Repository<SupportTicket>,
     @InjectRepository(TicketEvent)
     private readonly eventRepo: Repository<TicketEvent>,
+    @InjectRepository(TicketMessage)
+    private readonly messageRepo: Repository<TicketMessage>,
+    private readonly dataSource: DataSource,
     private readonly http: HttpService,
     private readonly llm: OpenRouterClientService,
   ) {
@@ -67,7 +71,12 @@ export class AiSupportProcessor extends WorkerHost {
         String(content ?? ''),
         data?.analysis ?? {},
       );
-      await this.applyAnalysis(ticketId, analysis);
+      await this.applyAnalysis(
+        ticketId,
+        analysis,
+        typeof job.data.messageId === 'number' ? job.data.messageId : null,
+        job.id != null ? String(job.id) : null,
+      );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`analyze-ticket #${ticketId} failed: ${message}`);
@@ -179,22 +188,11 @@ export class AiSupportProcessor extends WorkerHost {
           : 'model_escalation_required',
       };
     } catch (err) {
-      const reason = err instanceof Error ? err.message : 'unknown error';
-      this.logger.warn(
-        `Semantic ticket analysis unavailable; no rule-based classification will be substituted: ${reason}`,
+      const reason = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `Semantic ticket analysis failed; allowing BullMQ retry: ${reason}`,
       );
-      return {
-        ...baseAnalysis,
-        suggested_category: null,
-        suggested_priority: null,
-        confidence_score: null,
-        confidence_method: 'llm_unavailable',
-        auto_response: null,
-        reply_mode: 'human',
-        reply_provider: null,
-        reply_model_version: null,
-        reply_reason: 'llm_unavailable',
-      };
+      throw err;
     }
   }
 
@@ -233,6 +231,8 @@ export class AiSupportProcessor extends WorkerHost {
   private async applyAnalysis(
     ticketId: number,
     analysis: Record<string, any>,
+    sourceMessageId: number | null = null,
+    sourceJobId: string | null = null,
   ): Promise<void> {
     const ticket = await this.ticketRepo.findOne({ where: { id: ticketId } });
     if (!ticket) return;
@@ -331,6 +331,101 @@ export class AiSupportProcessor extends WorkerHost {
     }
 
     await this.ticketRepo.save(ticket);
+
+    const aiReply =
+      analysis.reply_mode === 'auto' &&
+      typeof analysis.auto_response === 'string'
+        ? analysis.auto_response.trim()
+        : '';
+
+    // Never send an AI reply without a stable retry/idempotency key.
+    if (aiReply.length >= 10 && (sourceMessageId !== null || sourceJobId)) {
+      await this.dataSource.transaction(async (manager) => {
+        const transactionTicketRepo = manager.getRepository(SupportTicket);
+        const transactionMessageRepo = manager.getRepository(TicketMessage);
+        const transactionEventRepo = manager.getRepository(TicketEvent);
+
+        // Serialize concurrent retries for this ticket.
+        const lockedTicket = await transactionTicketRepo.findOne({
+          where: { id: ticketId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!lockedTicket) return;
+
+        // Never send an automatic reply after the ticket has been closed.
+        if (
+          lockedTicket.status === TicketStatus.CLOSED ||
+          lockedTicket.status === TicketStatus.RESOLVED
+        ) {
+          return;
+        }
+
+        // A reply must be tied to a concrete user message.
+        if (sourceMessageId === null) return;
+
+        // Discard stale jobs when the user has already sent a newer message.
+        const latestUserMessage = await transactionMessageRepo.findOne({
+          where: {
+            ticket: { id: ticketId },
+            type: MessageType.USER,
+          },
+          order: { id: 'DESC' },
+        });
+
+        if (!latestUserMessage || latestUserMessage.id !== sourceMessageId) {
+          return;
+        }
+
+        const replyEvents = await transactionEventRepo.find({
+          where: {
+            ticketId,
+            type: TicketEventType.AI_REPLIED,
+          },
+        });
+
+        const alreadyReplied = replyEvents.some((event) => {
+          const meta = event.meta ?? {};
+          return (
+            (sourceMessageId !== null &&
+              Number(meta.sourceMessageId) === sourceMessageId) ||
+            (sourceJobId !== null && meta.sourceJobId === sourceJobId)
+          );
+        });
+
+        if (alreadyReplied) return;
+
+        const aiMessage = transactionMessageRepo.create({
+          ticket: lockedTicket,
+          sender: null,
+          type: MessageType.AI,
+          content: aiReply,
+          isAIGenerated: true,
+          aiConfidence: null,
+        } as DeepPartial<TicketMessage>);
+
+        const savedAiMessage = await transactionMessageRepo.save(aiMessage);
+
+        if (!lockedTicket.firstResponseAt) {
+          lockedTicket.firstResponseAt =
+            savedAiMessage.createdAt ?? new Date();
+          await transactionTicketRepo.save(lockedTicket);
+        }
+
+        await transactionEventRepo.save(
+          transactionEventRepo.create({
+            ticketId,
+            type: TicketEventType.AI_REPLIED,
+            meta: {
+              sourceMessageId,
+              sourceJobId,
+              messageId: savedAiMessage.id,
+              provider: analysis.reply_provider ?? null,
+              modelVersion: analysis.reply_model_version ?? null,
+            },
+          }),
+        );
+      });
+    }
 
     if (analysis.reply_mode === 'human') {
       await this.logEvent(ticketId, TicketEventType.ESCALATED, {

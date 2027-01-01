@@ -26,7 +26,7 @@ export class TicketMessage {
   ticket: SupportTicket | null;
 
   @ManyToOne(() => User, { nullable: true })
-  sender: User;
+  sender: User | null;
 
   @Column({ type: 'enum', enum: MessageType, default: MessageType.USER })
   type: MessageType;
@@ -45,7 +45,7 @@ export class TicketMessage {
   isAIGenerated: boolean;
 
   @Column({ type: 'float', nullable: true })
-  aiConfidence: number;
+  aiConfidence: number | null;
 
   @CreateDateColumn()
   createdAt: Date;

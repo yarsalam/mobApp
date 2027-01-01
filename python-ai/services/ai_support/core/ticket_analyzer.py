@@ -106,7 +106,7 @@ class AISupportEngine:
                     "label": mapped,
                     "score": round(res["score"], 3),
                     "confidence": round(float(res["score"]), 3),
-                    "method": "transformer_model",
+                    "method": "transformer",
                     "emotions": self._detect_emotions(content),
                 }
             except Exception as exc:

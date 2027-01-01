@@ -55,9 +55,11 @@ export class TicketService {
       status: TicketStatus.OPEN,
     });
 
+
     const saved = await this.ticketRepo.save(ticket);
 
-    await this.messageRepo.save(
+
+    const initialMessage = await this.messageRepo.save(
       this.messageRepo.create({
         ticket: saved,
         sender: { id: userId } as User,
@@ -66,6 +68,7 @@ export class TicketService {
       }),
     );
 
+
     await this.eventRepo.save(
       this.eventRepo.create({
         ticketId: saved.id,
@@ -73,6 +76,7 @@ export class TicketService {
         actorId: userId,
       }),
     );
+
 
     await Promise.all([
       this.userEventService.log({
@@ -88,6 +92,7 @@ export class TicketService {
         ticketId: saved.id,
         content: dto.description,
         userId,
+        messageId: initialMessage.id,
         userTier: (user as any)?.tier ?? 'free',
         totalPurchases: (user as any)?.totalPurchases ?? 0,
       }, {
@@ -95,6 +100,7 @@ export class TicketService {
         backoff: { type: 'exponential', delay: 5000 },
       }),
     ]);
+
     return saved;
   }
 
@@ -164,12 +170,14 @@ export class TicketService {
 
     if (
       type === MessageType.USER &&
-      (ticket.status === TicketStatus.OPEN || ticket.status === TicketStatus.ESCALATED)
+      (ticket.status === TicketStatus.OPEN ||
+        ticket.status === TicketStatus.ESCALATED)
     ) {
       await this.aiQueue.add('analyze-ticket', {
         ticketId,
         content,
         userId,
+        messageId: message.id,
         isUpdate: true,
       }, {
         attempts: 3,
