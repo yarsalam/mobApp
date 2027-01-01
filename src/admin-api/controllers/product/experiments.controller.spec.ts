@@ -34,7 +34,7 @@ function createController(options: {
     }),
   };
   const userRepo: any = {
-    findOne: jest.fn(async () => options.user ?? { id: 42 }),
+    findOne: jest.fn(async () => Object.prototype.hasOwnProperty.call(options, 'user') ? options.user : { id: 42 }),
   };
 
   return {
