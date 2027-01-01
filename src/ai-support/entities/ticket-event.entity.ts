@@ -38,7 +38,7 @@ export class TicketEvent {
   meta: Record<string, any>;
 
   @Column({ nullable: true })
-  actorId: number;
+  actorId: number | null;
 
   @CreateDateColumn()
   createdAt: Date;

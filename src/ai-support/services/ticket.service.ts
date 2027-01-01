@@ -188,6 +188,93 @@ export class TicketService {
     return message;
   }
 
+  // Admin replies are not user messages. Never attach a fabricated User ID.
+  async addAgentMessage(
+    ticketId: number,
+    content: string,
+  ): Promise<TicketMessage> {
+    const normalized = String(content ?? '').trim();
+    if (!normalized) throw new BadRequestException('Message content is required');
+
+    const ticket = await this.ticketRepo.findOne({ where: { id: ticketId } });
+    if (!ticket) throw new NotFoundException('Ticket not found');
+
+    const message = await this.messageRepo.save(
+      this.messageRepo.create({
+        ticket,
+        sender: null,
+        type: MessageType.SUPPORT,
+        content: normalized,
+      }),
+    );
+
+    if (!ticket.firstResponseAt) {
+      await this.ticketRepo.update(ticketId, {
+        firstResponseAt: message.createdAt ?? new Date(),
+      });
+    }
+
+    await this.eventRepo.save(
+      this.eventRepo.create({
+        ticketId,
+        type: TicketEventType.AGENT_REPLIED,
+        actorId: null,
+        meta: { messageId: message.id, source: 'admin_api' },
+      }),
+    );
+
+    return message;
+  }
+
+  // Re-run analysis against the latest real user message; do not create a
+  // synthetic SUPPORT message or accept a user ID from the admin browser.
+  async reAnalyzeLatestUserMessage(ticketId: number): Promise<{ queued: boolean; ticketId: number; messageId: number }> {
+    const ticket = await this.ticketRepo.findOne({
+      where: { id: ticketId },
+      relations: ['user'],
+    });
+    if (!ticket) throw new NotFoundException('Ticket not found');
+
+    if (
+      ticket.status === TicketStatus.RESOLVED ||
+      ticket.status === TicketStatus.CLOSED
+    ) {
+      throw new BadRequestException('Closed tickets cannot be re-analyzed');
+    }
+
+    const latestUserMessage = await this.messageRepo.findOne({
+      where: { ticket: { id: ticketId }, type: MessageType.USER },
+      order: { id: 'DESC' },
+    });
+
+    if (!latestUserMessage) {
+      throw new BadRequestException('No user message is available for analysis');
+    }
+
+    const userId = ticket.user?.id;
+    if (!Number.isSafeInteger(userId) || !userId) {
+      throw new BadRequestException('Ticket owner is unavailable');
+    }
+
+    await this.aiQueue.add('analyze-ticket', {
+      ticketId,
+      content: latestUserMessage.content,
+      userId,
+      messageId: latestUserMessage.id,
+      isUpdate: true,
+      reAnalyze: true,
+    }, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5000 },
+    });
+
+    return {
+      queued: true,
+      ticketId,
+      messageId: latestUserMessage.id,
+    };
+  }
+
   // ── Assignment ─────────────────────────────────────────────────────────────
 
   async assignTicket(

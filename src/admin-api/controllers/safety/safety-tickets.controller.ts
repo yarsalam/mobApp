@@ -10,7 +10,6 @@ import {
 } from '@nestjs/common';
 import { AdminApiGuard } from '../../guards/api-key.guard';
 import { TicketService } from '../../../ai-support/services/ticket.service';
-import { MessageType } from '../../../ai-support/entities/ticket-message.entity';
 
 @Controller('admin-api/safety/tickets')
 @UseGuards(AdminApiGuard)
@@ -67,28 +66,14 @@ export class SafetyTicketsController {
   @Post(':id/messages')
   addMessage(
     @Param('id', ParseIntPipe) id: number,
-    @Body() body: { userId: number; content: string },
+    @Body() body: { content: string },
   ) {
-    return this.ticketService.addMessage(
-      id,
-      body.userId,
-      body.content,
-      MessageType.SUPPORT, // ← ادمین = support نه user
-    );
+    return this.ticketService.addAgentMessage(id, body.content);
   }
 
   // ── تحلیل مجدد: پیام جدید ادمین رو ثبت می‌کنه و BullMQ دوباره analyze میکنه
   @Post(':id/re-analyze')
-  reAnalyze(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() body: { content: string; userId: number },
-  ) {
-    // addMessage با status=OPEN خودکار BullMQ رو trigger میکنه
-    return this.ticketService.addMessage(
-      id,
-      body.userId,
-      body.content,
-      MessageType.SUPPORT,
-    );
+  reAnalyze(@Param('id', ParseIntPipe) id: number) {
+    return this.ticketService.reAnalyzeLatestUserMessage(id);
   }
 }
