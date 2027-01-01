@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { RevenueAnalyticsService } from './revenue-analytics.service';
+import { EventType } from '../user-event/type/event-type.enum';
 
 describe('RevenueAnalyticsService forecast accuracy', () => {
   const createService = () =>
